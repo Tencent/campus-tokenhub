@@ -7,7 +7,7 @@ import type { GatewayListResponse, GatewayUser } from './types';
 import type { Identity } from '@/lib/auth/providers/types';
 
 export type ProvisionResult =
-  | { ok: true; octafuseUserId: string }
+  | { ok: true; octafuseUserId: string; name: string | null }
   | { ok: false; error: string };
 
 /** 外部 ID 归一化成邮箱本地部分：`100051:10131002` → `100051-10131002` */
@@ -32,51 +32,31 @@ function isPlaceholderEmail(identity: Identity): boolean {
   );
 }
 
-/** 可用的姓名：`toIdentity()` 会把 name 兜底成 sub，纯 ID 不能拼进邮箱 */
+/**
+ * 可用的姓名：`toIdentity()` 会把 name 兜底成 sub，纯 ID 不能当姓名上报。
+ *
+ * 只做 `trim`——姓名独立成列后不再受邮箱 local part 合法性约束，
+ * 内部空格（`张 亮`）与冒号（`张:亮`）都原样上报，清洗统一在网关侧做。
+ */
 function usableName(identity: Identity): string {
   const name = (identity.name ?? '').trim();
   if (!name || name === identity.sub) return '';
   if (/^[\d:\-_.@\s]+$/.test(name)) return '';
-  // 邮箱 local part 不能带空白：`张 亮` → `张亮`；冒号会破坏「数字-数字」后缀约定，换成短横
-  return name.replace(/\s+/g, '').replace(/[:@]+/g, '-');
+  return name;
 }
 
 /**
  * 开户用的邮箱。
  *
- * 网关 `users` 表只有 `email`（同一 `external_system` 内唯一）和 `metadata`，**没有姓名字段**，
- * 管理台请求日志的「用户」列展示的就是这个 email。aie 不返回邮箱，原来兜底成 `{sub}@school.local`，
- * 管理员在日志里只能看到 `100094:17908` 这种 id。这里把姓名拼进去，日志里就能认出是谁：
- * `张三.100094-17908@school.local`。带 sub 后缀是为了同名学生不撞唯一索引。
- *
- * 有真实邮箱时（mock / OIDC 登录）保持原样；身份层派生出来的占位邮箱按「没有邮箱」重拼。
+ * 姓名已独立成 `users.name`，邮箱只承担「同一 external_system 内唯一标识」的职责：
+ * 认证方给了真实邮箱就原样用，否则兜底成纯 ID 的 `{sub}@school.local`。
+ * 不再把姓名拼进邮箱——那样既受 local part 合法性约束，也让下游必须反解字符串。
  */
 export function gatewayUserEmail(identity: Identity): string {
   const email = identity.email?.trim();
   if (email && !isPlaceholderEmail(identity)) return email;
-  const suffix = idSuffix(identity);
-  const name = usableName(identity);
-  return name ? `${name}.${suffix}@school.local` : `${suffix}@school.local`;
-}
-
-/** 历史兜底邮箱（只有 id、没有姓名），用于登录时顺手改成带姓名的版本。 */
-function legacyFallbackEmail(identity: Identity): string {
-  return `${idSuffix(identity)}@school.local`.toLowerCase();
-}
-
-/**
- * 网关里存的是不是「只有 id」的老邮箱。
- *
- * 存量两种形状都要认：短横版（现口径 `100051-10131002@school.local`）与早期的冒号版
- * （`100051:10131002@school.local`）。之前只比冒号版，短横版永远不命中，补姓名从来没生效。
- */
-function isLegacyFallbackEmail(identity: Identity, current: string | null | undefined): boolean {
-  const value = (current ?? '').trim().toLowerCase();
-  if (!value) return false;
-  return (
-    value === legacyFallbackEmail(identity) ||
-    value === `${identity.sub}@school.local`.toLowerCase()
-  );
+  // 姓名不再拼进邮箱：`users.name` 已独立成列，邮箱只承担唯一标识
+  return `${idSuffix(identity)}@school.local`;
 }
 
 /**
@@ -95,11 +75,13 @@ export async function provisionUser(
   try {
     const response = await client.admin<{
       success?: boolean;
-      data?: { id?: string; email?: string | null };
+      data?: { id?: string; email?: string | null; name?: string | null };
     }>('/api/admin/users', {
       method: 'POST',
       body: {
         email: gatewayUserEmail(identity),
+        // 姓名独立上报；网关侧负责清洗与「已存在且为空才补写」的自愈
+        name: usableName(identity) || null,
         external_system: cfg.octafuse.externalSystem,
         external_user_id: identity.sub,
         budget_max: cfg.defaults.budgetMax,
@@ -112,40 +94,9 @@ export async function provisionUser(
     const id = response?.data?.id;
     if (!id) return { ok: false, error: '网关未返回用户 ID' };
 
-    await upgradeLegacyEmail(id, response?.data?.email, identity, client);
-    return { ok: true, octafuseUserId: id };
+    return { ok: true, octafuseUserId: id, name: response?.data?.name ?? null };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '开户失败' };
-  }
-}
-
-/**
- * 老账号是 `{sub}@school.local`（只有 id）：登录时顺手改成带姓名的邮箱，管理台日志才认得出人。
- *
- * 开户接口对已存在用户是「原样返回、不更新」，所以只能补一次 PATCH。改名失败（例如同名学生
- * 已占用该邮箱）不影响登录，也不阻断开户结论。
- */
-async function upgradeLegacyEmail(
-  userId: string,
-  currentEmail: string | null | undefined,
-  identity: Identity,
-  client: GatewayClient
-): Promise<void> {
-  if (!isPlaceholderEmail(identity)) return;
-  if (!usableName(identity)) return;
-  if (!isLegacyFallbackEmail(identity, currentEmail)) return;
-
-  const current = (currentEmail ?? '').trim().toLowerCase();
-  const email = gatewayUserEmail(identity);
-  if (email.toLowerCase() === current) return;
-
-  try {
-    await client.admin(`/api/admin/users/${encodeURIComponent(userId)}`, {
-      method: 'PATCH',
-      body: { email },
-    });
-  } catch {
-    // 邮箱被占用 / 网关拒绝时保持旧值，不影响登录
   }
 }
 
@@ -232,10 +183,10 @@ export async function findUsersByExternalIds(
 /**
  * 按关键字搜索网关用户，供「选人」场景使用（管理员名单候选）。
  *
- * 关键字匹配网关的 `email`（LIKE `%q%`）：本地部署的 email 形如
- * `姓名.school_id-user_id@school.local`，所以中文姓名、数字 ID 都能搜到。
+ * 关键字走网关统一过滤参数 `q`（**姓名 OR 邮箱**，已转义通配符）：
+ * 新开户的占位邮箱是纯 ID，只按 email 搜中文名会完全搜不到。
  * 关键字是 `school_id:user_id` 时额外按 `external_user_id` 精确查一次——
- * 现代账号的 email 用 `-` 连接，只按 email 搜 `100051:1012173` 会漏。
+ * 邮箱用 `-` 连接，只按 `q` 搜 `100051:1012173` 会漏。
  *
  * 关键字为空时返回最近创建的一页，作为「还没输入时」的默认候选。
  * 任何失败由调用方降级：这里不吞错，调用方决定是否空列表。
@@ -248,18 +199,18 @@ export async function searchGatewayUsers(
   const query = input.query?.trim() ?? '';
   const limit = Math.min(Math.max(input.limit ?? USER_SEARCH_PAGE_SIZE, 1), USER_MAX_PAGE_SIZE);
 
-  const fetchPage = (extra: { email?: string; externalUserId?: string }) =>
+  const fetchPage = (extra: { q?: string; externalUserId?: string }) =>
     client.admin<GatewayListResponse<GatewayUser>>('/api/admin/users', {
       query: {
         external_system: cfg.octafuse.externalSystem,
-        ...(extra.email ? { email: extra.email } : {}),
+        ...(extra.q ? { q: extra.q } : {}),
         ...(extra.externalUserId ? { external_user_id: extra.externalUserId } : {}),
         page: 1,
         page_size: limit,
       },
     });
 
-  const tasks = [fetchPage({ email: query || undefined })];
+  const tasks = [fetchPage({ q: query || undefined })];
   if (/^[^:\s,]+:[^:\s,]+$/.test(query)) tasks.push(fetchPage({ externalUserId: query }));
 
   const pages = await Promise.all(tasks);
@@ -269,10 +220,9 @@ export async function searchGatewayUsers(
   }
 
   const users = [...merged.values()];
-  const total = pages.reduce(
-    (max, page) => Math.max(max, typeof page?.total === 'number' ? page.total : 0),
-    users.length
-  );
+  // total 只表示「本次合并去重后的可见条数」：多路结果取 max 会与真实匹配规模脱节，
+  // 让「还有更多，请补充关键字」的提示骗人。上界仍是 limit。
+  const total = users.length;
 
   return { users: users.slice(0, limit), total };
 }

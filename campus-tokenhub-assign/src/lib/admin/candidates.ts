@@ -70,7 +70,8 @@ export async function readAdminCandidates(input: {
     upsert(input.currentSub, '', null);
   }
 
-  for (const user of search.users) upsert(user.external_user_id, '', user.email ?? null);
+  // 姓名优先取网关 `users.name`；为空时留空，交给兜底解析旧格式占位邮箱
+  for (const user of search.users) upsert(user.external_user_id, user.name ?? '', user.email ?? null);
 
   // 名单项常常不在「网关最近一页」里（早于最近 20 个开户），姓名就永远解析不出来。
   // 合并完最近一页后再按 sub 精确补齐仍缺邮箱的名单项：名单规模是个位数，代价可控。
@@ -80,7 +81,7 @@ export async function readAdminCandidates(input: {
       .filter((item) => rosterSubs.has(item.sub) && !item.email)
       .map((item) => item.sub);
     const resolved = await findUsersByExternalIds(missing, client).catch(() => []);
-    for (const user of resolved) upsert(user.external_user_id, '', user.email ?? null);
+    for (const user of resolved) upsert(user.external_user_id, user.name ?? '', user.email ?? null);
   }
 
   return [...merged.values()]

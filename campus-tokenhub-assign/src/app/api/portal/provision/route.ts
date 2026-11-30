@@ -65,7 +65,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       await withAdminClaim({
         sub: session.sub,
         email: session.email,
-        name: session.name,
+        // 重试开户同样以网关姓名优先，否则重签后顶栏会退回 SSO 姓名
+        name: result.name || session.name,
         // 重签时保留登录时拿到的校名，否则开户成功后侧边栏会退回配置兜底
         schoolName: session.school_name,
         octafuseUserId: result.octafuseUserId,

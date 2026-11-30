@@ -58,12 +58,13 @@ describe('provisionUser', () => {
 
     const result = await provisionUser(identity, client);
 
-    expect(result).toEqual({ ok: true, octafuseUserId: 'gw-1' });
+    expect(result).toEqual({ ok: true, octafuseUserId: 'gw-1', name: null });
     expect(client.calls[0].path).toBe('/api/admin/users');
     expect(client.calls[0].request).toMatchObject({
       method: 'POST',
       body: {
         email: 'a@school.edu',
+        name: '张三',
         external_system: 'school-sso',
         external_user_id: 'student-1',
         budget_max: 30,
@@ -72,12 +73,14 @@ describe('provisionUser', () => {
     });
   });
 
-  it('邮箱缺失时用「姓名 + 外部 ID」造一个可读邮箱', async () => {
+  it('邮箱缺失时用纯 ID 占位邮箱，姓名只走 name 字段', async () => {
     const client = fakeClient(() => wrap({ id: 'gw-1' }));
 
     await provisionUser({ ...identity, email: '' }, client);
 
-    expect((client.calls[0].request?.body as { email: string }).email).toBe('张三.student-1@school.local');
+    const body = client.calls[0].request?.body as { email: string; name: string };
+    expect(body.email).toBe('student-1@school.local');
+    expect(body.name).toBe('张三');
   });
 
   it('没有姓名时退回外部 ID，仍然保证唯一', async () => {
@@ -88,18 +91,12 @@ describe('provisionUser', () => {
     expect((client.calls[0].request?.body as { email: string }).email).toBe('100094-17908@school.local');
   });
 
-  it('老账号只有 id 邮箱时，开户后顺手改成带姓名的', async () => {
-    const client = fakeClient((call) =>
-      call.request?.method === 'PATCH'
-        ? wrap({ id: 'gw-1' })
-        : wrap({ id: 'gw-1', email: '100094:17908@school.local' })
-    );
+  it('存量带姓名的旧邮箱不再被改写（邮箱不再承载姓名）', async () => {
+    const client = fakeClient(() => wrap({ id: 'gw-1', email: '张三.100094-17908@school.local' }));
 
-    await provisionUser({ sub: '100094:17908', email: '', name: '张三' }, client);
+    await provisionUser({ sub: '100094:17908', email: '', name: '李四' }, client);
 
-    const patch = client.calls.find((call) => call.request?.method === 'PATCH');
-    expect(patch?.path).toBe('/api/admin/users/gw-1');
-    expect(patch?.request?.body).toEqual({ email: '张三.100094-17908@school.local' });
+    expect(client.calls.some((call) => call.request?.method === 'PATCH')).toBe(false);
   });
 
   it('已经是带姓名的邮箱时不再 PATCH', async () => {
@@ -108,18 +105,6 @@ describe('provisionUser', () => {
     await provisionUser({ sub: '100094:17908', email: '', name: '张三' }, client);
 
     expect(client.calls.some((call) => call.request?.method === 'PATCH')).toBe(false);
-  });
-
-  it('改名失败不影响开户结果', async () => {
-    const client = fakeClient((call) =>
-      call.request?.method === 'PATCH'
-        ? new GatewayError('email already linked', 409)
-        : wrap({ id: 'gw-1', email: '100094:17908@school.local' })
-    );
-
-    await expect(
-      provisionUser({ sub: '100094:17908', email: '', name: '张三' }, client)
-    ).resolves.toEqual({ ok: true, octafuseUserId: 'gw-1' });
   });
 
   it('网关失败时返回 ok:false 而不抛异常', async () => {
@@ -163,7 +148,7 @@ describe('开户邮箱的姓名（claims → 身份解析 → 开户）', () => 
     roles: 'role_name',
   };
 
-  it('认证方不返回邮箱时，身份派生的占位邮箱也要把姓名拼进去', async () => {
+  it('认证方不返回邮箱时，邮箱保持纯 ID、姓名走 name 字段', async () => {
     const client = fakeClient(() => wrap({ id: 'gw-1' }));
     const resolved = identityFromClaims(aieClaims, aieFieldMap);
 
@@ -173,9 +158,9 @@ describe('开户邮箱的姓名（claims → 身份解析 → 开户）', () => 
 
     await provisionUser(resolved, client);
 
-    expect((client.calls[0].request?.body as { email: string }).email).toBe(
-      '张亮.100051-10131002@school.local'
-    );
+    const body = client.calls[0].request?.body as { email: string; name: string };
+    expect(body.email).toBe('100051-10131002@school.local');
+    expect(body.name).toBe('张亮');
   });
 
   it('姓名取不到时退回纯 ID，不拼出 {id}.{id}@ 这种垃圾地址', async () => {
@@ -196,24 +181,19 @@ describe('开户邮箱的姓名（claims → 身份解析 → 开户）', () => 
 
 describe('存量占位邮箱补姓名', () => {
   /** 网关里已有的短横版占位邮箱（新链路 11/23 之后开出来的账号都是这个形状） */
-  it('短横版占位邮箱：登录后 PATCH 成带姓名的版本', async () => {
-    const client = fakeClient((call) =>
-      call.request?.method === 'PATCH'
-        ? wrap({ id: 'gw-1' })
-        : wrap({ id: 'gw-1', email: '100051-10131002@school.local' })
-    );
+  it('短横版占位邮箱：不再 PATCH 邮箱，姓名由网关按需补写', async () => {
+    const client = fakeClient(() => wrap({ id: 'gw-1', email: '100051-10131002@school.local' }));
 
     await provisionUser(
       { sub: '100051:10131002', email: '100051-10131002@school.local', name: '张亮' },
       client
     );
 
-    const patch = client.calls.find((call) => call.request?.method === 'PATCH');
-    expect(patch?.path).toBe('/api/admin/users/gw-1');
-    expect(patch?.request?.body).toEqual({ email: '张亮.100051-10131002@school.local' });
+    expect(client.calls.some((call) => call.request?.method === 'PATCH')).toBe(false);
+    expect((client.calls[0].request?.body as { name: string }).name).toBe('张亮');
   });
 
-  it('姓名里带空格时不生成非法邮箱', async () => {
+  it('姓名里的空格原样上报，不再为邮箱合法性去空格', async () => {
     const client = fakeClient(() => wrap({ id: 'gw-1' }));
 
     await provisionUser(
@@ -221,9 +201,9 @@ describe('存量占位邮箱补姓名', () => {
       client
     );
 
-    expect((client.calls[0].request?.body as { email: string }).email).toBe(
-      '张亮.100051-10131002@school.local'
-    );
+    const body = client.calls[0].request?.body as { email: string; name: string };
+    expect(body.email).toBe('100051-10131002@school.local');
+    expect(body.name).toBe('张 亮');
   });
 
   it('占位邮箱但没有姓名时不做无意义 PATCH', async () => {

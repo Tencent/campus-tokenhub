@@ -8,6 +8,8 @@
 export type GatewayUser = {
   id: string;
   email: string;
+  /** 姓名（网关 `users.name`）；缺失时展示回退 email */
+  name?: string | null;
   budget_max: number | null;
   budget_base: number | null;
   budget_spent: number | null;

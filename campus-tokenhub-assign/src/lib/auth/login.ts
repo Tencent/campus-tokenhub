@@ -12,7 +12,7 @@ import { getConfig } from '@/lib/config';
 import type { Identity } from './providers/types';
 
 export type ProvisionOutcome =
-  | { ok: true; octafuseUserId: string }
+  | { ok: true; octafuseUserId: string; name?: string | null }
   | { ok: false; error?: string };
 
 /** 由网关集成层（任务 3.2 `provisionUser`）注入，避免认证层直接依赖网关实现。 */
@@ -22,13 +22,15 @@ export type Provisioner = (identity: Identity) => Promise<ProvisionOutcome>;
 async function provisionSafely(
   identity: Identity,
   provision?: Provisioner
-): Promise<string | null> {
-  if (!provision) return null;
+): Promise<{ octafuseUserId: string | null; gatewayName: string | null }> {
+  if (!provision) return { octafuseUserId: null, gatewayName: null };
   try {
     const outcome = await provision(identity);
-    return outcome.ok ? outcome.octafuseUserId : null;
+    return outcome.ok
+      ? { octafuseUserId: outcome.octafuseUserId, gatewayName: outcome.name ?? null }
+      : { octafuseUserId: null, gatewayName: null };
   } catch {
-    return null;
+    return { octafuseUserId: null, gatewayName: null };
   }
 }
 
@@ -36,7 +38,7 @@ export async function establishSession(
   identity: Identity,
   provision?: Provisioner
 ): Promise<string> {
-  const octafuseUserId = await provisionSafely(identity, provision);
+  const { octafuseUserId, gatewayName } = await provisionSafely(identity, provision);
   // 全新部署（名单为空）时，首个合法登录者自动成为管理员。
   // 只在这里写库：读判定（resolvePortalAdmin）保持纯读，避免越权探测产生写副作用。
   await claimFirstAdminOnLogin(identity.sub);
@@ -47,7 +49,8 @@ export async function establishSession(
     await withAdminClaim({
       sub: identity.sub,
       email: identity.email,
-      name: identity.name,
+      // 网关姓名优先：管理员在管理台改过名字，门户应跟着变；SSO claim 是次优来源
+      name: gatewayName || identity.name,
       schoolName: identity.schoolName,
       octafuseUserId,
     })

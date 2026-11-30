@@ -204,11 +204,9 @@ export function AdminPickerDialog({ existingSubs, initialCandidates, onSaved, on
             {options.map((candidate) => {
               const listed = existingSubs.includes(candidate.sub);
               const checked = selectedSubs.has(candidate.sub);
-              // 有姓名时副标题给「身份 · 邮箱」；只有身份时别再重复一遍，退化成邮箱或提示
+              // 姓名是主行；副行只放工号（邮箱不再当人名的替身）
               const secondary =
-                candidate.name !== candidate.sub
-                  ? [candidate.sub, candidate.email].filter(Boolean).join(' · ')
-                  : candidate.email ?? '姓名未同步';
+                candidate.name !== candidate.sub ? candidate.sub : candidate.email ?? '姓名未同步';
               return (
                 <li key={candidate.sub} className="border-b border-line last:border-b-0">
                   <label

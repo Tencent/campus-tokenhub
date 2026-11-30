@@ -36,6 +36,8 @@ function memoryRepo(subs: string[]): AdminRosterRepo {
 type FakeUser = {
   id: string;
   email: string;
+  /** 网关 `users.name`；为空表示未回填 */
+  name?: string | null;
   external_user_id: string;
   external_system: string;
 };
@@ -43,21 +45,25 @@ type FakeUser = {
 function gatewayUser(sub: string, name: string): FakeUser {
   return {
     id: `id-${sub}`,
-    email: `${name}.${sub.replace(':', '-')}@school.local`,
+    // 新口径：邮箱是纯 ID，姓名独立放 name
+    email: `${sub.replace(':', '-')}@school.local`,
+    name,
     external_user_id: sub,
     external_system: 'campus-tokenhub',
   };
 }
 
-/** 模拟网关用户列表：email 模糊匹配，external_user_id 精确匹配 */
+/** 模拟网关用户列表：`q` 是「姓名 OR 邮箱」模糊匹配，external_user_id 精确匹配 */
 function gateway(users: FakeUser[]) {
   return fakeClient((call) => {
-    const query = (call.request?.query ?? {}) as { email?: string; external_user_id?: string };
+    const query = (call.request?.query ?? {}) as { q?: string; external_user_id?: string };
     let matched = users;
     if (query.external_user_id) {
       matched = users.filter((user) => user.external_user_id === query.external_user_id);
-    } else if (query.email) {
-      matched = users.filter((user) => user.email.includes(query.email as string));
+    } else if (query.q) {
+      matched = users.filter(
+        (user) => user.email.includes(query.q as string) || (user.name ?? '').includes(query.q as string)
+      );
     }
     return wrap(matched, { total: matched.length, page: 1, page_size: 20 });
   });
@@ -69,13 +75,15 @@ function gateway(users: FakeUser[]) {
  */
 function gatewayWithTruncatedPage(users: FakeUser[], latestPage: FakeUser[]) {
   return fakeClient((call) => {
-    const query = (call.request?.query ?? {}) as { email?: string; external_user_id?: string };
+    const query = (call.request?.query ?? {}) as { q?: string; external_user_id?: string };
     if (query.external_user_id) {
       const matched = users.filter((user) => user.external_user_id === query.external_user_id);
       return wrap(matched, { total: matched.length, page: 1, page_size: 20 });
     }
-    if (query.email) {
-      const matched = users.filter((user) => user.email.includes(query.email as string));
+    if (query.q) {
+      const matched = users.filter(
+        (user) => user.email.includes(query.q as string) || (user.name ?? '').includes(query.q as string)
+      );
       return wrap(matched, { total: matched.length, page: 1, page_size: 20 });
     }
     return wrap(latestPage, { total: users.length, page: 1, page_size: 20 });
