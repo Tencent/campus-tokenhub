@@ -51,28 +51,52 @@ export async function readGatewayDisplayNames(subs: string[], db?: Db): Promise<
   if (subs.length === 0) return [];
   try {
     const handle = db ?? getDb();
-    const { rows } = await handle.query<{ sub: string; email: string | null }>(
-      `SELECT external_user_id AS sub, email
-         FROM octafuse_gateway.users
-        WHERE external_user_id = ANY($1::text[])
-          AND email IS NOT NULL`,
-      [subs]
-    );
-
-    const bySub = new Map<string, GatewayDisplayName>();
-    for (const row of rows) {
-      const sub = (row.sub ?? '').trim();
-      const name = nameFromGatewayEmail(row.email);
-      if (!sub || !name) continue;
-      const previous = bySub.get(sub);
-      if (!previous || (!previous.name && name)) {
-        bySub.set(sub, { sub, name, email: row.email });
-      }
-    }
-    return [...bySub.values()];
+    const rows = await selectDisplayNames(handle, subs, true);
+    return mergeDisplayNames(rows);
   } catch {
-    return [];
+    // 共享库还是老结构（没有 name 列）时退回只选 email 的查询，再用旧格式解析兜底。
+    // 单站部署没有这个 schema，两次都会失败，最终降级为空——不影响名单展示与增删。
+    try {
+      const handle = db ?? getDb();
+      const rows = await selectDisplayNames(handle, subs, false);
+      return mergeDisplayNames(rows);
+    } catch {
+      return [];
+    }
   }
+}
+
+type DisplayNameRow = { sub: string; name?: string | null; email: string | null };
+
+async function selectDisplayNames(handle: Db, subs: string[], withName: boolean): Promise<DisplayNameRow[]> {
+  const { rows } = await handle.query<DisplayNameRow>(
+    withName
+      ? `SELECT external_user_id AS sub, name, email
+           FROM octafuse_gateway.users
+          WHERE external_user_id = ANY($1::text[])`
+      : `SELECT external_user_id AS sub, email
+           FROM octafuse_gateway.users
+          WHERE external_user_id = ANY($1::text[])
+            AND email IS NOT NULL`,
+    [subs]
+  );
+  return rows;
+}
+
+/** 姓名优先级：共享库 `name` → 解析旧格式占位邮箱 → 跳过（由调用方回退到申请记录 / sub） */
+function mergeDisplayNames(rows: DisplayNameRow[]): GatewayDisplayName[] {
+  const bySub = new Map<string, GatewayDisplayName>();
+  for (const row of rows) {
+    const sub = (row.sub ?? '').trim();
+    if (!sub) continue;
+    const name = (row.name ?? '').trim() || nameFromGatewayEmail(row.email);
+    if (!name) continue;
+    const previous = bySub.get(sub);
+    if (!previous || (!previous.name && name)) {
+      bySub.set(sub, { sub, name, email: row.email });
+    }
+  }
+  return [...bySub.values()];
 }
 
 /** 申请单来源的最小形状：只需要这三个字段，避免把整个 store 拖进纯展示层 */

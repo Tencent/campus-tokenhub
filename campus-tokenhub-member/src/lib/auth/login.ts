@@ -6,6 +6,7 @@
  */
 
 import { appPath } from '@/lib/paths';
+import { readUserNameBySub } from '@/lib/admin/user-directory';
 import { signSession } from './session';
 import { claimFirstAdminOnLogin, syncAdminRolesOnLogin, withAdminClaim } from './admin';
 import { getConfig } from '@/lib/config';
@@ -20,13 +21,17 @@ export async function establishSession(identity: Identity): Promise<string> {
   // 角色命中「自动同步为管理员的角色」时补进名单（只增不删；失败不阻断登录）
   await syncAdminRolesOnLogin(identity);
 
+  // 姓名优先取共享库（两站共库时与网关一致）；读不到用 SSO 姓名。
+  // 单站部署没有该 schema，readUserNameBySub 内部降级为 null，行为与今天一致。
+  const sharedName = await readUserNameBySub(identity.sub);
+
   // 管理员声明在这里统一打标；非管理员不带该 claim。
   // 注意顺序：先认领再判定，否则本次登录拿不到自己刚认领的管理员身份。
   return signSession(
     await withAdminClaim({
       sub: identity.sub,
       email: identity.email,
-      name: identity.name,
+      name: sharedName || identity.name,
       schoolName: identity.schoolName,
     })
   );

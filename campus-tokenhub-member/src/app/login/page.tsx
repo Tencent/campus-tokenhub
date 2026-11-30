@@ -364,7 +364,7 @@ export default async function LoginPage({
                 role="alert"
                 className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-800"
               >
-                <p>当前账号（{session?.email}）没有管理后台权限。</p>
+                <p>当前账号（{session?.name || session?.sub}）没有管理后台权限。</p>
                 <p className="mt-1 text-[12px] text-amber-700">
                   请改用管理员账号，或联系管理员把你的账号加入「系统设置 → 管理员」名单。
                 </p>

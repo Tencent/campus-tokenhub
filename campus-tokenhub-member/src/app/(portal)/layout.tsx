@@ -9,6 +9,7 @@ import { TopBar } from '@/components/portal/TopBar';
 import { VisitTracker } from '@/components/portal/VisitTracker';
 import { isActivityEnabled } from '@/lib/activity/enabled';
 import { appPath } from '@/lib/paths';
+import { displayUserName } from '@/lib/portal/display-user';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,8 +44,8 @@ export default async function PortalLayout({ children }: { children: React.React
         showSettings={isAdmin}
         schoolName={branding.schoolName}
         logoUrl={branding.logoUrl}
-        userName={session.name || session.email || '未命名'}
-        userSub={session.email}
+        userName={displayUserName(session) || '未命名'}
+        userSub={session.sub}
       />
 
       <div className="md:pl-[232px]">
