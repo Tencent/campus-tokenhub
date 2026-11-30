@@ -32,6 +32,8 @@ adminKeysRoutes.get('/', async (c) => {
 		const result = await listAdminKeys(repos, {
 			page: parseInt(c.req.query('page') ?? '1', 10),
 			page_size: parseInt(c.req.query('page_size') ?? '20', 10),
+			// 统一关键字：姓名 OR 邮箱；`email` 保留为同义别名
+			q: c.req.query('q') ?? c.req.query('email') ?? undefined,
 			email: c.req.query('email') ?? undefined,
 			user_id: c.req.query('user_id') ?? undefined,
 			sort: sortParsed.value.sort,

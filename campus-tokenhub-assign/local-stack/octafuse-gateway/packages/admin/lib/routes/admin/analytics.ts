@@ -60,7 +60,8 @@ adminAnalyticsRoutes.get('/users', async (c) => {
 		const data = await getUserAnalyticsService(repos, {
 			start_date: c.req.query('start_date') ?? undefined,
 			end_date: c.req.query('end_date') ?? undefined,
-			email: c.req.query('email') ?? undefined,
+			// 统一关键字：姓名 OR 邮箱；`email` 保留为同义别名
+			email: c.req.query('q') ?? c.req.query('email') ?? undefined,
 		});
 		return c.json(normalizeApiTimeFields({ success: true, data }));
 	} catch (error) {

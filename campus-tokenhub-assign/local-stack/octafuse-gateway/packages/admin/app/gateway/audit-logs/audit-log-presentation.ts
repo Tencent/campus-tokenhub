@@ -105,6 +105,25 @@ export function auditFinancialRows(item: GatewayApiKeyBudgetAuditLog): {
         : [],
   };
 }
+/**
+ * 审计行的「用户」展示名：**姓名 → 邮箱 → 快照里的 name/email**。
+ *
+ * 全局审计列表已经 JOIN 出 `user_name`；老行没有该列时退回快照里的 name，
+ * 再退回邮箱。保留 `auditUserEmail` 是因为「复制/按邮箱检索」的场景仍需要邮箱。
+ */
+export function auditUserDisplayName(item: GatewayApiKeyBudgetAuditLog): string | null {
+  if (item.user_name) return item.user_name;
+  for (const raw of [item.after_user_snapshot, item.before_user_snapshot]) {
+    try {
+      const snapshot = JSON.parse(raw || '{}');
+      if (typeof snapshot?.name === 'string' && snapshot.name) return snapshot.name;
+    } catch {
+      /* Legacy snapshots may be malformed. */
+    }
+  }
+  return auditUserEmail(item);
+}
+
 export function auditUserEmail(item: GatewayApiKeyBudgetAuditLog): string | null {
   if (item.user_email) return item.user_email;
   for (const raw of [item.after_user_snapshot, item.before_user_snapshot]) {

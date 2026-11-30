@@ -57,6 +57,9 @@ export async function listAdminKeys(
 	input: {
 		page?: number;
 		page_size?: number;
+		/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+		q?: string;
+		/** `q` 的同义别名（旧调用方） */
 		email?: string;
 		user_id?: string;
 		sort?: ApiKeyListSortField;
@@ -67,7 +70,7 @@ export async function listAdminKeys(
 	const pageSize = Number.isFinite(input.page_size) ? Number(input.page_size) : 20;
 
 	const result = await repos.apiKeys.getAllApiKeys({
-		email: input.email,
+		q: input.q || input.email,
 		userId: input.user_id,
 		page,
 		pageSize,

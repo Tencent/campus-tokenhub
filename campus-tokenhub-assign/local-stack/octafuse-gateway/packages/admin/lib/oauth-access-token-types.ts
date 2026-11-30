@@ -12,6 +12,8 @@ export type GatewayOAuthAccessToken = OAuthAccessTokenRow & {
   status: OAuthAccessTokenStatus;
   /** 仅全局列表返回 */
   user_email?: string | null;
+  /** 仅全局列表返回：用户姓名；缺失时展示回退 user_email */
+  user_name?: string | null;
   /** 仅全局列表返回：所属应用名；未归属为 null */
   app_name?: string | null;
 };

@@ -44,6 +44,7 @@ import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import type { GatewayApiKey } from '@/lib/types';
 import { adminApiPath } from '@/lib/admin-browser-path';
+import { displayUserName } from '@/lib/display-user';
 
 type ApiKeyListSortKey = 'created_at';
 type SortDir = 'asc' | 'desc';
@@ -182,7 +183,8 @@ export default function GatewayKeysPage() {
       const params = new URLSearchParams();
       params.append('page', page.toString());
       params.append('page_size', pageSize.toString());
-      if (filterEmail) params.append('email', filterEmail);
+      // 统一关键字：姓名 OR 邮箱（旧参数 email 仍被网关接受）
+      if (filterEmail) params.append('q', filterEmail);
       if (filterUserId.trim()) params.append('user_id', filterUserId.trim());
       params.append('sort', sortKey);
       params.append('order', sortDir);
@@ -659,7 +661,7 @@ export default function GatewayKeysPage() {
                               }`}
                               title={t('links.openUserTitle')}
                             >
-                              {key.user_email || tCommon('noData')}
+                              {displayUserName({ name: key.user_name, email: key.user_email, id: key.user_id }) || tCommon('noData')}
                             </Link>
                           </div>
                         </div>
@@ -1066,7 +1068,9 @@ export default function GatewayKeysPage() {
                   className="flex min-w-0 items-center gap-2 text-sm text-gray-800 hover:underline"
                 >
                   <UserCircleIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
-                  <span className="truncate">{selectedKey.user_email || tCommon('noData')}</span>
+                  <span className="truncate">
+                    {displayUserName({ name: selectedKey.user_name, email: selectedKey.user_email, id: selectedKey.user_id }) || tCommon('noData')}
+                  </span>
                   <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-gray-400" aria-hidden />
                 </Link>
                 <div className="flex items-center gap-2">

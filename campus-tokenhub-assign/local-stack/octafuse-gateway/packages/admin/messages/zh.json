@@ -2668,8 +2668,8 @@
 		"totalUsers": "总计：{count} 个用户",
 		"invalidUserId": "无效的用户 ID",
 		"filters": {
-			"email": "Email",
-			"emailPlaceholder": "搜索邮箱…",
+			"email": "姓名 / 邮箱",
+			"emailPlaceholder": "搜索姓名或邮箱…",
 			"externalSystem": "外部系统",
 			"externalSystemPlaceholder": "例如 soloent",
 			"externalUserId": "外部用户 ID",
@@ -2904,7 +2904,7 @@
 		"statActive": "有效 {count}",
 		"statTotal": "共 {count}",
 		"statLastUsed": "最近使用",
-		"emailPlaceholder": "按用户邮箱搜索",
+		"emailPlaceholder": "按姓名或邮箱搜索",
 		"status": {
 			"active": "有效",
 			"expired": "已过期",
@@ -3026,7 +3026,7 @@
 		"statusOther": "其他",
 		"totalKeys": "总计：{count} 个 Key",
 		"filters": {
-			"emailPlaceholder": "搜索用户邮箱…",
+			"emailPlaceholder": "搜索用户姓名或邮箱…",
 			"userIdPlaceholder": "按 Gateway 用户 UUID 筛选…"
 		},
 		"table": {
@@ -3058,7 +3058,7 @@
 			"userId": "用户 ID",
 			"externalSystem": "外部系统",
 			"externalUserId": "外部用户 ID",
-			"userEmail": "用户邮箱",
+			"userEmail": "用户",
 			"keyName": "Key 名称",
 			"metadataJson": "元数据（JSON）",
 			"name": "名称",
@@ -3113,7 +3113,7 @@
 			"newestFirst": "最新创建在前",
 			"oldestFirst": "最早创建在前",
 			"selectUser": "选择用户",
-			"searchUser": "搜索用户邮箱",
+			"searchUser": "搜索用户姓名或邮箱",
 			"noUsers": "未找到用户，可调整搜索或直接输入用户 ID",
 			"changeUser": "重新选择",
 			"gatewayUser": "Gateway 用户",
@@ -3251,10 +3251,10 @@
 		"filters": {
 			"protocol": "协议",
 			"routeGroup": "路由组",
-			"userEmail": "用户 Email",
+			"userEmail": "姓名 / 邮箱",
 			"apiKeyId": "API Key ID",
 			"requestId": "请求 ID",
-			"emailPlaceholder": "按 Email 筛选…",
+			"emailPlaceholder": "按姓名或邮箱筛选…",
 			"apiKeyPlaceholder": "按 API Key 筛选…",
 			"requestIdPlaceholder": "按请求 ID 筛选…"
 		},
@@ -3765,7 +3765,7 @@
 			"costNote": "目录金额合计：{standard}。计费金额与成本金额的差额仅反映已记录的计费价差，未扣除基础设施、税费及未记录成本。",
 			"qualityNote": "整体成功率按请求数加权。转移请求占比按“至少发生一次转移”的请求计算（0–100%）。生成速度仅统计成功且流式时长有效的样本；缺少测量显示 —。缓存命中率为缓存读取 Token / 输入 Token。 平均延迟沿用日志中所有有测量值的请求，包含失败或取消。",
 			"budgetNote": "预算与钱包显示账户当前状态，并非所选历史区间的余额；用户按日志中的邮箱聚合。",
-			"search": "搜索模型、供应商或邮箱",
+			"search": "搜索模型、供应商、姓名或邮箱",
 			"view": "分析视图",
 			"matching": "匹配 {count} 行 · 汇总和 CSV 随筛选变化",
 			"loadError": "分析数据加载失败，请重试以获取当前范围的数据。",

@@ -144,3 +144,39 @@ test('user creation rejects invalid financial values and non-object metadata bef
   for (const metadata of ['{', '[]', 'null', '4', '"plan"'])
     assert.throws(() => buildUserCreatePayload({ ...newUser, metadata }), /metadataObject/);
 });
+
+test('姓名改动会进入 PATCH（否则后端只收到 reason，回 400）', () => {
+  const saved = { email: 'a@example.com', name: '张亮' };
+  assert.deepEqual(
+    pickChangedUserFields(
+      { email: 'a@example.com', name: '张 亮', reason: 'gwui:user-plan' },
+      { email: 'a@example.com', name: '张 亮' },
+      saved
+    ),
+    { reason: 'gwui:user-plan', name: '张 亮' }
+  );
+});
+
+test('姓名清空（空串）也会进入 PATCH', () => {
+  const saved = { email: 'a@example.com', name: '张亮' };
+  assert.deepEqual(
+    pickChangedUserFields(
+      { email: 'a@example.com', name: null, reason: 'gwui:user-plan' },
+      { email: 'a@example.com', name: '' },
+      saved
+    ),
+    { reason: 'gwui:user-plan', name: null }
+  );
+});
+
+test('姓名未变时不发该字段', () => {
+  const saved = { email: 'a@example.com', name: '张亮' };
+  assert.deepEqual(
+    pickChangedUserFields(
+      { email: 'a@example.com', name: '张亮', reason: 'gwui:user-plan' },
+      { email: 'a@example.com', name: '张亮' },
+      saved
+    ),
+    { reason: 'gwui:user-plan' }
+  );
+});

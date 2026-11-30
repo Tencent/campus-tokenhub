@@ -55,7 +55,7 @@ import {
   sameSelection,
   type AuditFilters,
 } from './audit-log-query';
-import { auditFinancialRows, auditUserEmail } from './audit-log-presentation';
+import { auditFinancialRows, auditUserDisplayName } from './audit-log-presentation';
 import { adminApiPath } from '@/lib/admin-browser-path';
 
 export default function GatewayAuditLogsPage() {
@@ -475,7 +475,8 @@ export default function GatewayAuditLogsPage() {
               {logs.map((item) => {
                 const extra = auditDisplayExtras(item);
                 const actor = parseAuditActorId(extra.actor_id);
-                const email = auditUserEmail(item);
+                // 用户列优先显示姓名（网关 users.name），缺失才回退邮箱
+                const userLabel = auditUserDisplayName(item);
                 const money = auditFinancialRows(item);
                 const changes = auditDiffRows(item);
                 const count =
@@ -553,17 +554,17 @@ export default function GatewayAuditLogsPage() {
                       </div>
                     </td>
                     <td className="overflow-hidden px-4 py-3.5 text-sm text-gray-800">
-                      <p className="truncate" title={email || undefined}>
+                      <p className="truncate" title={userLabel || undefined}>
                         {item.user_id ? (
                           <Link
                             href={`/gateway/users/${encodeURIComponent(item.user_id)}`}
                             onClick={(event) => event.stopPropagation()}
                             className="hover:underline"
                           >
-                            {email || shortAuditId(item.user_id)}
+                            {userLabel || shortAuditId(item.user_id)}
                           </Link>
                         ) : (
-                          email || t('ui.userUnavailable')
+                          userLabel || t('ui.userUnavailable')
                         )}
                       </p>
                       {!item.user_id && (

@@ -1054,6 +1054,8 @@ export async function getUserAnalyticsService(
 		const walletSpent = r.wallet_spent != null ? Number(r.wallet_spent) : 0;
 		return {
 			user_email: r.user_email,
+			// 姓名是展示主字段，缺失时前端回退 user_email
+			user_name: r.user_name ?? null,
 			request_count: reqCount,
 			input_tokens: Number(r.input_tokens),
 			output_tokens: Number(r.output_tokens),

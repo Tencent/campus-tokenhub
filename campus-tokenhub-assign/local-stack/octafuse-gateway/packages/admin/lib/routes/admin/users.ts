@@ -52,6 +52,8 @@ adminUsersRoutes.get('/', async (c) => {
 		const result = await listAdminUsers(repos, {
 			page: parseInt(c.req.query('page') ?? '1', 10),
 			page_size: parseInt(c.req.query('page_size') ?? '20', 10),
+			// 统一关键字：姓名 OR 邮箱。`email` / `name` 保留为同义别名，老调用方不受影响。
+			q: c.req.query('q') ?? c.req.query('name') ?? c.req.query('email') ?? undefined,
 			email: c.req.query('email') ?? undefined,
 			external_system: c.req.query('external_system') ?? undefined,
 			external_user_id: c.req.query('external_user_id') ?? undefined,

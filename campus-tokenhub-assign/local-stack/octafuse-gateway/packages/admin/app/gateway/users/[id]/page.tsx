@@ -47,6 +47,7 @@ import { UserFactorEditor } from '../user-factor-editor';
 import { UserModelsPreviewPanel } from '../user-models-preview';
 import { UserOAuthAccessTokensPanel } from './user-oauth-access-tokens-panel';
 import { adminApiPath } from '@/lib/admin-browser-path';
+import { displayUserName } from '@/lib/display-user';
 
 /** 用户详情近期审计与全站页默认一致：不含用量扣费 */
 const USER_DETAIL_AUDIT_EVENT_TYPES = API_KEY_BUDGET_AUDIT_EVENT_TYPES.filter((type) => type !== 'usage_charge');
@@ -68,6 +69,7 @@ function catalogModelLabel(model: CatalogModelOption | undefined, modelId: strin
 type UserDetail = {
   id: string;
   email: string;
+  name?: string | null;
   external_system: string | null;
   external_user_id: string | null;
   budget_max: number | null;
@@ -248,6 +250,7 @@ export default function GatewayUserDetailPage() {
   const [modelPickerSearch, setModelPickerSearch] = useState('');
   const [planForm, setPlanForm] = useState({
     email: '',
+    name: '',
     status: 'active',
     budget_max: '',
     budget_base: '',
@@ -265,7 +268,7 @@ export default function GatewayUserDetailPage() {
   });
   const savedFormRef = useRef<typeof planForm | null>(null);
   const hasChanges = savedFormRef.current != null && JSON.stringify(planForm) !== JSON.stringify(savedFormRef.current);
-  const overviewFields = ['email', 'status', 'rateLimitRpm', 'rateLimitTpm', 'metadata', 'external_system', 'external_user_id'] as const;
+  const overviewFields = ['email', 'name', 'status', 'rateLimitRpm', 'rateLimitTpm', 'metadata', 'external_system', 'external_user_id'] as const;
   const overviewHasChanges = savedFormRef.current != null && overviewFields.some((field) => planForm[field] !== savedFormRef.current?.[field]);
   const billingHasChanges = savedFormRef.current != null && Object.keys(planForm).some((field) => {
     const key = field as keyof typeof planForm;
@@ -321,6 +324,7 @@ export default function GatewayUserDetailPage() {
       setUser(u);
       const nextForm = {
         email: u.email ?? '',
+        name: u.name ?? '',
         status: u.status,
         budget_max: u.budget_max != null ? String(u.budget_max) : '',
         budget_base: String(u.budget_base ?? 0),
@@ -698,6 +702,8 @@ export default function GatewayUserDetailPage() {
       }
       const payload: Record<string, unknown> = {
         email,
+        // 空串代表清空姓名（网关侧会 sanitize 成 null）
+        name: planForm.name.trim() === '' ? null : planForm.name,
         status: planForm.status,
         budget_max: planForm.budget_max.trim() === '' ? null : parseFloat(planForm.budget_max),
         budget_base: planForm.budget_base.trim() === '' ? null : parseFloat(planForm.budget_base),
@@ -892,7 +898,7 @@ export default function GatewayUserDetailPage() {
           {t('backUsers')}
         </Link>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <AdminPageTitle>{user.email}</AdminPageTitle>
+          <AdminPageTitle>{displayUserName(user)}</AdminPageTitle>
           <span
             className={`rounded-full px-2.5 py-1 text-xs font-medium ${
               user.status === 'active' ? 'bg-green-50 text-green-700 ring-1 ring-green-200' : 'bg-gray-100 text-gray-600'
@@ -1067,6 +1073,20 @@ export default function GatewayUserDetailPage() {
                       onChange={(e) => setPlanForm({ ...planForm, email: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                       placeholder="user@example.com"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="user-name" className="block text-sm font-medium text-gray-700 mb-1">
+                      {t('fields.name')}{' '}
+                      <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                    </label>
+                    <input
+                      id="user-name"
+                      type="text"
+                      autoComplete="off"
+                      value={planForm.name}
+                      onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                     />
                   </div>
                   <div>

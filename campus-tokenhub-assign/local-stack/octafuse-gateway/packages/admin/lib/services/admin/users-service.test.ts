@@ -14,6 +14,7 @@ function baseUser(overrides: Partial<UserRow> = {}): UserRow {
 	return {
 		id: USER_ID,
 		email: 'ops@example.com',
+		name: null,
 		budget_max: 9.9,
 		budget_base: 9.9,
 		budget_spent: 0,
@@ -45,6 +46,21 @@ function mockRepos(initial: UserRow) {
 	const repos = {
 		users: {
 			getById: async (id: string) => (id === current.id ? { ...current } : null),
+			setUserNameById: async (id: string, name: string | null) => {
+				if (id !== current.id) return false;
+				current.name = name;
+				return true;
+			},
+			updateUserStatus: async (id: string, status: string) => {
+				if (id !== current.id) return false;
+				current.status = status;
+				return true;
+			},
+			setUserMetadataById: async (id: string, metadata: string | null) => {
+				if (id !== current.id) return false;
+				current.metadata = metadata;
+				return true;
+			},
 			updateUserPlan: async (
 				id: string,
 				budget_max: number | null,
@@ -134,6 +150,8 @@ function createRepos(options: { existing?: UserRow | null }) {
 	const state = {
 		current: options.existing ? { ...options.existing } : null,
 		rateLimitWrites: [] as (string | null)[],
+		nameWrites: [] as (string | null)[],
+		createdName: undefined as string | null | undefined,
 	};
 	const repos = {
 		users: {
@@ -141,6 +159,7 @@ function createRepos(options: { existing?: UserRow | null }) {
 			createUser: async (params: {
 				id: string;
 				email: string;
+				name?: string | null;
 				budgetMax: number | null;
 				budgetBase: number;
 				budgetSpent: number;
@@ -151,9 +170,11 @@ function createRepos(options: { existing?: UserRow | null }) {
 				externalSystem: string | null;
 				externalUserId: string | null;
 			}) => {
+				state.createdName = params.name ?? null;
 				state.current = baseUser({
 					id: params.id,
 					email: params.email,
+					name: params.name ?? null,
 					budget_max: params.budgetMax,
 					budget_base: params.budgetBase,
 					budget_spent: params.budgetSpent,
@@ -166,6 +187,11 @@ function createRepos(options: { existing?: UserRow | null }) {
 			getById: async (id: string) => (state.current?.id === id ? { ...state.current } : null),
 			updateUserRateLimit: async (_id: string, json: string | null) => {
 				state.rateLimitWrites.push(json);
+				return true;
+			},
+			setUserNameById: async (_id: string, name: string | null) => {
+				state.nameWrites.push(name);
+				if (state.current) state.current.name = name;
 				return true;
 			},
 		},
@@ -216,5 +242,100 @@ describe('createAdminUser default rate limit', () => {
 		const { repos, state } = createRepos({});
 		await createAdminUser(repos, { ...input, rate_limit: '{"tpm":0}' }, 'admin');
 		assert.deepEqual(state.rateLimitWrites, ['{"tpm":0}']);
+	});
+});
+
+describe('姓名写入与自愈', () => {
+	const input = {
+		email: 'student@example.com',
+		external_system: 'school',
+		external_user_id: 'sub-1',
+		budget_max: 100,
+		budget_period: 'monthly' as const,
+	};
+
+	it('新建用户时把 name 写进 users.name', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(repos, { ...input, name: '张亮' }, 'admin');
+		assert.equal(state.createdName, '张亮');
+		assert.equal(state.current?.name, '张亮');
+	});
+
+	it('内部空格与冒号原样保留（不再做邮箱式规整）', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(repos, { ...input, name: ' 张 亮:教授 ' }, 'admin');
+		assert.equal(state.createdName, '张 亮:教授');
+	});
+
+	it('已存在且姓名为空时补写（登录自愈）', async () => {
+		const { repos, state } = createRepos({
+			existing: baseUser({ external_system: 'school', external_user_id: 'sub-1', name: null }),
+		});
+		await createAdminUser(repos, { ...input, name: '张亮' }, 'admin');
+		assert.deepEqual(state.nameWrites, ['张亮']);
+	});
+
+	it('已存在且已有姓名时不覆盖（管理员手改的值优先）', async () => {
+		const { repos, state } = createRepos({
+			existing: baseUser({ external_system: 'school', external_user_id: 'sub-1', name: '张亮' }),
+		});
+		await createAdminUser(repos, { ...input, name: '张 亮' }, 'admin');
+		assert.deepEqual(state.nameWrites, []);
+		assert.equal(state.current?.name, '张亮');
+	});
+
+	it('name 等于 external_user_id 时视为无姓名，不写入', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(repos, { ...input, name: 'sub-1' }, 'admin');
+		assert.equal(state.createdName, null);
+	});
+
+	it('没有 name 字段时写入 null', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(repos, input, 'admin');
+		assert.equal(state.createdName, null);
+	});
+});
+
+describe('updateAdminUser 姓名审计', () => {
+	it('只改姓名时写入 admin_patch_name，changedFields 含 name', async () => {
+		const { repos, audits } = mockRepos(baseUser({ name: null }));
+		await updateAdminUser(repos, USER_ID, { name: '张亮', reason: 'fix name' }, 'admin_key:test');
+		assert.equal(audits.length, 1);
+		assert.equal(audits[0].reasonCode, 'admin_patch_name');
+		const changed = JSON.parse(String(audits[0].changedFields ?? '[]')) as string[];
+		assert.ok(changed.includes('name'), `期望含 name，实际：${changed.join(',')}`);
+	});
+
+	it('姓名清空（null）也会记审计', async () => {
+		const { repos, audits } = mockRepos(baseUser({ name: '张亮' }));
+		await updateAdminUser(repos, USER_ID, { name: null }, 'admin_key:test');
+		assert.equal(audits.length, 1);
+		const changed = JSON.parse(String(audits[0].changedFields ?? '[]')) as string[];
+		assert.ok(changed.includes('name'));
+	});
+
+	it('姓名未变时不产生审计', async () => {
+		const { repos, audits } = mockRepos(baseUser({ name: '张亮' }));
+		await updateAdminUser(repos, USER_ID, { name: '张亮' }, 'admin_key:test');
+		assert.equal(audits.length, 0);
+	});
+});
+
+describe('rename 与其他字段同改时的 reasonCode 口径', () => {
+	it('name + status 同时改 → admin_patch_profile（不是 admin_patch_status）', async () => {
+		const { repos, audits } = mockRepos(baseUser({ name: null, status: 'active' }));
+		await updateAdminUser(repos, USER_ID, { name: '张亮', status: 'disabled' }, 'admin_key:test');
+		assert.equal(audits.length, 1);
+		assert.equal(audits[0].reasonCode, 'admin_patch_profile');
+		const changed = JSON.parse(String(audits[0].changedFields ?? '[]')) as string[];
+		assert.ok(changed.includes('name'));
+		assert.ok(changed.includes('status'));
+	});
+
+	it('name + metadata 同时改 → admin_patch_profile', async () => {
+		const { repos, audits } = mockRepos(baseUser({ name: null }));
+		await updateAdminUser(repos, USER_ID, { name: '张亮', metadata: { a: 1 } }, 'admin_key:test');
+		assert.equal(audits[0].reasonCode, 'admin_patch_profile');
 	});
 });

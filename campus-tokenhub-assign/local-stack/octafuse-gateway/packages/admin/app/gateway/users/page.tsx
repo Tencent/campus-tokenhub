@@ -36,6 +36,7 @@ import type { GatewayUserListItem } from '@/lib/types';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { adminApiPath } from '@/lib/admin-browser-path';
+import { displayUserName } from '@/lib/display-user';
 
 type UserListSortKey =
   | 'budget_spent'
@@ -184,7 +185,8 @@ export default function GatewayUsersPage() {
         page: page.toString(),
         page_size: pageSize.toString(),
       });
-      if (filterEmail.trim()) params.append('email', filterEmail.trim());
+      // 统一关键字：姓名 OR 邮箱（旧参数 `email` 仍被网关接受）
+      if (filterEmail.trim()) params.append('q', filterEmail.trim());
       if (filterExternalSystem.trim())
         params.append('external_system', filterExternalSystem.trim());
       if (filterExternalUserId.trim())
@@ -554,9 +556,9 @@ export default function GatewayUsersPage() {
                               className={`truncate text-sm font-medium ${
                                 disabled ? 'text-gray-500' : 'text-gray-900'
                               }`}
-                              title={u.email || undefined}
+                              title={displayUserName(u) || undefined}
                             >
-                              {u.email || tCommon('noData')}
+                              {displayUserName(u) || tCommon('noData')}
                             </span>
                             {disabled && (
                               <span className="inline-flex shrink-0 items-center rounded-full bg-gray-100 px-1.5 py-0.5 text-xs font-medium normal-case tracking-normal text-gray-600 ring-1 ring-inset ring-gray-200">
@@ -650,7 +652,7 @@ export default function GatewayUsersPage() {
                           router.push(`${detailHref}?section=keys`);
                         }}
                         aria-label={t('ui.manageUserKeys', {
-                          user: u.email || u.id,
+                          user: displayUserName(u) || u.id,
                         })}
                         title={t('table.keysActiveOfTotal')}
                         className="mt-1 flex w-full items-center justify-end gap-1.5 text-xs tabular-nums text-gray-500 hover:text-gray-950"

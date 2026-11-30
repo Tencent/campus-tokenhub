@@ -115,6 +115,7 @@ import { REQUEST_LOG_REFRESH_INTERVAL_OPTIONS, requestLogRefreshPreference } fro
 import { useRequestLogFeed } from './use-request-log-feed';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { adminApiPath } from '@/lib/admin-browser-path';
+import { displayUserName } from '@/lib/display-user';
 import tableStyles from './request-log-table.module.css';
 import { formatRequestCostMultiplier, requestLogUsageMetrics, type UsageMetric } from './request-log-values';
 
@@ -1221,17 +1222,17 @@ export default function GatewayRequestLogsPage() {
 									</td>
 									<td className="overflow-hidden px-4 py-3.5">{renderRouteCell(log)}</td>
 									<td className="overflow-hidden px-4 py-3.5 text-xs">
-										<div className="truncate text-gray-800" title={log.user_email || undefined}>
+										<div className="truncate text-gray-800" title={logUserName(log) || undefined}>
 											{log.user_id ? (
 												<Link
 													href={`/gateway/users/${encodeURIComponent(log.user_id)}`}
 													onClick={(event) => event.stopPropagation()}
 													className="hover:underline"
 												>
-													{log.user_email || tCommon('noData')}
+													{logUserName(log) || tCommon('noData')}
 												</Link>
 											) : (
-												log.user_email || tCommon('noData')
+												logUserName(log) || tCommon('noData')
 											)}
 										</div>
 										{log.external_system && (
@@ -1451,3 +1452,15 @@ export default function GatewayRequestLogsPage() {
 		</div>
 	);
 }
+/**
+ * 日志行的「用户」展示名。
+ *
+ * 日志行的字段是 `user_email` / `user_name`，不是 `email` / `name`——直接把行对象
+ * 丢给 `displayUserName` 会一路回退到 `id`，而日志行的 `id` 是**请求 ID**，
+ * 界面上就变成"用户列显示请求 ID"。这里用 `GatewayRequestLog` 约束住字段名。
+ */
+function logUserName(log: GatewayRequestLog): string {
+	return displayUserName({ name: log.user_name, email: log.user_email, id: log.user_id });
+}
+
+

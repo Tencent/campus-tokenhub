@@ -20,6 +20,7 @@ function baseUser(overrides: Partial<UserRow> = {}): UserRow {
 	return {
 		id: USER_ID,
 		email: 'ops@example.com',
+		name: null,
 		budget_max: 9.9,
 		budget_base: 9.9,
 		budget_spent: 0,

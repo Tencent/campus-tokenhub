@@ -99,8 +99,10 @@ export default function UserUsagePage() {
 		};
 	}, [rangeValue, refresh]);
 
+	// 姓名与邮箱都参与过滤：这一页是客户端过滤，不加 user_name 就搜不到中文名
+	const keyword = search.trim().toLowerCase();
 	const filteredRows = rows.filter((r) =>
-		[r.user_email].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase()))
+		[r.user_name, r.user_email].some((value) => (value ?? '').toLowerCase().includes(keyword))
 	);
 
 	const sorted = [...filteredRows].sort((a, b) => compareAnalyticsTableRows(a, b, sortKey, sortDir));
@@ -313,7 +315,7 @@ export default function UserUsagePage() {
 														className="hover:underline"
 														onClick={(event) => event.stopPropagation()}
 													>
-														{r.user_email}
+														{r.user_name || r.user_email}
 													</Link>
 												</div>
 											</td>

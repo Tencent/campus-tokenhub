@@ -25,7 +25,7 @@ import {
 import type { GatewayApiKeyBudgetAuditLog } from '@/lib/types';
 import { formatGatewayDateTime } from '@/lib/datetime';
 import { AuditFinancialView } from './audit-financial-view';
-import { auditFinancialRows, auditRequestHref, auditUserEmail } from './audit-log-presentation';
+import { auditFinancialRows, auditRequestHref, auditUserDisplayName } from './audit-log-presentation';
 
 export type AuditDetailTab = 'overview' | 'changes' | 'raw';
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -96,7 +96,8 @@ export function AuditDetailModal({
   const ref = useAdminDialog(true, false, onClose);
   const extra = auditDisplayExtras(item);
   const actor = parseAuditActorId(extra.actor_id);
-  const email = auditUserEmail(item);
+  // 优先姓名；老行没有 user_name 时回退快照 name，再回退邮箱
+  const userLabel = auditUserDisplayName(item);
   const money = auditFinancialRows(item);
   const changes = auditDiffRows(item);
   const requestHref = auditRequestHref(item);
@@ -222,11 +223,11 @@ export function AuditDetailModal({
                       href={`/gateway/users/${encodeURIComponent(item.user_id)}`}
                       className="hover:underline"
                     >
-                      {email || '—'}
+                      {userLabel || '—'}
                       <ArrowUpRightIcon className="ml-1 inline h-3 w-3 text-gray-400" aria-hidden />
                     </Link>
                   ) : (
-                    email || t('ui.userUnavailable')
+                    userLabel || t('ui.userUnavailable')
                   )}
                 </Field>
                 <Field label={t('table.actor')}>

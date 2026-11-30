@@ -8,7 +8,7 @@
  * 物理删除、子资源 keys / request-logs / audit-logs。
  */
 import type { ApiKeyRateLimit, BudgetPeriod, GatewayRepositories } from '@octafuse/core';
-import { coerceRateLimitInput, rateLimitEquals, serializeApiKeyRateLimit } from '@octafuse/core';
+import { coerceRateLimitInput, rateLimitEquals, sanitizeUserName, serializeApiKeyRateLimit } from '@octafuse/core';
 import type { UserListSortField, UserListSortOrder } from '@octafuse/core/db/users-list-sort';
 import { createKey, revokeKey, updateKeyName } from '@octafuse/core/services/key-service';
 import {
@@ -99,6 +99,9 @@ export async function listAdminUsers(
 	input: {
 		page?: number;
 		page_size?: number;
+		/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+		q?: string;
+		/** `q` 的同义别名（旧调用方） */
 		email?: string;
 		external_system?: string;
 		external_user_id?: string;
@@ -112,7 +115,7 @@ export async function listAdminUsers(
 	const pageSize = Number.isFinite(input.page_size) ? Number(input.page_size) : 20;
 	const maxBudget = input.max_budget;
 	const { users, total } = await repos.users.list({
-		email: input.email,
+		q: input.q || input.email,
 		externalSystem: input.external_system,
 		externalUserId: input.external_user_id,
 		status: input.status,
@@ -152,6 +155,9 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 	if (!emailTrim) {
 		throw badRequest('email is required');
 	}
+	// 姓名只做网关侧清洗（去首尾空白/控制字符/截断），不替换内部字符——
+	// 邮箱承载姓名时代的「去空格、冒号换短横」不再适用。
+	const nameInput = sanitizeUserName(input.name, (input.external_user_id ?? '').trim() || null);
 	const budget_period = (input.budget_period ?? 'none') as BudgetPeriod;
 	const budget_max = input.budget_max === undefined ? 0 : input.budget_max;
 	const budget_base =
@@ -185,6 +191,7 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 			external_system: input.external_system ?? null,
 			external_user_id: input.external_user_id ?? null,
 			email: emailTrim,
+			name: nameInput,
 			budget_max,
 			budget_period,
 			budget_base,
@@ -199,6 +206,12 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 			);
 		}
 		throw error;
+	}
+
+	// 登录自愈：已存在用户且库里没有姓名时补写；已有姓名不覆盖（管理员手改的值优先）
+	if (existedBefore && !existedBefore.name && nameInput) {
+		const nameOk = await repos.users.setUserNameById(user.id, nameInput);
+		if (!nameOk) throw new Error('Failed to update user');
 	}
 
 	if (Object.prototype.hasOwnProperty.call(input, 'charged_cost_factors')) {
@@ -279,6 +292,9 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 				? null
 				: String(userEmailRaw).trim().toLowerCase();
 
+	const hasName = Object.prototype.hasOwnProperty.call(input, 'name');
+	const nextName = hasName ? sanitizeUserName(input.name, row.external_user_id ?? null) : null;
+
 	const hasExternalSystem = Object.prototype.hasOwnProperty.call(input, 'external_system');
 	const hasExternalUserId = Object.prototype.hasOwnProperty.call(input, 'external_user_id');
 	const hasExternalIdentity = hasExternalSystem || hasExternalUserId;
@@ -318,12 +334,13 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		!hasMetaReplace &&
 		!hasStatus &&
 		!hasEmail &&
+		!hasName &&
 		!hasExternalIdentity &&
 		!hasChargedCostFactors &&
 		!hasRateLimit
 	) {
 		throw badRequest(
-			'Provide at least one of email, budget_max, budget_base, budget_spent, budget_period, reset_budget, budget_reset_at, wallet_granted, wallet_spent, metadata, metadata_replace, status, external_system, external_user_id, charged_cost_factors, rate_limit'
+			'Provide at least one of email, name, budget_max, budget_base, budget_spent, budget_period, reset_budget, budget_reset_at, wallet_granted, wallet_spent, metadata, metadata_replace, status, external_system, external_user_id, charged_cost_factors, rate_limit'
 		);
 	}
 
@@ -339,6 +356,10 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 			throw badRequest('email cannot be empty');
 		}
 		const ok = await repos.users.setUserEmailById(userId, nextEmail);
+		if (!ok) throw new Error('Failed to update user');
+	}
+	if (hasName) {
+		const ok = await repos.users.setUserNameById(userId, nextName);
 		if (!ok) throw new Error('Failed to update user');
 	}
 	if (hasExternalIdentity) {
@@ -429,6 +450,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	const metadataChanged = (row.metadata ?? '') !== (rowAfter.metadata ?? '');
 	const statusChanged = (row.status ?? '') !== (rowAfter.status ?? '');
 	const emailChanged = (row.email ?? null) !== (rowAfter.email ?? null);
+	const nameChanged = (row.name ?? null) !== (rowAfter.name ?? null);
 	const externalSystemChanged = (row.external_system ?? null) !== (rowAfter.external_system ?? null);
 	const externalUserIdChanged = (row.external_user_id ?? null) !== (rowAfter.external_user_id ?? null);
 	const externalChanged = externalSystemChanged || externalUserIdChanged;
@@ -437,10 +459,21 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	const rateLimitChanged = !rateLimitEquals(row.rate_limit, rowAfter.rate_limit);
 
 	let profileAuditPayload: Record<string, unknown> | null = null;
-	if (metadataChanged || statusChanged || emailChanged || externalChanged || chargedCostFactorsChanged || rateLimitChanged) {
+	if (
+		metadataChanged ||
+		statusChanged ||
+		emailChanged ||
+		nameChanged ||
+		externalChanged ||
+		chargedCostFactorsChanged ||
+		rateLimitChanged
+	) {
 		profileAuditPayload = {};
 		if (emailChanged) {
 			profileAuditPayload.email = { from: row.email ?? null, to: rowAfter.email ?? null };
+		}
+		if (nameChanged) {
+			profileAuditPayload.name = { from: row.name ?? null, to: rowAfter.name ?? null };
 		}
 		if (statusChanged) {
 			profileAuditPayload.status = { from: row.status ?? null, to: rowAfter.status ?? null };
@@ -515,21 +548,29 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 				correlationId: crypto.randomUUID(),
 			})
 		);
-	} else if (metadataChanged || statusChanged || emailChanged || externalChanged || chargedCostFactorsChanged || rateLimitChanged) {
-		let reasonCode = 'admin_patch_profile';
-		if (metadataChanged && !statusChanged && !emailChanged && !externalChanged && !chargedCostFactorsChanged && !rateLimitChanged) {
-			reasonCode = 'admin_patch_metadata';
-		} else if (statusChanged && !metadataChanged && !emailChanged && !externalChanged && !chargedCostFactorsChanged && !rateLimitChanged) {
-			reasonCode = 'admin_patch_status';
-		} else if (emailChanged && !metadataChanged && !statusChanged && !externalChanged && !chargedCostFactorsChanged && !rateLimitChanged) {
-			reasonCode = 'admin_patch_email';
-		} else if (externalChanged && !metadataChanged && !statusChanged && !emailChanged && !chargedCostFactorsChanged && !rateLimitChanged) {
-			reasonCode = 'admin_patch_external_identity';
-		} else if (chargedCostFactorsChanged && !metadataChanged && !statusChanged && !emailChanged && !externalChanged && !rateLimitChanged) {
-			reasonCode = 'admin_patch_charged_cost_factors';
-		} else if (rateLimitChanged && !metadataChanged && !statusChanged && !emailChanged && !externalChanged && !chargedCostFactorsChanged) {
-			reasonCode = 'admin_patch_rate_limit';
-		}
+	} else if (
+		metadataChanged ||
+		statusChanged ||
+		emailChanged ||
+		nameChanged ||
+		externalChanged ||
+		chargedCostFactorsChanged ||
+		rateLimitChanged
+	) {
+		// 口径：只改一个字段才用专属 reasonCode；同时改多个一律 admin_patch_profile。
+		// 表驱动而非链式 else-if——链式写法每加一个字段都要给其余分支逐个补 `!xxxChanged`，
+		// 漏一处就会出现"name+status 记成 admin_patch_status"这种不对称口径。
+		const changedFlagToReasonCode: Array<[string, boolean]> = [
+			['admin_patch_metadata', metadataChanged],
+			['admin_patch_status', statusChanged],
+			['admin_patch_email', emailChanged],
+			['admin_patch_name', nameChanged],
+			['admin_patch_external_identity', externalChanged],
+			['admin_patch_charged_cost_factors', chargedCostFactorsChanged],
+			['admin_patch_rate_limit', rateLimitChanged],
+		];
+		const changedFlags = changedFlagToReasonCode.filter(([, changed]) => changed);
+		const reasonCode = changedFlags.length === 1 ? changedFlags[0][0] : 'admin_patch_profile';
 		const spent = Number(rowAfter.budget_spent ?? 0);
 		const bmax = rowAfter.budget_max ?? null;
 		const bbase = rowAfter.budget_base ?? null;

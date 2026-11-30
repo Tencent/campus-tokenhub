@@ -36,6 +36,7 @@ import styles from '../mcp-client-workspace.module.css';
 import { OAUTH_APP_PRESETS, OAuthAppFormDialog, type OAuthAppDraft } from './oauth-app-form-dialog';
 import { OAuthManualClientsDialog } from './oauth-manual-clients-dialog';
 import { adminApiPath } from '@/lib/admin-browser-path';
+import { displayUserName } from '@/lib/display-user';
 
 const PAGE_SIZE = 20;
 type StatusFilter = '' | OAuthAccessTokenStatus;
@@ -172,7 +173,10 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	const revokeOne = async (token: GatewayOAuthAccessToken) => {
 		const ok = await confirm({
 			title: t('revokeTitle'),
-			message: t('revokeConfirm', { client: token.client_name, user: token.user_email ?? token.user_id }),
+			message: t('revokeConfirm', {
+				client: token.client_name,
+				user: displayUserName({ name: token.user_name, email: token.user_email ?? null, id: token.user_id }),
+			}),
 			confirmLabel: t('revoke'),
 			danger: true,
 		});
@@ -760,7 +764,8 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 																	live ? 'text-gray-800' : 'text-gray-500'
 																}`}
 															>
-																{token.user_email || tCommon('noData')}
+																{displayUserName({ name: token.user_name, email: token.user_email ?? null, id: token.user_id }) ||
+																	tCommon('noData')}
 															</Link>
 														</div>
 													</div>

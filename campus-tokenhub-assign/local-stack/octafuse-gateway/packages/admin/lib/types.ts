@@ -20,6 +20,8 @@ export interface GatewayApiKey {
   /** 密钥展示名（`api_keys.name`） */
   name?: string | null;
   user_email: string | null;
+  /** 用户姓名（JOIN users）；缺失时展示回退 user_email */
+  user_name?: string | null;
   budget_max: number | null;
   /** 订阅套餐基础上限（周期 reset 后 `budget_max` 复位至此） */
   budget_base?: number;
@@ -73,12 +75,15 @@ export interface GatewayApiKeyBudgetAuditLog {
   source?: string | null;
   created_at: string;
   user_email?: string | null;
+  user_name?: string | null;
 }
 
 /** `GET /admin/users` 列表行（含 `active_keys_count` / `keys_count`）。 */
 export interface GatewayUserListItem {
   id: string;
   email: string;
+  /** 姓名（`users.name`）；列表主标题优先展示它 */
+  name?: string | null;
   external_system: string | null;
   external_user_id: string | null;
   budget_max: number | null;
@@ -275,6 +280,8 @@ export interface GatewayRequestLog {
   oauth_access_token_name?: string | null;
   oauth_access_token_client_id?: string | null;
   user_email: string | null;
+  /** 用户姓名（管理端列表 JOIN users 得到） */
+  user_name?: string | null;
   /** 用户所属外部系统；全局日志接口通过 user_id 关联 users。 */
   external_system?: string | null;
   model_id: string | null;
@@ -436,6 +443,8 @@ export interface DashboardModelDistributionRow {
 
 export interface DashboardTopUserRow {
   user_email: string;
+  /** 姓名（聚合取 MAX(users.name)）；缺失时展示回退 user_email */
+  user_name?: string | null;
   request_count: number;
   input_tokens: number;
   output_tokens: number;
@@ -526,6 +535,8 @@ export interface ProviderUsageRow extends AnalyticsRowCosts {
 /** One row for user usage aggregation (with budget from api_keys). */
 export interface UserUsageRow extends AnalyticsRowCosts {
   user_email: string;
+  /** 姓名（聚合取 MAX(users.name)）；缺失时展示回退 user_email */
+  user_name?: string | null;
   request_count: number;
   input_tokens: number;
   output_tokens: number;

@@ -2668,8 +2668,8 @@
 		"totalUsers": "合計：{count} ユーザー",
 		"invalidUserId": "無効な user id です",
 		"filters": {
-			"email": "メールアドレス",
-			"emailPlaceholder": "メールアドレスを検索…",
+			"email": "氏名 / メール",
+			"emailPlaceholder": "氏名またはメールを検索…",
 			"externalSystem": "外部システム",
 			"externalSystemPlaceholder": "例: soloent",
 			"externalUserId": "外部ユーザー ID",
@@ -2904,7 +2904,7 @@
 		"statActive": "有効 {count}",
 		"statTotal": "合計 {count}",
 		"statLastUsed": "最終使用",
-		"emailPlaceholder": "ユーザーのメールで検索",
+		"emailPlaceholder": "氏名またはメールで検索",
 		"status": {
 			"active": "有効",
 			"expired": "期限切れ",
@@ -3026,7 +3026,7 @@
 		"statusOther": "その他",
 		"totalKeys": "合計：{count} Keys",
 		"filters": {
-			"emailPlaceholder": "メールアドレスで絞り込み...",
+			"emailPlaceholder": "氏名またはメールで絞り込み…",
 			"userIdPlaceholder": "Gateway ユーザー UUID で絞り込み..."
 		},
 		"table": {
@@ -3113,7 +3113,7 @@
 			"newestFirst": "作成日時の新しい順",
 			"oldestFirst": "作成日時の古い順",
 			"selectUser": "ユーザーを選択",
-			"searchUser": "メールアドレスで検索",
+			"searchUser": "ユーザーの氏名またはメールを検索",
 			"noUsers": "ユーザーが見つかりません。別のメールアドレスを検索するか、ユーザー ID を入力してください。",
 			"changeUser": "選び直す",
 			"gatewayUser": "Gateway ユーザー",
@@ -3251,10 +3251,10 @@
 		"filters": {
 			"protocol": "プロトコル",
 			"routeGroup": "Route Group",
-			"userEmail": "ユーザーのメールアドレス",
+			"userEmail": "氏名 / メール",
 			"apiKeyId": "API Key ID",
 			"requestId": "リクエスト ID",
-			"emailPlaceholder": "メールアドレスで絞り込み...",
+			"emailPlaceholder": "氏名またはメールで絞り込み...",
 			"apiKeyPlaceholder": "API Key で絞り込み...",
 			"requestIdPlaceholder": "リクエスト ID で絞り込み..."
 		},
@@ -3765,7 +3765,7 @@
 			"costNote": "カタログ金額合計：{standard}。請求額と原価額の差は記録された料金差額のみで、インフラ費用・税金・未記録の原価は差し引いていません。",
 			"qualityNote": "成功率はリクエスト数で加重します。フェイルオーバー率は1回以上切り替えたリクエストの割合（0–100%）です。生成速度は成功かつ有効なストリーム時間のサンプルのみを使用し、未計測は — と表示します。キャッシュ率は読み取りトークン / 入力トークンです。 平均レイテンシーは失敗やキャンセルを含む計測済みリクエスト全体です。",
 			"budgetNote": "予算とウォレットは現在の状態であり、選択期間の過去残高ではありません。ユーザーはログのメールで集計します。",
-			"search": "モデル、プロバイダー、メールを検索",
+			"search": "モデル、プロバイダー、氏名、メールを検索",
 			"view": "分析ビュー",
 			"matching": "{count} 行 · 集計と CSV にフィルターを適用",
 			"loadError": "分析を読み込めませんでした。再試行してください。",

@@ -28,6 +28,8 @@ export type AdminUserCreateInput = {
 	external_system?: string | null;
 	external_user_id?: string | null;
 	email: string;
+	/** 姓名（可选）。开户上报；已存在用户且库里为空时补写，非空不覆盖。 */
+	name?: string | null;
 	budget_max?: number | null;
 	budget_base?: number | null;
 	budget_period?: BudgetPeriod;
@@ -47,6 +49,8 @@ export type AdminUserCreateInput = {
 
 export type AdminUserUpdateInput = {
 	email?: string | null;
+	/** 姓名；`null` 或空串表示清空。与 email 同级走用户审计。 */
+	name?: string | null;
 	budget_max?: number | null;
 	budget_base?: number | null;
 	budget_spent?: number | null;
@@ -670,6 +674,8 @@ export type AdminProviderAnalyticsOutput = {
 
 export type AdminUserAnalyticsRow = {
 	user_email: unknown;
+	/** 姓名（聚合取 MAX(users.name)）；缺失时前端回退 user_email */
+	user_name?: string | null;
 	request_count: number;
 	input_tokens: number;
 	output_tokens: number;
