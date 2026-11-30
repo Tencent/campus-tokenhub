@@ -5,6 +5,7 @@ import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPattern } from '../../lib/user-name';
 import type { D1DatabaseClient } from '../../storage/database-client';
 import type { ApiKeysRepository } from '../../storage/gateway-repository-interfaces';
 import type { ApiKeysD1Statements } from './d1-repository-extras';
@@ -193,6 +194,9 @@ export function createD1ApiKeysRepository(db: D1DatabaseClient): ApiKeysReposito
 		},
 
 		async getAllApiKeys(options?: {
+			/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+			q?: string;
+			/** `q` 的同义别名（旧调用方） */
 			email?: string;
 			userId?: string;
 			maxBudget?: BudgetFilter;
@@ -206,9 +210,12 @@ export function createD1ApiKeysRepository(db: D1DatabaseClient): ApiKeysReposito
 			const offset = (page - 1) * pageSize;
 			const conditions: string[] = [];
 			const bindValues: unknown[] = [];
-			if (options?.email) {
-				conditions.push('u.email LIKE ?');
-				bindValues.push(`%${options.email}%`);
+			const keyword = ((options?.q || options?.email) ?? '').trim();
+			if (keyword) {
+				const pattern = userKeywordPattern(keyword);
+				// SQLite 的 LIKE 没有默认转义符，必须显式声明
+				conditions.push(`(u.email LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')`);
+				bindValues.push(pattern, pattern);
 			}
 			if (options?.userId) {
 				conditions.push('k.user_id = ?');

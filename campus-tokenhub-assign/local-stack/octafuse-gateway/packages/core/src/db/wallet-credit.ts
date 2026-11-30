@@ -28,6 +28,7 @@ export class WalletCreditUserNotFoundError extends Error {
 export function mapStorageUserToRow(r: {
 	id: string;
 	email: string | null;
+	name?: string | null;
 	budgetMax: number | string | null;
 	budgetBase: number | string | null;
 	budgetSpent: number | string | null;
@@ -47,6 +48,7 @@ export function mapStorageUserToRow(r: {
 	return {
 		id: r.id,
 		email: r.email ?? '',
+		name: r.name ?? null,
 		budget_max: r.budgetMax == null ? null : roundGatewayMoney(Number(r.budgetMax)),
 		budget_base: roundGatewayMoney(Number(r.budgetBase ?? 0)),
 		budget_spent: roundGatewayMoney(Number(r.budgetSpent ?? 0)),

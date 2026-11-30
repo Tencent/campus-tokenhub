@@ -15,11 +15,12 @@ const MIGRATIONS = [
 
 function createRepo() {
 	const db = new DatabaseSync(':memory:');
-	db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT);');
+	// 列表会 JOIN users 取 name（姓名展示），夹具必须带上该列
+	db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT);');
 	db.exec('CREATE TABLE api_key_request_logs (id TEXT PRIMARY KEY, api_key_id TEXT);');
 	for (const migration of MIGRATIONS) db.exec(readFileSync(migration, 'utf8'));
-	db.prepare('INSERT INTO users (id, email) VALUES (?, ?)').run('u1', 'a@example.com');
-	db.prepare('INSERT INTO users (id, email) VALUES (?, ?)').run('u2', 'b@example.com');
+	db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?)').run('u1', 'a@example.com', '张亮');
+	db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?)').run('u2', 'b@example.com', null);
 	const exec: SqlExec = async (query, params) => {
 		const statement = db.prepare(query);
 		if (/^\s*(select|with)\b/i.test(query)) {
@@ -102,6 +103,16 @@ describe('access tokens repository', () => {
 		assert.equal(byClient.total, 2);
 		const byEmail = await ctx.repo.list({ page: 1, pageSize: 10, userEmail: 'b@example', nowIso: T1 });
 		assert.deepEqual(byEmail.rows.map((r) => [r.id, r.user_email]), [['tok-3', 'b@example.com']]);
+		// 姓名也能命中（面板文案承诺"姓名或邮箱"）：u1 的 name 是「张亮」
+		const byName = await ctx.repo.list({ page: 1, pageSize: 10, userEmail: '张亮', nowIso: T1 });
+		assert.equal(byName.total, 2);
+		assert.deepEqual(
+			[...new Set(byName.rows.map((r) => r.user_name))],
+			['张亮']
+		);
+		// 通配符按字面量处理：`%` 不应返回全部 3 条
+		const byWildcard = await ctx.repo.list({ page: 1, pageSize: 10, userEmail: '%', nowIso: T1 });
+		assert.equal(byWildcard.total, 0);
 		const paged = await ctx.repo.list({ page: 2, pageSize: 2, nowIso: T1 });
 		assert.equal(paged.rows.length, 1);
 		assert.equal(paged.total, 3);

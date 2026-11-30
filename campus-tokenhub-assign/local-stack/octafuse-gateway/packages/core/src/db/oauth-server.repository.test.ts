@@ -18,7 +18,8 @@ const MIGRATIONS = [
 
 function setup() {
 	const db = new DatabaseSync(':memory:');
-	db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT);');
+	// 令牌列表会 JOIN users 取 name（姓名展示），夹具必须带上该列
+	db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT);');
 	db.exec('CREATE TABLE api_key_request_logs (id TEXT PRIMARY KEY, api_key_id TEXT);');
 	for (const migration of MIGRATIONS) db.exec(readFileSync(migration, 'utf8'));
 	db.prepare('INSERT INTO users (id, email) VALUES (?, ?)').run('u1', 'a@example.com');

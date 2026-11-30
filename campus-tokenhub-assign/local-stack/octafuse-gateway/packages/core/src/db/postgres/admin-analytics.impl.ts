@@ -5,6 +5,7 @@ import { ANALYTICS_FAILOVER_SELECT_SQL, ANALYTICS_STREAM_SELECT_SQL } from '../.
 import { ANALYTICS_TTFT_SELECT_SQL } from '../../lib/analytics-ttft-sql';
 import { assembleKeyAnalytics } from '../../lib/key-analytics-assemble';
 import { sqlMoneyRound } from '../../lib/money-precision';
+import { userKeywordPattern } from '../../lib/user-name';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import type { AdminAnalyticsRepository } from '../../storage/gateway-repository-interfaces';
 import type {
@@ -15,6 +16,46 @@ import type {
 	ProviderReliabilityRow,
 	UserAnalyticsRow,
 } from '../../storage/repository-dtos';
+
+
+/** 按用户聚合的 SELECT 段（含姓名聚合）。抽成函数以便单测断言 SQL 形状。 */
+function userAnalyticsSelectSql(): string {
+	return `SELECT
+				rl.user_email as user_email,
+				MAX(u.name) as user_name,
+				COUNT(*)::bigint as request_count,
+				COALESCE(SUM(rl.input_tokens), 0)::bigint as input_tokens,
+				COALESCE(SUM(rl.output_tokens), 0)::bigint as output_tokens,
+				COALESCE(${sqlMoneyRound('SUM(rl.charged_cost)')}, 0) as charged_cost,
+				COALESCE(${sqlMoneyRound('SUM(rl.metered_cost)')}, 0) as metered_cost,
+				COALESCE(${sqlMoneyRound('SUM(rl.standard_cost)')}, 0) as standard_cost,
+				COUNT(DISTINCT rl.model_id)::bigint as distinct_models,
+				MAX(rl.created_at) as last_active_at,
+				${sqlMoneyRound('MAX(u.budget_max)')} as budget_max,
+				${sqlMoneyRound('MAX(u.budget_spent)')} as budget_spent,
+				${sqlMoneyRound('MAX(u.wallet_granted)')} as wallet_granted,
+				${sqlMoneyRound('MAX(u.wallet_spent)')} as wallet_spent,
+				SUM(CASE WHEN rl.status = 'success' THEN 1 ELSE 0 END)::bigint as success_count,
+				SUM(CASE WHEN rl.status = 'error' THEN 1 ELSE 0 END)::bigint as error_count
+			FROM api_key_request_logs rl
+			LEFT JOIN users u ON u.id = rl.user_id`;
+}
+
+/**
+ * 按用户聚合的完整 SQL。
+ * `hasKeyword` 为真时追加「姓名 OR 邮箱」过滤（`$3` 绑定已转义的通配串）。
+ */
+export function buildUserAnalyticsSql(hasKeyword: boolean): string {
+	const base = `${userAnalyticsSelectSql()}
+			WHERE rl.created_at >= $1 AND rl.created_at <= $2
+				AND rl.user_email IS NOT NULL AND rl.user_email != ''`;
+	return hasKeyword
+		? `${base}
+				AND (rl.user_email LIKE $3 ESCAPE '\\' OR u.name LIKE $3 ESCAPE '\\')
+			GROUP BY rl.user_email`
+		: `${base}
+			GROUP BY rl.user_email`;
+}
 
 export function createPostgresAdminAnalyticsRepository(db: PostgresDatabaseClient): AdminAnalyticsRepository {
 	const pg = db.raw;
@@ -94,38 +135,13 @@ export function createPostgresAdminAnalyticsRepository(db: PostgresDatabaseClien
 		},
 
 		async queryUserAnalytics(options: { start: string; end: string; email?: string }): Promise<UserAnalyticsRow[]> {
-			const userSel = `SELECT
-				rl.user_email as user_email,
-				COUNT(*)::bigint as request_count,
-				COALESCE(SUM(rl.input_tokens), 0)::bigint as input_tokens,
-				COALESCE(SUM(rl.output_tokens), 0)::bigint as output_tokens,
-				COALESCE(${sqlMoneyRound('SUM(rl.charged_cost)')}, 0) as charged_cost,
-				COALESCE(${sqlMoneyRound('SUM(rl.metered_cost)')}, 0) as metered_cost,
-				COALESCE(${sqlMoneyRound('SUM(rl.standard_cost)')}, 0) as standard_cost,
-				COUNT(DISTINCT rl.model_id)::bigint as distinct_models,
-				MAX(rl.created_at) as last_active_at,
-				${sqlMoneyRound('MAX(u.budget_max)')} as budget_max,
-				${sqlMoneyRound('MAX(u.budget_spent)')} as budget_spent,
-				${sqlMoneyRound('MAX(u.wallet_granted)')} as wallet_granted,
-				${sqlMoneyRound('MAX(u.wallet_spent)')} as wallet_spent,
-				SUM(CASE WHEN rl.status = 'success' THEN 1 ELSE 0 END)::bigint as success_count,
-				SUM(CASE WHEN rl.status = 'error' THEN 1 ELSE 0 END)::bigint as error_count
-			FROM api_key_request_logs rl
-			LEFT JOIN users u ON u.id = rl.user_id`;
-			if (options.email) {
-				const like = `%${options.email}%`;
-				const q = `${userSel}
-			WHERE rl.created_at >= $1 AND rl.created_at <= $2
-				AND rl.user_email IS NOT NULL AND rl.user_email != ''
-				AND rl.user_email LIKE $3
-			GROUP BY rl.user_email`;
-				return (await pg.unsafe(q, [options.start, options.end, like])) as UserAnalyticsRow[];
+			const keyword = (options.email ?? '').trim();
+			if (keyword) {
+				// 姓名 OR 邮箱：新开户邮箱是纯 ID，只按邮箱匹配会让中文名搜不到
+				const q = buildUserAnalyticsSql(true);
+				return (await pg.unsafe(q, [options.start, options.end, userKeywordPattern(keyword)])) as UserAnalyticsRow[];
 			}
-			const q = `${userSel}
-		WHERE rl.created_at >= $1 AND rl.created_at <= $2
-			AND rl.user_email IS NOT NULL AND rl.user_email != ''
-		GROUP BY rl.user_email`;
-			return (await pg.unsafe(q, [options.start, options.end])) as UserAnalyticsRow[];
+			return (await pg.unsafe(buildUserAnalyticsSql(false), [options.start, options.end])) as UserAnalyticsRow[];
 		},
 
 		async queryKeyAnalytics(options: { start: string; end: string; userId: string }): Promise<KeyAnalyticsRow[]> {

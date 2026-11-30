@@ -1,10 +1,11 @@
 /**
  * MySQL：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPatternBang } from '../../lib/user-name';
 import type { MySqlDatabaseClient } from '../../storage/database-client';
 import type { UsersRepository } from '../../storage/gateway-repository-interfaces';
 import { usersTable as myUsersTable } from '../../storage/drizzle/schema.mysql';
@@ -48,6 +49,7 @@ function userListOrderByClauses(sort: UserListSortField, order: UserListSortOrde
 function mapMyUserRow(r: {
 	id: string;
 	email: string | null;
+	name: string | null;
 	budgetMax: string | null;
 	budgetBase: string;
 	budgetSpent: string;
@@ -67,6 +69,7 @@ function mapMyUserRow(r: {
 	return {
 		id: r.id,
 		email: r.email ?? '',
+		name: r.name ?? null,
 		budget_max: r.budgetMax == null ? null : parseMoney(r.budgetMax),
 		budget_base: parseMoney(r.budgetBase),
 		budget_spent: parseMoney(r.budgetSpent),
@@ -112,6 +115,9 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 		},
 
 		async list(options?: {
+			/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+			q?: string;
+			/** `q` 的同义别名（旧调用方） */
 			email?: string;
 			externalSystem?: string;
 			externalUserId?: string;
@@ -126,7 +132,16 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 			const pageSize = Math.min(options?.pageSize || 20, 100);
 			const offset = (page - 1) * pageSize;
 			const conditions = [];
-			if (options?.email) conditions.push(like(myUsersTable.email, `%${options.email}%`));
+			const keyword = ((options?.q || options?.email) ?? '').trim();
+			if (keyword) {
+				const pattern = userKeywordPatternBang(keyword);
+				// MySQL 上有两个坑：不写 ESCAPE 时 `NO_BACKSLASH_ESCAPES` 会让 `%` 退化成
+				// 「返回全表」；写 `ESCAPE '\\'` 在该模式下又因 "ESCAPE 必须是单字符" 报
+				// ERROR 1210。所以用与字符串模式无关的 `!` 作转义符。
+				conditions.push(
+					sql`(${myUsersTable.email} LIKE ${pattern} ESCAPE '!' OR ${myUsersTable.name} LIKE ${pattern} ESCAPE '!')`
+				);
+			}
 			if (options?.externalSystem) conditions.push(eq(myUsersTable.externalSystem, options.externalSystem));
 			if (options?.externalUserId) conditions.push(eq(myUsersTable.externalUserId, options.externalUserId));
 			if (options?.status) conditions.push(eq(myUsersTable.status, options.status));
@@ -157,6 +172,7 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 			await drizzle.insert(myUsersTable).values({
 				id: params.id,
 				email: params.email,
+				name: params.name ?? null,
 				budgetMax,
 				budgetBase,
 				budgetSpent,
@@ -266,6 +282,14 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 				.update(myUsersTable)
 				.set({ chargedCostFactors: chargedCostFactorsJson, updatedAt: now })
 				.where(eq(myUsersTable.id, id));
+			return true;
+		},
+
+		async setUserNameById(id: string, name: string | null): Promise<boolean> {
+			const existing = await drizzle.select({ id: myUsersTable.id }).from(myUsersTable).where(eq(myUsersTable.id, id)).limit(1);
+			if (!existing[0]) return false;
+			const now = new Date().toISOString();
+			await drizzle.update(myUsersTable).set({ name, updatedAt: now }).where(eq(myUsersTable.id, id));
 			return true;
 		},
 

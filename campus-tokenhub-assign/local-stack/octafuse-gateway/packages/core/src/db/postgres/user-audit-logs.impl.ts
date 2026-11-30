@@ -176,6 +176,7 @@ export function createPostgresUserAuditLogsRepository(db: PostgresDatabaseClient
 					reasonText: pgUserAuditLogsTable.reasonText,
 					createdAt: pgUserAuditLogsTable.createdAt,
 					user_email: pgUsersTable.email,
+					user_name: pgUsersTable.name,
 				})
 				.from(pgUserAuditLogsTable)
 				.leftJoin(pgUsersTable, eq(pgUserAuditLogsTable.userId, pgUsersTable.id));
@@ -187,8 +188,10 @@ export function createPostgresUserAuditLogsRepository(db: PostgresDatabaseClient
 
 			return {
 				logs: rows.map((r) => {
-					const { user_email, ...rest } = r;
-					return { ...mapPgAuditRow(rest as PgAuditSelectRow), user_email };
+					// JOIN 出来的两个用户列都不进 mapPgAuditRow（它只认识审计表自己的列），
+					// 必须显式带回——漏一个就会让界面退回显示邮箱/ID
+					const { user_email, user_name, ...rest } = r;
+					return { ...mapPgAuditRow(rest as PgAuditSelectRow), user_email, user_name };
 				}),
 				total,
 			};

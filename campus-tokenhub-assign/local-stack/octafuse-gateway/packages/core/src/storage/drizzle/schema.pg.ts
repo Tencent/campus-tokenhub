@@ -10,6 +10,11 @@ export const usersTable = pgTable(
 		 * 由两条 partial unique index 落实，见表选项末尾。
 		 */
 		email: text('email').notNull(),
+		/**
+		 * 用户姓名（可空，无唯一约束）。网关是姓名的唯一可信来源：
+		 * 两个门户只读该字段，不再从占位邮箱 local part 反解。
+		 */
+		name: text('name'),
 		budgetMax: numeric('budget_max', { precision: 18, scale: 6 }),
 		budgetBase: numeric('budget_base', { precision: 18, scale: 6 }).notNull().default('0'),
 		budgetSpent: numeric('budget_spent', { precision: 18, scale: 6 }).notNull().default('0'),

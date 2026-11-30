@@ -36,6 +36,8 @@ export const usersTable = mysqlTable(
 		 * 因 InnoDB 不支持 partial index，靠生成列 `external_system_norm` + `uk_users_external_system_email` 实现。
 		 */
 		email: varchar('email', { length: COL.EMAIL }).notNull(),
+		/** 用户姓名（可空，无唯一约束）；与 Postgres `users.name` 同义。 */
+		name: varchar('name', { length: 64 }),
 		budgetMax: decimal('budget_max', { precision: 18, scale: 6 }),
 		budgetBase: decimal('budget_base', { precision: 18, scale: 6 }).notNull().default('0'),
 		budgetSpent: decimal('budget_spent', { precision: 18, scale: 6 }).notNull().default('0'),

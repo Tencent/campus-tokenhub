@@ -98,6 +98,7 @@ export * from './lib/maintenance-mode';
 export * from './lib/api-key-rate-limit';
 export * from './lib/mcp-oauth-system-config';
 export * from './lib/money-precision';
+export * from './lib/user-name';
 export * from './lib/string-utils';
 export * from './lib/time-format';
 export * from './lib/resolve-me-metadata';

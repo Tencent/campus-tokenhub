@@ -3,6 +3,7 @@
  * 时间列统一为 ISO 文本，可直接按字符串比较。
  */
 import { parseOAuthAccessTokenScopes, type OAuthAccessTokenStatus } from '../lib/oauth-access-tokens';
+import { userKeywordPattern } from '../lib/user-name';
 
 export type SqlExec = (query: string, params: unknown[]) => Promise<Array<Record<string, unknown>>>;
 
@@ -28,6 +29,8 @@ export type OAuthAccessTokenRow = {
 
 export type OAuthAccessTokenListRow = OAuthAccessTokenRow & {
 	user_email: string | null;
+	/** `users.name`；全局列表 JOIN 得到，缺失表示用户无姓名 */
+	user_name?: string | null;
 	app_name: string | null;
 };
 
@@ -382,8 +385,11 @@ export function createOAuthAccessTokensSqlRepository(exec: SqlExec) {
 				values.push(filter.userId);
 			}
 			if (filter.userEmail) {
-				conditions.push('u.email LIKE ?');
-				values.push(`%${filter.userEmail}%`);
+				// 面板文案已改成"姓名或邮箱"：只筛 u.email 会让中文名搜出空列表，
+				// 且不转义时 `%` 会返回全部令牌。
+				const pattern = userKeywordPattern(filter.userEmail);
+				conditions.push(`(u.email LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')`);
+				values.push(pattern, pattern);
 			}
 			if (filter.status === 'revoked') {
 				conditions.push('t.revoked_at IS NOT NULL');
@@ -408,7 +414,7 @@ export function createOAuthAccessTokensSqlRepository(exec: SqlExec) {
 			const total = Number(count[0]?.total ?? 0);
 			const offset = (Math.max(filter.page, 1) - 1) * filter.pageSize;
 			const rows = await exec(
-				`SELECT ${T_COLUMNS}, u.email AS user_email, a.name AS app_name ${from} ${where}
+				`SELECT ${T_COLUMNS}, u.email AS user_email, u.name AS user_name, a.name AS app_name ${from} ${where}
 				 ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
 				[...values, filter.pageSize, offset]
 			);
@@ -416,6 +422,7 @@ export function createOAuthAccessTokensSqlRepository(exec: SqlExec) {
 				rows: rows.map((row) => ({
 					...mapOAuthAccessToken(row),
 					user_email: text(row.user_email),
+					user_name: text(row.user_name),
 					app_name: text(row.app_name),
 				})),
 				total,

@@ -1,10 +1,11 @@
 /**
  * Postgres：`api_keys`（预算在 `users`）。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPattern } from '../../lib/user-name';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import type { ApiKeysRepository } from '../../storage/gateway-repository-interfaces';
 import { apiKeysTable as pgApiKeysTable, usersTable as pgUsersTable } from '../../storage/drizzle/schema.pg';
@@ -104,6 +105,7 @@ function mapPgAdminListRow(r: {
 	user_id: string;
 	name: string | null;
 	user_email: string | null;
+	user_name: string | null;
 	budget_max: string | null;
 	budget_base: string | null;
 	budget_spent: string;
@@ -124,6 +126,7 @@ function mapPgAdminListRow(r: {
 		user_id: r.user_id,
 		name: r.name,
 		user_email: r.user_email,
+		user_name: r.user_name ?? null,
 		budget_max: r.budget_max == null ? null : roundGatewayMoney(Number(r.budget_max)),
 		budget_base: r.budget_base == null ? 0 : roundGatewayMoney(Number(r.budget_base)),
 		budget_spent: roundGatewayMoney(Number(r.budget_spent)),
@@ -286,6 +289,9 @@ export function createPostgresApiKeysRepository(db: PostgresDatabaseClient): Api
 		},
 
 		async getAllApiKeys(options?: {
+			/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+			q?: string;
+			/** `q` 的同义别名（旧调用方） */
 			email?: string;
 			userId?: string;
 			maxBudget?: BudgetFilter;
@@ -298,8 +304,10 @@ export function createPostgresApiKeysRepository(db: PostgresDatabaseClient): Api
 			const pageSize = Math.min(options?.pageSize || 20, 100);
 			const offset = (page - 1) * pageSize;
 			const conditions = [];
-			if (options?.email) {
-				conditions.push(like(pgUsersTable.email, `%${options.email}%`));
+			const keyword = ((options?.q || options?.email) ?? '').trim();
+			if (keyword) {
+				const pattern = userKeywordPattern(keyword);
+				conditions.push(or(like(pgUsersTable.email, pattern), like(pgUsersTable.name, pattern))!);
 			}
 			if (options?.userId) {
 				conditions.push(eq(pgApiKeysTable.userId, options.userId));
@@ -327,6 +335,7 @@ export function createPostgresApiKeysRepository(db: PostgresDatabaseClient): Api
 					user_id: pgApiKeysTable.userId,
 					name: pgApiKeysTable.name,
 					user_email: pgUsersTable.email,
+					user_name: pgUsersTable.name,
 					budget_max: pgUsersTable.budgetMax,
 					budget_base: pgUsersTable.budgetBase,
 					budget_spent: pgUsersTable.budgetSpent,

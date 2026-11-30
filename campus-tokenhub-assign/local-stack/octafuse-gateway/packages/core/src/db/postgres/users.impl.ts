@@ -1,10 +1,11 @@
 /**
  * Postgres：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPattern } from '../../lib/user-name';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import type { UsersRepository } from '../../storage/gateway-repository-interfaces';
 import { usersTable as pgUsersTable } from '../../storage/drizzle/schema.pg';
@@ -48,6 +49,7 @@ function userListOrderByClauses(sort: UserListSortField, order: UserListSortOrde
 function mapPgUserRow(r: {
 	id: string;
 	email: string | null;
+	name: string | null;
 	budgetMax: string | null;
 	budgetBase: string;
 	budgetSpent: string;
@@ -67,6 +69,7 @@ function mapPgUserRow(r: {
 	return {
 		id: r.id,
 		email: r.email ?? '',
+		name: r.name ?? null,
 		budget_max: r.budgetMax == null ? null : parseMoney(r.budgetMax),
 		budget_base: parseMoney(r.budgetBase),
 		budget_spent: parseMoney(r.budgetSpent),
@@ -83,6 +86,53 @@ function mapPgUserRow(r: {
 		created_at: r.createdAt,
 		updated_at: r.updatedAt,
 	};
+}
+
+/**
+ * 用户列表的关键字条件：**姓名 OR 邮箱**。
+ *
+ * 必须是 OR 而不是两个独立条件——新开户的占位邮箱是纯 ID（`100094-17908@school.local`），
+ * 按姓名搜时 email 一定不命中，AND 会让"输入中文名选人"结果恒为空。
+ * 关键字先 `escapeLike` 再拼 `%…%`，避免 `%` / `_` 被当成通配符。
+ */
+export function buildUsersKeywordWhere(keyword: string) {
+	const pattern = userKeywordPattern(keyword);
+	return or(like(pgUsersTable.email, pattern), like(pgUsersTable.name, pattern))!;
+}
+
+/** 用户列表的过滤输入（`list` 与条件构造共用，避免两处类型漂移）。 */
+export type UsersListFilterInput = {
+	/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+	q?: string;
+	/** `q` 的同义别名（旧调用方） */
+	email?: string;
+	externalSystem?: string;
+	externalUserId?: string;
+	maxBudget?: UserMaxBudgetFilter;
+	status?: string;
+};
+
+/**
+ * 把过滤参数编译成 drizzle 条件数组。
+ *
+ * 独立成纯函数是为了能单测「`q` 与 `email` 同义、且姓名/邮箱是 OR」——
+ * 否则 `list()` 必须连真库才能验证，改动退回 AND 也不会被测试发现。
+ */
+export function buildUsersListConditions(options?: UsersListFilterInput): SQL[] {
+	const conditions: SQL[] = [];
+	const keyword = ((options?.q || options?.email) ?? '').trim();
+	if (keyword) conditions.push(buildUsersKeywordWhere(keyword));
+	if (options?.externalSystem) conditions.push(eq(pgUsersTable.externalSystem, options.externalSystem));
+	if (options?.externalUserId) conditions.push(eq(pgUsersTable.externalUserId, options.externalUserId));
+	if (options?.status) conditions.push(eq(pgUsersTable.status, options.status));
+	if (options?.maxBudget === 'positive') {
+		conditions.push(and(isNotNull(pgUsersTable.budgetMax), gt(pgUsersTable.budgetMax, '0'))!);
+	} else if (options?.maxBudget === 'zero_or_negative') {
+		conditions.push(and(isNotNull(pgUsersTable.budgetMax), lte(pgUsersTable.budgetMax, '0'))!);
+	} else if (options?.maxBudget === 'null') {
+		conditions.push(isNull(pgUsersTable.budgetMax));
+	}
+	return conditions;
 }
 
 export function createPostgresUsersRepository(db: PostgresDatabaseClient): UsersRepository {
@@ -111,32 +161,18 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 			return rows.map(mapPgUserRow);
 		},
 
-		async list(options?: {
-			email?: string;
-			externalSystem?: string;
-			externalUserId?: string;
-			maxBudget?: UserMaxBudgetFilter;
-			status?: string;
-			page?: number;
-			pageSize?: number;
-			sort?: UserListSortField;
-			order?: UserListSortOrder;
-		}): Promise<{ users: UserRow[]; total: number }> {
+		async list(
+			options?: UsersListFilterInput & {
+				page?: number;
+				pageSize?: number;
+				sort?: UserListSortField;
+				order?: UserListSortOrder;
+			}
+		): Promise<{ users: UserRow[]; total: number }> {
 			const page = options?.page || 1;
 			const pageSize = Math.min(options?.pageSize || 20, 100);
 			const offset = (page - 1) * pageSize;
-			const conditions = [];
-			if (options?.email) conditions.push(like(pgUsersTable.email, `%${options.email}%`));
-			if (options?.externalSystem) conditions.push(eq(pgUsersTable.externalSystem, options.externalSystem));
-			if (options?.externalUserId) conditions.push(eq(pgUsersTable.externalUserId, options.externalUserId));
-			if (options?.status) conditions.push(eq(pgUsersTable.status, options.status));
-			if (options?.maxBudget === 'positive') {
-				conditions.push(and(isNotNull(pgUsersTable.budgetMax), gt(pgUsersTable.budgetMax, '0'))!);
-			} else if (options?.maxBudget === 'zero_or_negative') {
-				conditions.push(and(isNotNull(pgUsersTable.budgetMax), lte(pgUsersTable.budgetMax, '0'))!);
-			} else if (options?.maxBudget === 'null') {
-				conditions.push(isNull(pgUsersTable.budgetMax));
-			}
+			const conditions = buildUsersListConditions(options);
 			const whereExpr = conditions.length > 0 ? and(...conditions) : undefined;
 			let countQ = drizzle.select({ total: count() }).from(pgUsersTable);
 			if (whereExpr) countQ = countQ.where(whereExpr) as typeof countQ;
@@ -157,6 +193,7 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 			await drizzle.insert(pgUsersTable).values({
 				id: params.id,
 				email: params.email,
+				name: params.name ?? null,
 				budgetMax,
 				budgetBase,
 				budgetSpent,
@@ -270,6 +307,16 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 			const updated = await drizzle
 				.update(pgUsersTable)
 				.set({ chargedCostFactors: chargedCostFactorsJson, updatedAt: now })
+				.where(eq(pgUsersTable.id, id))
+				.returning({ id: pgUsersTable.id });
+			return updated.length > 0;
+		},
+
+		async setUserNameById(id: string, name: string | null): Promise<boolean> {
+			const now = new Date().toISOString();
+			const updated = await drizzle
+				.update(pgUsersTable)
+				.set({ name, updatedAt: now })
 				.where(eq(pgUsersTable.id, id))
 				.returning({ id: pgUsersTable.id });
 			return updated.length > 0;

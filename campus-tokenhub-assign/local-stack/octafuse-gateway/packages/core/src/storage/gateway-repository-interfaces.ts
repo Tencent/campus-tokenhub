@@ -142,6 +142,9 @@ export interface ApiKeysRepository {
 	updateApiKeyName(id: string, name: string | null): Promise<boolean>;
 	updateApiKeyRateLimit(id: string, rateLimitJson: string | null): Promise<boolean>;
 	getAllApiKeys(options?: {
+		/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+		q?: string;
+		/** `q` 的同义别名（旧调用方） */
 		email?: string;
 		userId?: string;
 		maxBudget?: BudgetFilter;
@@ -159,6 +162,9 @@ export interface UsersRepository {
 	getByExternalPair(externalSystem: string, externalUserId: string): Promise<UserRow | null>;
 	listByEmail(email: string): Promise<UserRow[]>;
 	list(options?: {
+		/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+		q?: string;
+		/** `q` 的同义别名（旧调用方仍可传 email） */
 		email?: string;
 		externalSystem?: string;
 		externalUserId?: string;
@@ -187,6 +193,8 @@ export interface UsersRepository {
 	setUserMetadataById(id: string, metadataJson: string | null): Promise<boolean>;
 	setUserChargedCostFactorsById(id: string, chargedCostFactorsJson: string | null): Promise<boolean>;
 	setUserEmailById(id: string, email: string): Promise<boolean>;
+	/** 写姓名（`null` 表示清空）。开户自愈与 PATCH 共用。 */
+	setUserNameById(id: string, name: string | null): Promise<boolean>;
 	/**
 	 * 同时更新一对 external 身份。两者要么都为非空字符串，要么都为 null
 	 * （由调用方校验；底层依赖 `users_external_pair_chk` 兜底）。

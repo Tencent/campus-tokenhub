@@ -55,6 +55,11 @@ export interface ApiKeyRow {
 export interface UserRow {
 	id: string;
 	email: string;
+	/**
+	 * 姓名（可空）。网关是姓名的唯一可信来源，门户管理台的"用户"列一律
+	 * 姓名优先、缺失回退 email——不再从占位邮箱 local part 反解。
+	 */
+	name: string | null;
 	budget_max: number | null;
 	budget_base: number;
 	budget_spent: number;
@@ -81,6 +86,8 @@ export interface UserRow {
  */
 export interface ResolvedGatewayKeyRow extends ApiKeyRow {
 	user_email: string | null;
+	/** `users.name`（管理端 JOIN 读取；鉴权路径不查，故可选） */
+	user_name?: string | null;
 	/** `users.metadata` JSON 文本（鉴权 JOIN 时一并读取，供 `/v1/me` 优先合并） */
 	user_metadata: string | null;
 	/** `users.charged_cost_factors` JSON 文本（鉴权 JOIN 时一并读取） */
@@ -196,6 +203,8 @@ export interface RequestLogRow {
 	user_email: string | null;
 	/** 管理端全局日志查询从 users 关联得到；物理日志行本身不存储。 */
 	external_system?: string | null;
+	/** `users.name`（管理端 JOIN 读取）；缺省表示未关联或用户无姓名。 */
+	user_name?: string | null;
   model_id: string | null;
   provider_id: string | null;
   /** 请求当时转发到上游的模型名；升级前列不存在或旧行为 null */
@@ -344,7 +353,11 @@ export interface UserAuditLogRow {
 }
 
 /** 全局列表 JOIN `users` 后的审计行。 */
-export type GlobalUserAuditLogRow = UserAuditLogRow & { user_email: string | null };
+export type GlobalUserAuditLogRow = UserAuditLogRow & {
+	user_email: string | null;
+	/** `users.name`（管理端 JOIN 读取） */
+	user_name?: string | null;
+};
 
 /** @deprecated 使用 {@link UserAuditLogRow} */
 export type ApiKeyBudgetAuditLogRow = UserAuditLogRow;

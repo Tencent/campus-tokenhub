@@ -5,6 +5,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPatternBang } from '../../lib/user-name';
 import type { MySqlDatabaseClient } from '../../storage/database-client';
 import type { ApiKeysRepository } from '../../storage/gateway-repository-interfaces';
 import { apiKeysTable as myApiKeysTable, usersTable as myUsersTable } from '../../storage/drizzle/schema.mysql';
@@ -302,6 +303,9 @@ export function createMySqlApiKeysRepository(db: MySqlDatabaseClient): ApiKeysRe
 		},
 
 		async getAllApiKeys(options?: {
+			/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+			q?: string;
+			/** `q` 的同义别名（旧调用方） */
 			email?: string;
 			userId?: string;
 			maxBudget?: BudgetFilter;
@@ -314,8 +318,12 @@ export function createMySqlApiKeysRepository(db: MySqlDatabaseClient): ApiKeysRe
 			const pageSize = Math.min(options?.pageSize || 20, 100);
 			const offset = (page - 1) * pageSize;
 			const conditions = [];
-			if (options?.email) {
-				conditions.push(like(myUsersTable.email, `%${options.email}%`));
+			const keyword = ((options?.q || options?.email) ?? '').trim();
+			if (keyword) {
+				const pattern = userKeywordPatternBang(keyword);
+				conditions.push(
+					sql`(${myUsersTable.email} LIKE ${pattern} ESCAPE '!' OR ${myUsersTable.name} LIKE ${pattern} ESCAPE '!')`
+				);
 			}
 			if (options?.userId) {
 				conditions.push(eq(myApiKeysTable.userId, options.userId));

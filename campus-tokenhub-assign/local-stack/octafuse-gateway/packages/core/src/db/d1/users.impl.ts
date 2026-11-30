@@ -4,6 +4,7 @@
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { userKeywordPattern } from '../../lib/user-name';
 import type { D1DatabaseClient } from '../../storage/database-client';
 import type { UsersRepository } from '../../storage/gateway-repository-interfaces';
 import type { InsertUserParams, UserMaxBudgetFilter } from '../users-types';
@@ -18,6 +19,7 @@ import {
 type UserSqlRow = {
 	id: string;
 	email: string | null;
+	name: string | null;
 	budget_max: number | null;
 	budget_base: number;
 	budget_spent: number;
@@ -39,6 +41,7 @@ function mapUserRow(r: UserSqlRow): UserRow {
 	return {
 		id: r.id,
 		email: r.email ?? '',
+		name: r.name ?? null,
 		budget_max: r.budget_max == null ? null : roundGatewayMoney(Number(r.budget_max)),
 		budget_base: roundGatewayMoney(Number(r.budget_base ?? 0)),
 		budget_spent: roundGatewayMoney(Number(r.budget_spent)),
@@ -79,6 +82,9 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 		},
 
 		async list(options?: {
+			/** 统一关键字：姓名 OR 邮箱模糊匹配 */
+			q?: string;
+			/** `q` 的同义别名（旧调用方） */
 			email?: string;
 			externalSystem?: string;
 			externalUserId?: string;
@@ -94,9 +100,13 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			const offset = (page - 1) * pageSize;
 			const conditions: string[] = [];
 			const bindValues: unknown[] = [];
-			if (options?.email) {
-				conditions.push('email LIKE ?');
-				bindValues.push(`%${options.email}%`);
+			const keyword = ((options?.q || options?.email) ?? '').trim();
+			if (keyword) {
+				const pattern = userKeywordPattern(keyword);
+				// SQLite 的 LIKE **没有默认转义符**：不写 `ESCAPE` 时 `\%` 会被当成
+				// 「字面反斜杠 + 通配符」，搜 `50%` 直接搜不到。这里显式声明反斜杠。
+				conditions.push(`(email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')`);
+				bindValues.push(pattern, pattern);
 			}
 			if (options?.externalSystem) {
 				conditions.push('external_system = ?');
@@ -138,12 +148,13 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			const status = params.status ?? 'active';
 			await raw
 				.prepare(
-					`INSERT INTO users (id, email, budget_max, budget_base, budget_spent, budget_period, budget_reset_at, status, metadata, charged_cost_factors, external_system, external_user_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+					`INSERT INTO users (id, email, name, budget_max, budget_base, budget_spent, budget_period, budget_reset_at, status, metadata, charged_cost_factors, external_system, external_user_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
 				)
 				.bind(
 					params.id,
 					params.email,
+					params.name ?? null,
 					budgetMax,
 					budgetBase,
 					budgetSpent,
@@ -234,6 +245,14 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			const result = await raw
 				.prepare('UPDATE users SET charged_cost_factors = ?, updated_at = datetime("now") WHERE id = ?')
 				.bind(chargedCostFactorsJson, id)
+				.run();
+			return result.meta.changes > 0;
+		},
+
+		async setUserNameById(id: string, name: string | null): Promise<boolean> {
+			const result = await raw
+				.prepare('UPDATE users SET name = ?, updated_at = datetime("now") WHERE id = ?')
+				.bind(name, id)
 				.run();
 			return result.meta.changes > 0;
 		},

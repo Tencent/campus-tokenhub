@@ -12,6 +12,8 @@ export interface AdminApiKeyListItem {
 	user_id: string;
 	name: string | null;
 	user_email: string | null;
+	/** `users.name`（管理端 JOIN 读取） */
+	user_name?: string | null;
 	budget_max: number | null;
 	/** 周期 reset 时 `budget_max` 的恢复基准；缺省 0。 */
 	budget_base: number;
@@ -144,6 +146,8 @@ export interface ModelAnalyticsRow {
 /** 分析：按用户邮箱聚合。 */
 export interface UserAnalyticsRow {
 	user_email: string;
+	/** `users.name`；聚合里取 `MAX(u.name)`，无姓名时为 null */
+	user_name?: string | null;
 	request_count: number;
 	input_tokens: number;
 	output_tokens: number;

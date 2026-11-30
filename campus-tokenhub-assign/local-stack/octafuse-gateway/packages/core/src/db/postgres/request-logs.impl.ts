@@ -25,6 +25,7 @@ import {
 	appendModelScopeCondition,
 	appendProviderScopeCondition,
 	appendUserEmailContainsCondition,
+	appendUserKeywordCondition,
 	type RequestLogMatchGroup,
 } from '../request-log-filters';
 import { postgresTimeseriesBucketExpr } from '../request-timeseries-bucket';
@@ -128,7 +129,13 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 				conditions.push('rl.user_id = ?');
 				bindValues.push(options.userId);
 			}
-			appendUserEmailContainsCondition(conditions, bindValues, 'rl.user_email', options.userEmail);
+			// 姓名 OR 邮箱：日志里的 user_email 是写入快照、新开户是纯 ID 邮箱，只搜邮箱会让中文名失效
+			appendUserKeywordCondition(
+				conditions,
+				bindValues,
+				{ email: 'rl.user_email', name: 'u.name' },
+				options.userEmail
+			);
 			if (options.modelId) {
 				conditions.push('rl.model_id = ?');
 				bindValues.push(options.modelId);
@@ -170,7 +177,11 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 
 			const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-			const countSql = sqlitePlaceholdersToPg(`SELECT COUNT(*) as total FROM api_key_request_logs rl ${whereClause}`);
+			// count 与列表必须用同一套 FROM/JOIN：过滤条件里可能出现 `u.name`（姓名 OR 邮箱），
+			// 少了 join 会在 PG 上直接报 "missing FROM-clause entry for table u" → 500。
+			const countSql = sqlitePlaceholdersToPg(
+				`SELECT COUNT(*) as total FROM api_key_request_logs rl LEFT JOIN users u ON u.id = rl.user_id ${whereClause}`
+			);
 			const countRows = (await pg.unsafe(
 				countSql,
 				bindValues as Parameters<typeof pg.unsafe>[1]
@@ -178,7 +189,7 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			const total = Number(countRows[0]?.total ?? 0);
 
 			const selectSql = sqlitePlaceholdersToPg(
-				`SELECT rl.*, u.external_system AS external_system
+				`SELECT rl.*, u.external_system AS external_system, u.name AS user_name
 				 FROM api_key_request_logs rl
 				 LEFT JOIN users u ON u.id = rl.user_id
 				 ${whereClause}

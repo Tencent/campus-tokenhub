@@ -298,6 +298,8 @@ export async function getOrCreateUser(
 		external_system?: string | null;
 		external_user_id?: string | null;
 		email: string;
+		/** 姓名；写进 `users.name`（不再拼进 email） */
+		name?: string | null;
 		budget_max?: number | null;
 		budget_period?: BudgetPeriod;
 		budget_base?: number | null;
@@ -324,6 +326,7 @@ export async function getOrCreateUser(
 		await repos.users.createUser({
 			id,
 			email: emailNorm,
+			name: params.name ?? null,
 			budgetMax: budget_max,
 			budgetBase: budget_base,
 			budgetSpent: 0,
@@ -346,6 +349,7 @@ export async function getOrCreateUser(
 		await repos.users.createUser({
 			id: params.preferUserId,
 			email: emailNorm,
+			name: params.name ?? null,
 			budgetMax: budget_max,
 			budgetBase: budget_base,
 			budgetSpent: 0,
@@ -366,6 +370,7 @@ export async function getOrCreateUser(
 	await repos.users.createUser({
 		id,
 		email: emailNorm,
+		name: params.name ?? null,
 		budgetMax: budget_max,
 		budgetBase: budget_base,
 		budgetSpent: 0,
@@ -412,6 +417,7 @@ export async function getUserInfo(repos: GatewayRepositories, userId: string) {
 	return {
 		id: row.id,
 		email: row.email ?? '',
+		name: row.name ?? null,
 		external_system: row.external_system,
 		external_user_id: row.external_user_id,
 		budget_max: effectiveBudgetMax,

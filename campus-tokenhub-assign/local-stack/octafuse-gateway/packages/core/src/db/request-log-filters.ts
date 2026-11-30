@@ -10,9 +10,10 @@
 
 import { MODEL_KINDS, type ModelKind } from './model-kind';
 
-export function escapeSqlLike(value: string): string {
-	return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
+import { escapeLike } from '../lib/user-name';
+
+/** 与 `lib/user-name` 共用一份实现，避免两处转义规则漂移。 */
+export const escapeSqlLike = escapeLike;
 
 /**
  * 把 ISO 8601 时刻转成 D1 / MySQL 比较用的 UTC 文本：毫秒非零时 `YYYY-MM-DD HH:mm:ss.SSS`，整秒时省略 `.000`。
@@ -208,6 +209,29 @@ export function appendAnyOfCondition(
 }
 
 /** 用户邮箱按包含匹配（`%input%`），`%` / `_` 仍按字面量处理。 */
+/**
+ * 用户关键字过滤：**邮箱 OR 姓名**。
+ *
+ * 请求日志里的 `user_email` 是写入时的快照、新开户又是纯 ID 邮箱，
+ * 只按邮箱搜会让"输入中文名查日志"完全失效。
+ */
+export function appendUserKeywordCondition(
+	conditions: string[],
+	bindValues: unknown[],
+	columns: { email: string; name: string },
+	keyword: string | undefined,
+	dialect?: 'mysql'
+): void {
+	const trimmed = keyword?.trim() ?? '';
+	if (trimmed === '') return;
+	const escapeLiteral = dialect === 'mysql' ? "'\\\\'" : "'\\'";
+	conditions.push(
+		`(${columns.email} LIKE ? ESCAPE ${escapeLiteral} OR ${columns.name} LIKE ? ESCAPE ${escapeLiteral})`
+	);
+	const pattern = `%${escapeSqlLike(trimmed)}%`;
+	bindValues.push(pattern, pattern);
+}
+
 export function appendUserEmailContainsCondition(
 	conditions: string[],
 	bindValues: unknown[],

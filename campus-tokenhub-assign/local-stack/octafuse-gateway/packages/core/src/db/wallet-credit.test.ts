@@ -6,6 +6,7 @@ import { buildWalletCreditAuditRow, walletCreditResult } from './wallet-credit';
 const user: UserRow = {
 	id: 'user-1',
 	email: 'wallet@example.com',
+	name: null,
 	budget_max: 40,
 	budget_base: 40,
 	budget_spent: 10,

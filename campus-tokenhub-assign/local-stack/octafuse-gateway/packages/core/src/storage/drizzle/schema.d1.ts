@@ -10,6 +10,8 @@ export const usersTable = sqliteTable(
 		 * 由两条 partial unique index 落实，见表选项末尾。
 		 */
 		email: text('email').notNull(),
+		/** 用户姓名（可空，无唯一约束）；与 Postgres `users.name` 同义。 */
+		name: text('name'),
 		budgetMax: real('budget_max'),
 		budgetBase: real('budget_base').notNull().default(0),
 		budgetSpent: real('budget_spent').notNull().default(0),

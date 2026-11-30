@@ -27,6 +27,7 @@ export function parseUserAuditSnapshotFromJson(raw: string | null | undefined): 
 				: String(o.budget_reset_at);
 		const wallet_granted = roundGatewayMoney(Number(o.wallet_granted ?? 0));
 		const wallet_spent = roundGatewayMoney(Number(o.wallet_spent ?? 0));
+		const name = typeof o.name === 'string' && o.name !== '' ? o.name : null;
 		const status = typeof o.status === 'string' ? o.status : '';
 		const metadata = o.metadata === undefined || o.metadata === null ? null : String(o.metadata);
 		const rate_limit = o.rate_limit === undefined || o.rate_limit === null ? null : String(o.rate_limit);
@@ -41,6 +42,7 @@ export function parseUserAuditSnapshotFromJson(raw: string | null | undefined): 
 		return {
 			id,
 			email,
+			name,
 			budget_max,
 			budget_base,
 			budget_spent,

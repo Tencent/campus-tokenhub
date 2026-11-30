@@ -9,6 +9,8 @@ import { roundGatewayMoney } from '../lib/money-precision';
 export type UserAuditSnapshot = {
 	id: string;
 	email: string;
+	/** 姓名；老快照里没有这个键，`computeChangedFields` 按 null 处理 */
+	name: string | null;
 	budget_max: number | null;
 	budget_base: number;
 	budget_spent: number;
@@ -28,6 +30,7 @@ export function userRowToSnapshot(row: UserRow): UserAuditSnapshot {
 	return {
 		id: row.id,
 		email: row.email,
+		name: row.name ?? null,
 		budget_max: row.budget_max == null ? null : roundGatewayMoney(Number(row.budget_max)),
 		budget_base: roundGatewayMoney(Number(row.budget_base ?? 0)),
 		budget_spent: roundGatewayMoney(Number(row.budget_spent)),
@@ -58,6 +61,7 @@ function moneyEqual(a: number | null, b: number | null): boolean {
 export function computeChangedFields(before: UserAuditSnapshot, after: UserAuditSnapshot): string[] {
 	const keys: (keyof Omit<UserAuditSnapshot, 'id'>)[] = [
 		'email',
+		'name',
 		'budget_max',
 		'budget_base',
 		'budget_spent',
@@ -80,7 +84,8 @@ export function computeChangedFields(before: UserAuditSnapshot, after: UserAudit
 			const nb = typeof bv === 'number' ? bv : bv == null ? null : Number(bv);
 			const na = typeof av === 'number' ? av : av == null ? null : Number(av);
 			if (!moneyEqual(nb, na)) out.push(k);
-		} else if (bv !== av) {
+		} else if ((bv ?? null) !== (av ?? null)) {
+			// `?? null` 让缺键的老快照（无 name）与显式 null 等价，避免误报变更
 			out.push(k);
 		}
 	}
