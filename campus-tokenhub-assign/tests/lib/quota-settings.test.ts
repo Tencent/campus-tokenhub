@@ -40,8 +40,8 @@ describe('开户默认额度', () => {
 });
 
 describe('开户默认限流', () => {
-  it('两维都未配置时回落 base 默认 rpm 50 / tpm 500000', () => {
-    expect(readDefaultRateLimit(configWith())).toEqual({ rpm: 50, tpm: 500000 });
+  it('两维都未配置时回落 base 默认 rpm 50 / tpm 2000000', () => {
+    expect(readDefaultRateLimit(configWith())).toEqual({ rpm: 50, tpm: 2_000_000 });
   });
 
   it('运行期值分别覆盖两个维度', () => {

@@ -58,10 +58,10 @@ describe('toGatewayRateLimit', () => {
 });
 
 describe('base 配置的默认限流', () => {
-  it('未配置时回落默认 rpm 50 / tpm 500000', () => {
+  it('未配置时回落默认 rpm 50 / tpm 2000000', () => {
     const cfg = loadConfig(BASE_ENV);
     expect(cfg.defaults.rateLimitRpm).toBe(50);
-    expect(cfg.defaults.rateLimitTpm).toBe(500000);
+    expect(cfg.defaults.rateLimitTpm).toBe(2_000_000);
   });
 
   it('不再读取 DEFAULT_RATE_LIMIT_* 环境变量', () => {
@@ -71,7 +71,7 @@ describe('base 配置的默认限流', () => {
       DEFAULT_RATE_LIMIT_TPM: '0',
     });
     expect(cfg.defaults.rateLimitRpm).toBe(50);
-    expect(cfg.defaults.rateLimitTpm).toBe(500000);
+    expect(cfg.defaults.rateLimitTpm).toBe(2_000_000);
   });
 });
 
@@ -90,7 +90,7 @@ describe('overlay 覆盖默认限流', () => {
     const base = loadConfig(BASE_ENV);
     const merged = applyOverlay(base, storedConfig({}));
     expect(merged.defaults.rateLimitRpm).toBe(50);
-    expect(merged.defaults.rateLimitTpm).toBe(500000);
+    expect(merged.defaults.rateLimitTpm).toBe(2_000_000);
   });
 
   it('不修改传入的 base', () => {

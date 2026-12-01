@@ -30,7 +30,7 @@ const BASE_ENV = {
 const original = { ...process.env };
 
 /**
- * 空默认限流的护栏仍要覆盖：base 已改为固定默认 50/500000，env 清空不再产生「未配置」。
+ * 空默认限流的护栏仍要覆盖：base 已改为固定默认 50/2000000，env 清空不再产生「未配置」。
  * 这里仅在该用例里把 readDefaultRateLimit 打桩成双 null，验证拒绝执行逻辑本身不退化。
  */
 const missingLimit = vi.hoisted(() => ({ enabled: false }));
