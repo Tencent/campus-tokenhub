@@ -431,9 +431,9 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
       // 开户默认额度 / 周期 / 限流都只由数据库配置；base 用安全默认值，overlay 加载后覆盖。
       budgetMax,
       budgetPeriod: 'monthly',
-      // 开户默认限流：base 用 rpm 50 / tpm 500000 兜底，overlay 加载后覆盖。
+      // 开户默认限流：base 用 rpm 50 / tpm 2000000 兜底，overlay 加载后覆盖。
       rateLimitRpm: 50,
-      rateLimitTpm: 500000,
+      rateLimitTpm: 2_000_000,
     },
     auth,
     portal: {

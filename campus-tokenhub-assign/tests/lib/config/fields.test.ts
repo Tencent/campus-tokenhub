@@ -5,7 +5,9 @@ import {
   CONFIG_FIELD_NAMES,
   ConfigValueError,
   FIELDS,
+  LOGIN_FIELD_NAMES,
   READONLY_ENV_KEYS,
+  SSO_PROVIDER_FIELDS,
   fromEnv,
   isConfigField,
   toConfigValue,
@@ -86,5 +88,16 @@ describe('config fields', () => {
     expect(fromEnv('localAdminUsername', { PORTAL_ADMIN_USERNAME: 'ops' })).toBe('ops');
     // 运行期配置字段已改为只存数据库，不再有 env 兜底
     expect(fromEnv('defaultBudgetMax', { DEFAULT_BUDGET_MAX: '150' })).toBeUndefined();
+  });
+
+  // 这份清单决定「解密失败告警报不报」和「设置页显示哪些参数」，
+  // 新增一个协议字段却忘了登记，会让它的坏值被当成无关字段静默忽略。
+  it('协议字段清单覆盖各自前缀的全部登录字段', () => {
+    const withPrefix = (prefix: string) =>
+      LOGIN_FIELD_NAMES.filter((field) => field.startsWith(prefix)).sort();
+
+    expect([...SSO_PROVIDER_FIELDS.oauth2].sort()).toEqual(withPrefix('oauth2'));
+    expect([...SSO_PROVIDER_FIELDS.wecom].sort()).toEqual(withPrefix('wecom'));
+    expect([...SSO_PROVIDER_FIELDS.cas].sort()).toEqual(withPrefix('cas'));
   });
 });

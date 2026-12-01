@@ -36,13 +36,23 @@ describe('rosterNoticeKind', () => {
 });
 
 describe('rosterNoticeContent', () => {
-  it('空名单文案说明首登认领风险', () => {
-    expect(rosterNoticeContent('empty').title).toContain('认领');
-    expect(rosterNoticeContent('empty').body).toContain('全局管理员');
+  it('空名单文案用用户能懂的说法，不出现内部术语「认领」', () => {
+    const content = rosterNoticeContent('empty');
+    expect(content.title).toContain('自动成为全局管理员');
+    expect(content.body).toContain('全局管理员');
+    expect(content.body).toContain('学校账号登录');
+    expect(`${content.title}${content.body}`).not.toContain('认领');
   });
 
-  it('读不到名单的文案与空名单不同', () => {
-    expect(rosterNoticeContent('degraded').title).not.toBe(rosterNoticeContent('empty').title);
+  it('权限描述贴合统一采买站：提到运营活动与网关管理后台', () => {
+    const body = rosterNoticeContent('empty').body;
+    expect(body).toContain('运营活动和网关管理后台');
+  });
+
+  it('读不到名单的文案不把环境变量名抛给管理员', () => {
+    const content = rosterNoticeContent('degraded');
+    expect(content.title).not.toBe(rosterNoticeContent('empty').title);
+    expect(content.body).not.toContain('PORTAL_DATABASE_URL');
   });
 });
 
@@ -51,7 +61,7 @@ describe('RosterEmptyNotice', () => {
     const html = renderToStaticMarkup(createElement(RosterEmptyNotice, { kind: 'empty' }));
 
     expect(html).toContain('role="alert"');
-    expect(html).toContain('认领');
+    expect(html).toContain('自动成为全局管理员');
   });
 
   it('degraded 渲染读不到名单的文案', () => {

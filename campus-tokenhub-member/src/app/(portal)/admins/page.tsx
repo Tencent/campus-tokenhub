@@ -33,11 +33,14 @@ export default async function AdminRosterPage() {
   return (
     <div className="flex flex-col gap-4">
       {noticeKind ? <RosterEmptyNotice kind={noticeKind} /> : null}
-      <header>
+      <header className="flex flex-col gap-2">
         <p className="text-[13px] leading-[21px] text-ink-500">
-          名单存在共享层 portal_shared.admins 表里；名单里的人都是全局管理员，可以审核成员申请、
-          维护系统设置，也能维护这份名单。首次登录认领初始化时会自动加入，之后可在这里增删，
-          移除后立即失去上述权限。候选项来自已登录过门户的账号与成员申请记录，无需手填身份。
+          {/* 拼成一个字符串：JSX 多行文本会把换行压成半角空格，中文句号后多一个空格很显眼 */}
+          {'名单里的人都是全局管理员，可以审核成员申请、修改系统设置，也能维护这份名单。' +
+            '与统一采买站共用同一份名单，任一侧增删都立即生效。'}
+        </p>
+        <p className="text-xs leading-5 text-ink-500">
+          为避免管理入口失去归属，不能移除自己，且至少要保留一位管理员。
         </p>
       </header>
 

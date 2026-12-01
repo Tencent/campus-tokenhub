@@ -12,6 +12,7 @@ import {
   LOGIN_FIELD_NAMES,
   SECRET_FIELD_NAMES,
   FIELDS,
+  brokenFieldsForProvider,
   fieldsForProbe,
   type ConfigField,
   type ConfigValue,
@@ -168,13 +169,20 @@ export async function loadSettingsPayload(): Promise<SettingsPayload> {
     groupStatus[group] = readProbeGroupStatus(stored, SETTINGS_PROBE_GROUP[group] as ProbeGroup);
   }
 
+  // 存过库的值优先；没存过的项回落到 env/默认值（不依赖 overlay 是否已加载）
+  const mergedEffective: Partial<Record<ConfigField, ConfigValue>> = {
+    ...effective.values,
+    ...values,
+  };
+  // 坏字段只报当前协议用得到的：切到 oauth2 之后，残留的企微密文解不开也不影响登录
+  const provider = String(mergedEffective.provider ?? 'oauth2');
+
   return {
     values,
-    // 存过库的值优先；没存过的项回落到 env/默认值（不依赖 overlay 是否已加载）
-    effective: { ...effective.values, ...values },
+    effective: mergedEffective,
     // 密钥同理：DB 已配置覆盖 env，仅 env 配置也要显示「已配置」
     secrets: { ...effective.secrets, ...secrets },
-    brokenFields: stored.brokenFields,
+    brokenFields: brokenFieldsForProvider(stored.brokenFields, provider),
     logoUrl: brandLogoUrl(stored.app.logo ?? ''),
     retention: retentionState(),
     groupStatus,

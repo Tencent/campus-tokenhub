@@ -76,7 +76,7 @@ describe('loadConfig', () => {
     expect(cfg.auth.oauth2.userInfoTokenCarrier).toBe('header');
     expect(cfg.defaults.budgetPeriod).toBe('monthly');
     expect(cfg.defaults.rateLimitRpm).toBe(50);
-    expect(cfg.defaults.rateLimitTpm).toBe(500000);
+    expect(cfg.defaults.rateLimitTpm).toBe(2_000_000);
   });
 
   it('字段映射默认留空、登录限制默认关闭', () => {

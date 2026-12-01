@@ -5,7 +5,9 @@ import {
   CONFIG_FIELD_NAMES,
   ConfigValueError,
   FIELDS,
+  LOGIN_FIELD_NAMES,
   READONLY_ENV_KEYS,
+  SSO_PROVIDER_FIELDS,
   fromEnv,
   isConfigField,
   toConfigValue,
@@ -157,5 +159,18 @@ describe('toConfigValue：Logo 写入校验', () => {
     const safe = dataUrl('<svg><path d="M0 0h10v10z"/></svg>');
     expect(toConfigValue('logo', safe)).toBe(safe);
     expect(toConfigValue('logo', '')).toBe('');
+  });
+});
+
+// 这份清单决定「解密失败告警报不报」和「设置页显示哪些参数」，
+// 新增一个协议字段却忘了登记，会让它的坏值被当成无关字段静默忽略。
+describe('SSO 协议字段清单', () => {
+  it('覆盖各自前缀的全部登录字段', () => {
+    const withPrefix = (prefix: string) =>
+      LOGIN_FIELD_NAMES.filter((field) => field.startsWith(prefix)).sort();
+
+    expect([...SSO_PROVIDER_FIELDS.oauth2].sort()).toEqual(withPrefix('oauth2'));
+    expect([...SSO_PROVIDER_FIELDS.wecom].sort()).toEqual(withPrefix('wecom'));
+    expect([...SSO_PROVIDER_FIELDS.cas].sort()).toEqual(withPrefix('cas'));
   });
 });

@@ -37,5 +37,45 @@ describe('设置页载荷：显式存值 vs 当前生效值', () => {
     expect(json).not.toContain('ssw0rd');
     expect(json).not.toContain('gateway-admin:8789');
   });
+});
 
+describe('解密失败字段的告警范围：只报当前登录协议用得到的', () => {
+  /** 格式合法但解不开的密文（等价于「上一套密钥加密的残留」） */
+  const staleCiphertext = () => Buffer.from(`v1:${Buffer.alloc(48, 7).toString('base64')}`);
+
+  it('provider=oauth2 时，残留的企微 Secret 解不开不报警（它不参与登录）', async () => {
+    const { repo } = memoryConfigRepo({
+      provider: 'oauth2',
+      wecomClientSecret: staleCiphertext(),
+    });
+    setConfigRepoOverride(repo);
+
+    const { loadSettingsPayload } = await import('@/lib/config/settings-view');
+    const payload = await loadSettingsPayload();
+
+    expect(payload.brokenFields).toEqual([]);
+  });
+
+  it('provider=wecom 时，同一个坏字段仍要报出来', async () => {
+    const { repo } = memoryConfigRepo({
+      provider: 'wecom',
+      wecomClientSecret: staleCiphertext(),
+    });
+    setConfigRepoOverride(repo);
+
+    const { loadSettingsPayload } = await import('@/lib/config/settings-view');
+    const payload = await loadSettingsPayload();
+
+    expect(payload.brokenFields).toEqual(['wecomClientSecret']);
+  });
+
+  it('协议无关的坏字段（门户配置）不受筛选影响', async () => {
+    const { repo } = memoryConfigRepo({ provider: 'oauth2', schoolName: '某学校' });
+    setConfigRepoOverride(repo);
+
+    const { brokenFieldsForProvider } = await import('@/lib/config/fields');
+    expect(brokenFieldsForProvider(['schoolName', 'wecomClientSecret'], 'oauth2')).toEqual([
+      'schoolName',
+    ]);
+  });
 });

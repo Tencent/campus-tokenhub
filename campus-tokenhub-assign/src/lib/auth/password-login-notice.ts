@@ -6,4 +6,4 @@
  * 会把 `node:crypto` / `pg` 一起带进浏览器与 edge 编译（Next build 会直接失败）。
  */
 export const PASSWORD_LOGIN_RISK_NOTICE =
-  '账号密码登录会绕过学校统一认证的 MFA 与离校回收：确认学校账号能登录后，请把「账号密码登录」改为 off';
+  '账号密码登录会绕过学校统一认证的 MFA 与离校回收：确认学校账号能登录后，请把「账号密码登录」改为「关闭」';

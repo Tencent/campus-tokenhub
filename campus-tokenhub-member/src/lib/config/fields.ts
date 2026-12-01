@@ -243,13 +243,13 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
     column: 'local_admin_mode', section: 'login', auditName: 'auth.localAdmin.mode',
     env: 'PORTAL_ADMIN_LOGIN', type: 'enum', label: '账号密码登录',
     description:
-      'auto：默认保留，由运维确认 SSO 调通后手动改 off 关闭（推荐）；on：强制保留，仅救急用；off：始终关闭',
+      '自动（推荐）：先保留，SSO 调通后由运维改为「关闭」；强制开启：始终保留，仅救急用；关闭：通道立即失效，已签发的密码会话同时作废',
     enumValues: ['auto', 'on', 'off'],
   },
   localAdminUsername: {
     column: 'local_admin_username', section: 'login', auditName: 'auth.localAdmin.username',
     env: 'PORTAL_ADMIN_USERNAME', type: 'string', label: '部署管理员账号',
-    description: '第一次配置 SSO 时用；调通后由运维把「账号密码登录」改成 off 关闭',
+    description: '第一次配置 SSO 时用；调通后由运维把「账号密码登录」改成「关闭」',
     maxLength: 64,
   },
   localAdminPassword: {
@@ -387,6 +387,62 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
     description: '多条条件必须全部满足（且）才能登录；同一字段只能填一个值',
   },
 };
+
+/**
+ * 按 SSO 协议归属的登录参数。
+ *
+ * 设置页只显示当前协议的参数，「配置无法解密」告警同口径——当前协议用不到的
+ * 字段坏掉不影响登录，不该催运维重填。
+ */
+export type SsoProvider = 'oauth2' | 'cas' | 'wecom';
+
+export const SSO_PROVIDER_FIELDS: Record<SsoProvider, readonly LoginField[]> = {
+  oauth2: [
+    'oauth2AuthorizationEndpoint',
+    'oauth2TokenEndpoint',
+    'oauth2UserInfoEndpoint',
+    'oauth2ClientId',
+    'oauth2ClientSecret',
+    'oauth2Scopes',
+    'oauth2TokenAuthMethod',
+    'oauth2UserInfoTokenCarrier',
+    'oauth2FieldMapSubject',
+    'oauth2FieldMapEmail',
+    'oauth2FieldMapName',
+    'oauth2FieldMapSchoolCode',
+    'oauth2FieldMapSchoolName',
+    'oauth2FieldMapRoles',
+  ],
+  cas: ['casLoginUrl', 'casTicketValidateUrl'],
+  wecom: ['wecomCorpId', 'wecomAgentId', 'wecomClientSecret', 'wecomScope'],
+};
+
+/** 字段 → 所属协议；不在表里的（portal / 账号密码 / 登录限制 / 腾讯云凭据）与协议无关 */
+const PROVIDER_FIELD_OWNER = new Map<ConfigField, SsoProvider>();
+for (const [provider, fields] of Object.entries(SSO_PROVIDER_FIELDS) as [
+  SsoProvider,
+  readonly LoginField[],
+][]) {
+  for (const field of fields) PROVIDER_FIELD_OWNER.set(field, provider);
+}
+
+/**
+ * 只保留「当前协议用得到」的坏字段。
+ *
+ * 实测场景：先配过企业微信、后来改用 oauth2，库里残留的 `wecom_client_secret_enc`
+ * 是上一套 `CONFIG_ENCRYPTION_KEY` / `SESSION_SECRET` 加密的，换过密钥后永远解不开。
+ * 它对 oauth2 登录没有任何影响（不参与必填判定，也不进登录流程），
+ * 却让设置页顶部长期挂着「请重新填写」，而企微参数在 oauth2 下根本不显示——用户无从处理。
+ */
+export function brokenFieldsForProvider(
+  brokenFields: readonly ConfigField[],
+  provider: string
+): ConfigField[] {
+  return brokenFields.filter((field) => {
+    const owner = PROVIDER_FIELD_OWNER.get(field);
+    return owner === undefined || owner === provider;
+  });
+}
 
 export const FIELDS: Record<ConfigField, FieldDescriptor> = {
   ...APP_FIELDS,

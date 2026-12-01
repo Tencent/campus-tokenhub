@@ -95,8 +95,7 @@ export function AdminList({ subs: initialSubs, currentSub, managed, degraded, ca
           <div>
             <h2 className="text-base font-semibold leading-6 text-ink-900">全局管理员</h2>
             <p className="mt-1 text-sm leading-5 text-ink-500">
-              名单里的人都可以使用系统设置、运营活动、网关管理后台与成员审核，也能维护这份名单。
-              名单存在门户数据库，改完立即生效。
+              添加在右上角，移除在每行右侧；改动立即生效。
             </p>
           </div>
           <button

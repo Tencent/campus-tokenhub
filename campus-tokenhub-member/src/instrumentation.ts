@@ -124,7 +124,7 @@ export async function register(): Promise<void> {
   try {
     const status = readOverlayStatus();
     if (status.loaded && status.stored) {
-      const { CONFIG_FIELD_NAMES, FIELDS } = await import('@/lib/config/fields');
+      const { CONFIG_FIELD_NAMES, FIELDS, brokenFieldsForProvider } = await import('@/lib/config/fields');
       const configured = CONFIG_FIELD_NAMES.filter((field) => {
         const section = FIELDS[field].section;
         const values = section === 'app' ? status.stored!.app : status.stored!.login;
@@ -132,9 +132,22 @@ export async function register(): Promise<void> {
       });
       console.log(`[portal] 运行期配置已加载：${configured.length} 项`);
       if (status.brokenFields.length > 0) {
-        console.warn(
-          `[portal] 以下配置无法解密/解析，已回落环境变量：${status.brokenFields.join('、')}`
-        );
+        // 只有当前登录协议用得到的坏字段才催重填：切到 oauth2 之后，库里残留的企微密文
+        // 用旧密钥加密、永远解不开，但它既不参与必填判定也不进登录流程，
+        // 报出来只会让人去改一个当前协议下界面上根本不显示的项。
+        const provider = getConfig().auth.provider;
+        const active = brokenFieldsForProvider(status.brokenFields, provider);
+        const inert = status.brokenFields.filter((field) => !active.includes(field));
+        if (active.length > 0) {
+          console.warn(
+            `[portal] 以下配置无法解密/解析，已回落环境变量：${active.join('、')}`
+          );
+        }
+        if (inert.length > 0) {
+          console.warn(
+            `[portal] 以下配置无法解密/解析，但当前登录协议（${provider}）不使用，可忽略：${inert.join('、')}`
+          );
+        }
       }
     } else {
       console.warn('[portal] 运行期配置未加载：本次仅使用环境变量');

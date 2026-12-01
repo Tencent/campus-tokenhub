@@ -66,6 +66,12 @@ const WECOM_FIELDS: readonly LoginField[] = [
 ];
 
 const ENUM_LABELS: Partial<Record<LoginField, Record<string, string>>> = {
+  // 值仍是 auto/on/off（落库与环境变量口径不变），只把界面文案中文化
+  localAdminMode: {
+    auto: '自动（推荐）',
+    on: '强制开启（救急）',
+    off: '关闭',
+  },
   oauth2TokenAuthMethod: {
     client_secret_basic: 'HTTP Basic（请求头）',
     client_secret_post: '表单参数（请求体）',
@@ -138,10 +144,10 @@ function LoginModeNotice({ state }: { state: LoginAuthState }) {
   const text =
     state.password === 'available'
       ? state.ssoConfigured
-        ? 'SSO 已配置 · 账号密码登录仍可用（救急通道；确认 SSO 调通后可改为 off 关闭）'
+        ? 'SSO 已配置 · 账号密码登录仍可用（救急通道；确认 SSO 调通后可改为「关闭」）'
         : 'SSO 未配置完成 · 账号密码登录可用（仅用于继续配置）'
       : state.password === 'disabled_by_switch'
-        ? '账号密码登录已由「账号密码登录 = off」关闭'
+        ? '账号密码登录已关闭（「账号密码登录」设为「关闭」）'
         : state.ssoConfigured
           ? 'SSO 已配置 · 未设置引导账号'
           : 'SSO 未配置，且未设置 PORTAL_ADMIN_USERNAME / PORTAL_ADMIN_PASSWORD：当前无人能登录';
@@ -258,8 +264,8 @@ export function LoginAuthTab({
         <h3 className="text-sm font-semibold text-ink-900">部署管理员（账号密码登录）</h3>
         <p className="text-xs leading-relaxed text-ink-500">
           用于第一次配置 SSO，以及统一认证临时不可用时救急。
-          默认 <code>auto</code> 不会自动关闭：SSO 参数填齐不等于调得通（密钥错、回调未登记都会失败），
-          确认学校账号能登录之后，再手动改成 <code>off</code> 关闭。
+          默认「自动」不会自动关闭：SSO 参数填齐不等于调得通（密钥错、回调未登记都会失败），
+          确认学校账号能登录之后，再手动改成「关闭」。
         </p>
         {renderField('localAdminMode')}
         {renderField('localAdminUsername')}
@@ -268,7 +274,7 @@ export function LoginAuthTab({
           <>
             <p className="text-xs text-ink-500">
               当前状态：<span className="font-medium text-ink-800">可用</span>
-              {loginState.ssoConfigured ? '（SSO 已配齐，调试通过后可改为 off 关闭）' : ''}
+              {loginState.ssoConfigured ? '（SSO 已配齐，调试通过后可改为「关闭」）' : ''}
             </p>
             {(draft.localAdminMode || 'auto') === 'auto' ? (
               <p className="mt-1 text-xs leading-relaxed text-amber-700">{PASSWORD_LOGIN_RISK_NOTICE}</p>
@@ -278,7 +284,7 @@ export function LoginAuthTab({
           <p className="text-xs text-ink-500">
             当前状态：<span className="font-medium text-ink-800">不可用</span>
             {loginState.password === 'disabled_by_switch'
-              ? '（被设置为 off）'
+              ? '（被设置为「关闭」）'
               : '（还没填账号或密码）'}
           </p>
         )}
