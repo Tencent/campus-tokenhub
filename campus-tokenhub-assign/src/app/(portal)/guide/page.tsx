@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import { getConfig, getPublicProxyBase } from '@/lib/config';
 import { loadChatModels } from '@/lib/guide/chat-models';
+import { loadCapabilityGroups } from '@/lib/guide/capabilities';
 import { appPath } from '@/lib/paths';
 import { GuideClient } from '@/components/guide/GuideClient';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
@@ -41,11 +42,23 @@ async function resolvePortalBaseUrl(): Promise<string> {
   return `${proto}://${host}${appPath('/')}`.replace(/\/+$/, '');
 }
 
-/** 只有这一段依赖网关目录（模型 ID 下拉），外壳先渲染 */
+/**
+ * 两个数据源并发读取。
+ *
+ * `loadChatModels` 走管理端（对话模型 + 不可接入原因），`loadCapabilityGroups` 走公开目录
+ * （生图 / 向量 / 语音四组）。两者内部都做了降级，任一失败返回空数组，不会让整页 500。
+ */
 async function GuideDataSection({ proxyBase, portalBaseUrl }: { proxyBase: string; portalBaseUrl: string }) {
-  const models = await loadChatModels();
+  const [models, capabilityGroups] = await Promise.all([loadChatModels(), loadCapabilityGroups()]);
 
-  return <GuideClient proxyBase={proxyBase} models={models} portalBaseUrl={portalBaseUrl} />;
+  return (
+    <GuideClient
+      proxyBase={proxyBase}
+      models={models}
+      capabilityGroups={capabilityGroups}
+      portalBaseUrl={portalBaseUrl}
+    />
+  );
 }
 
 export default async function GuidePage() {
@@ -55,7 +68,11 @@ export default async function GuidePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <p className="text-sm leading-relaxed text-ink-500">
-        按下列接入信息完成配置，即可在 WorkBuddy、Cherry Studio 或自有代码中调用学校提供的模型服务。
+        按三层完成接入：
+        <span className="mx-1 font-medium text-ink-900">代码接入</span>在自己的代码里调用对话模型；
+        <span className="mx-1 font-medium text-ink-900">AI 工具接入</span>把模型接进图形化客户端；
+        <span className="mx-1 font-medium text-ink-900">能力接口</span>
+        使用生图、向量、语音等无法接入客户端的接口。
       </p>
 
       <ProxyBaseNotice proxyBase={proxyBase} />

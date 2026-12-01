@@ -33,9 +33,10 @@ export type GuideModel = {
   maxInputTokens: number | null;
   maxOutputTokens: number | null;
   /**
-   * 不能接入 WorkBuddy 的原因（如「向量嵌入模型（输出向量）」）。
-   * WorkBuddy 只按 OpenAI 兼容的对话协议调用模型，只有输出文本的模型能接；
-   * 非空表示页面上要置灰、不写进脚本，只能直接调接口或封装成 Skill 使用。
+   * 不能接入对话客户端的原因（如「向量嵌入模型（输出向量）」）。
+   * 客户端只按 OpenAI 兼容的对话协议调用模型，只有输出文本的模型能接；
+   * 非空表示**不列进可选清单**、不写进脚本（不置灰、不做半可选状态），
+   * 这类模型只能直接调接口或走「能力接口」层。
    */
   workbuddyBlockedReason: string | null;
 };

@@ -8,7 +8,8 @@ import type { GuideModel } from './workbuddy';
  *
  * WorkBuddy 只按 OpenAI 兼容的对话协议调用模型（`/v1/chat/completions`），
  * 只有「输出文本」的模型能接；向量嵌入、文生图 / 文生视频、语音合成、纯语音转写
- * 即使有路由也接不进去，页面上要置灰并说明可以怎么用。
+ * 即使有路由也接不进去，这类模型不会出现在「AI 工具接入」的模型清单里，
+ * 统一由「能力接口」层承接。
  */
 const BLOCKED_CATEGORY_REASON: Partial<Record<CatalogCategoryKey, string>> = {
   embedding: '向量嵌入模型（输出向量）',
