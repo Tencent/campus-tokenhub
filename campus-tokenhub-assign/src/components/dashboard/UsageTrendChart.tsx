@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { POINTS_PER_YUAN } from '@/lib/portal/points';
+import { formatPointsConsumed } from '@/lib/portal/points';
 import { formatTokens } from '@/lib/portal/usage-format';
 import { ChartTooltip } from './ChartTooltip';
 
@@ -19,12 +19,9 @@ const HEIGHT = 240;
 const PAD_TOP = 16;
 const PAD_BOTTOM = 8;
 
-/** 算力值：大数取整，小数留 1 位，避免单日消耗很小时全变成 0 */
+/** 算力值：与看板明细共用一套量级精度，避免单日消耗很小时全变成 0 */
 function formatPointsValue(yuan: number): string {
-  const points = yuan * POINTS_PER_YUAN;
-  if (!Number.isFinite(points)) return '0';
-  if (Math.abs(points) >= 10) return Math.round(points).toLocaleString('zh-CN');
-  return (Math.round(points * 10) / 10).toLocaleString('zh-CN');
+  return formatPointsConsumed(yuan);
 }
 
 /** 消耗趋势：折线 + 面积，只有横向网格线，不带坐标轴标签（对齐设计稿） */

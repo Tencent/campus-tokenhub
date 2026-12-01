@@ -5,7 +5,7 @@ import { getLogsPage } from '@/lib/gateway/keys';
 import { getCatalog } from '@/lib/gateway/catalog';
 import type { GatewayRequestLog } from '@/lib/gateway/types';
 import { formatDateTime } from '@/lib/gateway/format';
-import { formatPointsFromYuan, POINTS_PER_YUAN } from '@/lib/portal/points';
+import { formatPointsConsumed, formatPointsFromYuan } from '@/lib/portal/points';
 import { formatTokens } from '@/lib/portal/usage-format';
 import { UsageTrendChart } from '@/components/dashboard/UsageTrendChart';
 import { ModelDonut } from '@/components/dashboard/ModelDonut';
@@ -51,12 +51,9 @@ function formatCompactTokens(value: number): string {
   return value.toLocaleString('zh-CN');
 }
 
-/** 明细里的算力值保留 1 位小数：单次调用往往只有几算力值，取整会全变成 0 */
+/** 明细里的算力值按量级自适应精度，见 `formatPointsConsumed` */
 function formatPointsPrecise(yuan: number): string {
-  const points = yuan * POINTS_PER_YUAN;
-  if (!Number.isFinite(points)) return '0';
-  if (Math.abs(points) >= 100) return Math.round(points).toLocaleString('zh-CN');
-  return (Math.round(points * 10) / 10).toLocaleString('zh-CN');
+  return formatPointsConsumed(yuan);
 }
 
 function KpiCard({
@@ -232,7 +229,8 @@ export default async function DashboardPage({
 
   // 导出与图表保持一致：带筛选时只有「日期 + 算力值」，不带筛选才给完整四列。
   // 金额统一折算成算力值，避免导出文件与页面上的口径对不上。
-  const toPointsCell = (cost: number): string => (cost * POINTS_PER_YUAN).toFixed(2);
+  const toPointsCell = (cost: number): string =>
+    formatPointsConsumed(cost, { grouping: false });
   const csvHeaders = trendCostByDay ? ['日期', '算力值'] : ['日期', '调用次数', 'Token', '算力值'];
   const csvRows = trendCostByDay
     ? trendPoints.map((point) => [point.label, toPointsCell(point.value)])

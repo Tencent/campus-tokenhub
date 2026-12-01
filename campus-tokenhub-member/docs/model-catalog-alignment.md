@@ -172,8 +172,8 @@ copy(JSON.stringify(all));
 | `mimo-v2.6-pro` | 小米 | 1024k | — | 128k | 3 · 6 · 0.025 | — | 一致 |
 | `mimo-v2.6-flash` | 小米 | 1024k | — | 128k | 1 · 2 · 0.02 | — | 一致 |
 | `kinfra-text-embedding-4b` | kinfra | 32k | 32k | — | 文本输入 0.6 | — | 已改为 0.6（原占位 0.1），上下文 32k |
-| `seedream-image-v5.0-flash` | Seedream | — | — | — | 10 元/百万 token ≈ 15,000 token/张 → **0.15 元/张** | — | `per_image` 0.15；路由挂**专用 provider**，capability 模板指向 `/v1/wand/si-image/generation`（见第六节；仅文生图，图生图暂不支持） |
-| `kling-image-v3` | 可灵 | — | — | — | 10 元/百万 token，约 20,000 token/张 → **0.2 元/张**（折算待确认） | — | `per_image` 0.2；**暂不支持**：上游是异步任务，路由 `status=disabled`，模型不在目录（见第六节） |
+| `seedream-image-v5.0-flash` | Seedream | — | — | — | 10 元/百万 token × 12,000 token/张 → **0.12 元/张** | — | `per_image` 0.12；上游 `/v1/wand/si-image/generation`（见第六节；仅文生图，图生图暂不支持） |
+| `kling-image-v3` | 可灵 | — | — | — | 10 元/百万 token × 20,000 token/张 → **0.2 元/张**（2026-12-01 控制台复核一致） | — | `per_image` 0.2；上游 `kling-image-v3` 当前仍返回「模型或服务 ID 不存在」，需控制台开在线推理服务后才能调通 |
 
 ### 本次修正的 6 处
 
@@ -295,7 +295,7 @@ curl -X PATCH http://127.0.0.1:8789/api/admin/routes/0602159f-ea12-4b38-a6c2-99d
 ```
 
 验证（应返回 `data[].url`，日志里 `upstream generations POST …/v1/wand/si-image/generation status=200`，
-按张计费 `charged=0.15`）：
+按张计费 `charged=0.12`）：
 
 ```bash
 curl -X POST http://127.0.0.1:8790/v1/images/generations \
@@ -337,8 +337,12 @@ curl -X POST http://127.0.0.1:8790/v1/images/generations \
 
 ### 6.2 仍未解决
 
-- **`kling-image-v3` 按张价格**：仍按 10 元/百万 token × 20,000 token/张 = 0.2 元/张估算，未在控制台复核；
-  重新启用路由前建议先确认单价口径。
+- **生图按张价已在控制台复核**（2026-12-01，文档 `product/1823/130055`）：
+  `Seedream-Image-v5.0-flash` 12,000 tokens/张 = 0.12 元/张；`Seedream-Image-v5.0-pro` 30,000 tokens/张 = 0.3 元/张；
+  `Kling-Image-v3` 20,000 tokens/张 = 0.2 元/张。网关 `/v1/images/generations` 实测 seedream 1 张记 `charged=0.12`，
+  上游返回 `tokenhub_usage.total_tokens=12000`，与折算一致。
+- **`kling-image-v3` 目前仍调不通**：路由 active，但上游返回「模型或服务 ID 不存在」，需在控制台开在线推理服务；
+  门户仍展示 20 算力值/张，调不通时不会扣费。
 - **onboarding preset 无法表达专用 provider / 额外路由**：`src/lib/onboarding/presets/*.json` 的 `provider` 是单对象，
   没有 provider 数组与 `route.providerId`，重建环境后需要手工补 Seedream provider（含 `images.generations` 模板）。
 - **管理员在 UI 里保存 provider 会覆盖 capability 模板**：只填 Base URL 保存会丢模板，

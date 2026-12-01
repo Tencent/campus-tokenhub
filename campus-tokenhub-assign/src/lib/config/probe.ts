@@ -7,6 +7,8 @@
  * 只剩「计费币种」与「管理员身份是否存在」两项。
  */
 
+import { POINTS_BASE_CURRENCY, POINTS_PER_YUAN } from '@/lib/portal/points';
+
 export type ProbeGroup = 'currency' | 'admin';
 
 /** 探测入参只列真正需要的字段 */
@@ -59,11 +61,14 @@ function readString(draft: ProbeDraft, key: keyof ProbeDraft): string {
 export async function probeCurrency(): Promise<ProbeOutcome> {
   try {
     const currency = await currencyProvider();
-    const effective = (currency ?? 'CNY').toUpperCase();
+    const effective = (currency ?? POINTS_BASE_CURRENCY).toUpperCase();
+    // 门户的「算力值」按 1 元 = 100 算力值固定换算，币种不是人民币时这个比例不成立，
+    // 模型价、额度卡、看板会全部按人民币口径显示，必须显式提醒管理员。
     const warning =
-      effective === 'CNY'
+      effective === POINTS_BASE_CURRENCY
         ? null
-        : `网关计费币种是 ${effective}，默认额度请按该币种填写（不是人民币元）`;
+        : `网关计费币种是 ${effective}，默认额度请按该币种填写（不是人民币元）；` +
+          `门户算力值按 1 元 = ${POINTS_PER_YUAN} 算力值固定换算，非 ${POINTS_BASE_CURRENCY} 时展示金额会与实际不符`;
     return {
       ok: true,
       message: warning ?? undefined,
