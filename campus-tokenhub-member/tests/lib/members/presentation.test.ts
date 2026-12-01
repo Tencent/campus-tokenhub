@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStatus, mergeAdminCandidates } from '@/lib/members/presentation';
+import { describeStatus } from '@/lib/members/presentation';
 import type { MemberApplication, MemberStatus } from '@/lib/members/types';
 
 function makeApp(overrides: Partial<MemberApplication> = {}): MemberApplication {
@@ -102,36 +102,5 @@ describe('describeStatus', () => {
   it('已驳回时展示驳回理由', () => {
     const view = describeStatus(makeApp({ status: 'rejected', reviewNote: '资料不全' }));
     expect(view.description).toContain('资料不全');
-  });
-});
-
-describe('mergeAdminCandidates', () => {
-  it('后到的无名项不覆盖已知姓名，并补上邮箱', () => {
-    const merged = mergeAdminCandidates(
-      [{ sub: '7:1', name: '张三', email: null, listed: true }],
-      [{ sub: '7:1', name: '7:1', email: '张三.7-1@school.local', listed: true }]
-    );
-
-    expect(merged).toEqual([
-      { sub: '7:1', name: '张三', email: '张三.7-1@school.local', listed: true },
-    ]);
-  });
-
-  it('搜索结果里的新账号直接加入', () => {
-    const merged = mergeAdminCandidates(
-      [{ sub: '7:1', name: '张三', email: null, listed: true }],
-      [{ sub: '7:2', name: '李四', email: '李四.7-2@school.local', listed: false }]
-    );
-
-    expect(merged.map((item) => item.sub)).toEqual(['7:1', '7:2']);
-  });
-
-  it('先前没有姓名时用后到的姓名补全', () => {
-    const merged = mergeAdminCandidates(
-      [{ sub: '7:1', name: '7:1', email: null, listed: true }],
-      [{ sub: '7:1', name: '张三', email: null, listed: true }]
-    );
-
-    expect(merged[0].name).toBe('张三');
   });
 });

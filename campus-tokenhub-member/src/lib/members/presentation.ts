@@ -6,7 +6,7 @@
  */
 
 import { canEditContact, canRetry, isProvisionInterrupted } from './rules';
-import type { MemberAdminCandidate, MemberApplication, MemberStatus } from './types';
+import type { MemberApplication, MemberStatus } from './types';
 
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -92,31 +92,4 @@ export function describeStatus(app: MemberApplication, now: number = Date.now())
     canEditContact: canEditContact(app, now),
     canRetry: canRetry(app, now),
   };
-}
-
-/**
- * 合并管理员候选：搜索只返回子集，名单项常在结果里但没有姓名，
- * 直接覆盖会让列表退化成「姓名未同步」，所以按字段取更优值。
- */
-export function mergeAdminCandidates(
-  current: MemberAdminCandidate[],
-  incoming: MemberAdminCandidate[]
-): MemberAdminCandidate[] {
-  const merged = new Map(current.map((item) => [item.sub, item]));
-
-  for (const item of incoming) {
-    const previous = merged.get(item.sub);
-    if (!previous) {
-      merged.set(item.sub, item);
-      continue;
-    }
-    const previousNamed = previous.name !== previous.sub;
-    merged.set(item.sub, {
-      ...item,
-      name: previousNamed ? previous.name : item.name,
-      email: previous.email ?? item.email,
-    });
-  }
-
-  return [...merged.values()];
 }

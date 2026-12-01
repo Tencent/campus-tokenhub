@@ -95,19 +95,3 @@ export type OrganizationNode = {
   /** 形如「总部 / 教务处」 */
   path: string;
 };
-
-/**
- * 管理员名单的可选项（`/members/admins` 的搜索/选择结果）。
- *
- * 定义在纯类型文件里：客户端组件要用它，不能把服务端的 `admin-store` 拉进浏览器包。
- */
-export type MemberAdminCandidate = {
-  /** `school_id:user_id` */
-  sub: string;
-  /** 展示名：成员申请里的姓名 → 开户邮箱里的姓名 → 退化为 sub */
-  name: string;
-  /** 网关邮箱，作为副标题；没有则为 null */
-  email: string | null;
-  /** 是否已在管理员名单 */
-  listed: boolean;
-};
