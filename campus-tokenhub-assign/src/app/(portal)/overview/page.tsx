@@ -9,7 +9,7 @@ import { getTpmSeries } from '@/lib/gateway/tpm-series';
 import type { GatewayUser } from '@/lib/gateway/types';
 import { ACTIVITY_TIME_ZONE } from '@/lib/activities/rules';
 import { formatPointsFromYuan } from '@/lib/portal/points';
-import { readRpmLimit } from '@/lib/portal/rate-limit';
+import { readRateLimit } from '@/lib/portal/rate-limit';
 import { KeyManager } from '@/components/keys/KeyManager';
 import { ProvisionRetry } from '@/components/portal/ProvisionRetry';
 import { SkeletonCard, SkeletonRegion } from '@/components/portal/Skeleton';
@@ -55,16 +55,57 @@ function StatusBanner({ status }: { status: string }) {
   );
 }
 
-/** 算力账户卡：周期额度（含进度） + 永久额度 + 每分钟请求峰值 + 扣减顺序说明 */
+/**
+ * 账户卡里的单个指标：标签 / 数值 / 辅助说明固定三行。
+ *
+ * 四列共用这个结构，是为了让四个数字落在同一条基线上——
+ * 之前每列各写一套字号（32 / 24 / 20）和行高，视觉上像四个不同层级的碎片。
+ * 数值统一 24px、行高 32；辅助行固定 16px 高，缺内容时也占位，保证栅格不被拉歪。
+ */
+function MetricCell({
+  label,
+  value,
+  suffix,
+  meta,
+  title,
+}: {
+  label: string;
+  value: string;
+  /** 数值后的单位/总量，如「/ 10,000 算力值」 */
+  suffix?: string | null;
+  /** 数值下方的一行补充，如「今日峰值 33」 */
+  meta?: string | null;
+  title?: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="truncate text-xs leading-5 text-ink-500" title={title ?? label}>
+        {label}
+      </span>
+      <p className="mt-1 flex items-baseline gap-1.5">
+        <span className="text-2xl font-semibold leading-8 tabular-nums text-ink-900">{value}</span>
+        {suffix ? <span className="min-w-0 truncate text-xs leading-5 text-ink-500">{suffix}</span> : null}
+      </p>
+      <span className="mt-0.5 h-4 truncate text-[11px] leading-4 tabular-nums text-ink-500">{meta ?? ''}</span>
+    </div>
+  );
+}
+
+/**
+ * 算力账户卡：周期额度（含进度） + 永久额度 + 每分钟限流（RPM / TPM，实测峰值 + 上限） + 扣减顺序说明
+ */
 function AccountCard({
   user,
   failed,
   peakRpm,
+  peakTpm,
 }: {
   user: GatewayUser | null;
   failed: boolean;
   /** 今日每分钟请求峰值；读不到时为 null */
   peakRpm: number | null;
+  /** 今日每分钟 token 吞吐峰值；读不到时为 null */
+  peakTpm: number | null;
 }) {
   if (failed || !user) {
     return (
@@ -86,60 +127,60 @@ function AccountCard({
   const nearly = !exhausted && usedPercent >= 90;
   const bar = exhausted ? 'bg-danger' : nearly ? 'bg-brand-yellow' : 'bg-brand-orange';
   const wallet = user.wallet_balance ?? Math.max(0, (user.wallet_granted ?? 0) - (user.wallet_spent ?? 0));
-  const rpm = readRpmLimit(user.rate_limit);
+  const rateLimit = readRateLimit(user.rate_limit);
+  /** 峰值与上限并列展示：上限来自用户级 `rate_limit`，峰值来自今日请求日志 */
+  const rateMetrics = [
+    {
+      key: 'rpm',
+      label: 'RPM',
+      hint: '每分钟请求数',
+      peak: peakRpm,
+      limit: rateLimit.rpm,
+    },
+    {
+      key: 'tpm',
+      label: 'TPM',
+      hint: '每分钟 token 数',
+      peak: peakTpm,
+      limit: rateLimit.tpm,
+    },
+  ];
 
   return (
     <section className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
-      <div className="flex flex-col gap-10 lg:flex-row">
-        <div className="flex w-full flex-col gap-2 lg:w-[360px] lg:shrink-0">
-          <div className="flex h-5 flex-wrap items-center justify-between gap-x-3">
-            <span className="text-xs leading-5 text-ink-500">
-              周期额度（{budgetPeriodLabel(user.budget_period)}）
-            </span>
-            <span className="text-xs leading-5 text-ink-500">下次重置 {formatDateTime(user.budget_reset_at)}</span>
-          </div>
+      {/* 四个指标同栅格、同三行（标签 / 数值 / 辅助）：数值统一 24px，跨列基线一致 */}
+      <div className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4 lg:gap-x-8">
+        <MetricCell
+          label={`周期额度（${budgetPeriodLabel(user.budget_period)}）`}
+          value={remain === null ? '不限' : formatPointsFromYuan(remain)}
+          suffix={max === null ? null : `/ ${formatPointsFromYuan(max)} 算力值`}
+          meta={`下次重置 ${formatDateTime(user.budget_reset_at)}`}
+        />
+        <MetricCell
+          label="永久额度（加油包）"
+          title="永久额度（加油包 · 不限使用时间）"
+          value={formatPointsFromYuan(wallet)}
+          suffix="算力值"
+          meta="不限使用时间"
+        />
+        {rateMetrics.map((metric) => (
+          <MetricCell
+            key={metric.key}
+            label={`${metric.label} 上限`}
+            title={metric.hint}
+            value={metric.limit === null ? '不限' : metric.limit.toLocaleString('zh-CN')}
+            meta={`今日峰值 ${metric.peak === null ? '—' : metric.peak.toLocaleString('zh-CN')}`}
+          />
+        ))}
+      </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-[32px] font-bold leading-none tracking-tight tabular-nums text-ink-900">
-              {remain === null ? '不限' : formatPointsFromYuan(remain)}
-            </span>
-            <span className="text-[13px] leading-5 text-ink-500">
-              {max === null ? '' : `/ ${formatPointsFromYuan(max)} 算力值`}
-            </span>
-          </div>
-
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-[4px] bg-[#EDEFF3]">
-            <div className={`h-full rounded-[4px] transition-all ${bar}`} style={{ width: `${usedPercent}%` }} />
-          </div>
-
-          <div className="flex items-center justify-between gap-3 text-xs leading-5 text-ink-500">
-            <span>{remainPercent === null ? '额度不限' : `余量 ${remainPercent}%`}</span>
-            <span>已用 {formatPointsFromYuan(spent)} 算力值</span>
-          </div>
+      <div className="flex flex-col gap-2">
+        <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#EDEFF3]">
+          <div className={`h-full rounded-[4px] transition-all ${bar}`} style={{ width: `${usedPercent}%` }} />
         </div>
-
-        <div className="flex w-full flex-col gap-2 lg:w-[320px] lg:shrink-0">
-          <span className="flex h-5 items-center text-xs leading-5 text-ink-500">
-            永久额度（加油包 · 不限使用时间）
-          </span>
-          <p className="flex items-baseline gap-2">
-            <span className="text-2xl font-semibold leading-8 tabular-nums text-ink-900">
-              {formatPointsFromYuan(wallet)}
-            </span>
-            <span className="text-xs leading-5 text-ink-500">算力值</span>
-          </p>
-        </div>
-
-        <div className="flex w-full flex-col gap-2 lg:w-[240px] lg:shrink-0">
-          <span className="flex h-5 items-center text-xs leading-5 text-ink-500">每分钟最大请求数（RPM）</span>
-          <p className="flex items-baseline gap-2">
-            <span className="text-2xl font-semibold leading-8 tabular-nums text-ink-900">
-              {peakRpm === null ? '—' : peakRpm.toLocaleString('zh-CN')}
-            </span>
-          </p>
-          <span className="text-[11px] leading-4 text-ink-500">
-            今日峰值 · {rpm === null ? '未设置上限' : `上限 ${rpm.toLocaleString('zh-CN')}`}
-          </span>
+        <div className="flex items-center justify-between gap-3 text-xs leading-5 text-ink-500">
+          <span>{remainPercent === null ? '额度不限' : `周期额度余量 ${remainPercent}%`}</span>
+          <span>已用 {formatPointsFromYuan(spent)} 算力值</span>
         </div>
       </div>
 
@@ -264,7 +305,7 @@ async function OverviewData({ userId }: { userId: string }) {
     listKeys(userId),
     getActivityOverview(userId),
     getUsageSummary(userId, 30),
-    // 今日的每分钟请求峰值：与看板折线图同源，用于账号卡的 RPM
+    // 今日的每分钟请求 / Token 峰值：与看板折线图同源，用于账号卡的 RPM / TPM
     getTpmSeries(userId, '24h'),
   ]);
 
@@ -274,6 +315,7 @@ async function OverviewData({ userId }: { userId: string }) {
   const usage = usageResult.status === 'fulfilled' ? usageResult.value : null;
   const tpm = tpmResult.status === 'fulfilled' ? tpmResult.value : null;
   const peakRpm = tpm?.stats.peak_rpm ?? null;
+  const peakTpm = tpm?.stats.peak_tpm ?? null;
   const activeKey = keys.find((key) => key.status === 'active') ?? null;
 
   return (
@@ -281,7 +323,7 @@ async function OverviewData({ userId }: { userId: string }) {
       {user && <StatusBanner status={user.status} />}
 
       <div className="space-y-4">
-        <AccountCard user={user} failed={userResult.status === 'rejected'} peakRpm={peakRpm} />
+        <AccountCard user={user} failed={userResult.status === 'rejected'} peakRpm={peakRpm} peakTpm={peakTpm} />
         <UsageOverviewCard usage={usage} />
         {activities && activities.activities.length > 0 ? (
           <ActivityRewards overview={activities} />

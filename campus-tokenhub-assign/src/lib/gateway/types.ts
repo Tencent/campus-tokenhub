@@ -21,7 +21,8 @@ export type GatewayUser = {
   wallet_balance?: number | null;
   /**
    * 用户级限流配置，未配置时为 null。
-   * 结构由网关定义且本地实例全是 null，门户只按 `readRpmLimit` 防御式读 RPM。
+   * 形状为 `{ rpm?: number, tpm?: number }`（TEXT JSON），
+   * 门户统一用 `readRateLimit` 防御式解析两维上限。
    */
   rate_limit?: unknown;
   status: string;

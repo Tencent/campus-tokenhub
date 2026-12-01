@@ -28,7 +28,14 @@ function rawFixture(overrides: Partial<GatewayTpmSeries> = {}): GatewayTpmSeries
 			{ model_id: 'm-2', model_name: '', peak_tpm: 1_200_000, points: [0, 0, 1_200_000] },
 		],
 		peak: { model_id: 'm-1', bucket_index: 2, tpm: 27_850_000 },
-		stats: { current_tpm: 4_720_000, requests: 12, tokens: 3_000_000, cache_hit_rate: 0.968, peak_rpm: 18 },
+		stats: {
+			current_tpm: 4_720_000,
+			requests: 12,
+			tokens: 3_000_000,
+			cache_hit_rate: 0.968,
+			peak_rpm: 18,
+			peak_tpm: 640_000,
+		},
 		...overrides,
 	};
 }

@@ -36,6 +36,8 @@ export type GatewayTpmSeries = {
 		cache_hit_rate: number;
 		/** 窗口内每分钟请求数的峰值（账号级实测 RPM） */
 		peak_rpm: number;
+		/** 窗口内每分钟 token 数的峰值（账号级实测 TPM，跨模型合计） */
+		peak_tpm: number;
 	};
 };
 

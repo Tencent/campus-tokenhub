@@ -1,6 +1,14 @@
 /**
  * 模型集市的分类，对齐设计稿的 9 个标签。
  *
+ * **两个地方复用了这里的判定，改动必须三处一起回归**：
+ * 1. 模型集市卡片分类（本模块 `resolveCatalogCategories`）
+ * 2. 接入指南的「能力接口」层（`lib/guide/capabilities.ts` 用 `resolveCatalogCategory` 映射成四张接口卡片）
+ * 3. 模型详情页（`resolveModelOperation` 决定展示哪个 operation 与调用示例）
+ *
+ * 共用同一个判定是为了避免「模型集市里看到的生图模型，在接入指南里找不到」
+ * 或「详情页把生图模型显示成对话」这类口径漂移。
+ *
  * 与早期「只按输出模态分 3 类」的区别：
  * - **大语言模型**是输出文字的模型全集；
  * - **代码** / **多模态理解** / **语音识别** 是它的子集，会与「大语言模型」重复计数，
@@ -103,6 +111,48 @@ export function resolveCatalogCategories(model: CategoryInput): CatalogCategoryK
 /** 主分类：用于卡片角标、详情页这类只需要一个归属的场景。 */
 export function resolveCatalogCategory(model: CategoryInput): CatalogCategoryKey {
   return resolveCatalogCategories(model)[0] ?? 'chat';
+}
+
+/**
+ * 主分类 → 网关 operation 键，取值与 `lib/playground/payload.ts` 的 `OPERATION_PATHS` 对齐。
+ *
+ * 对话类没有唯一键（chat / responses / messages 都能走），视频类没有对应路由，
+ * 所以只列媒体四类。
+ */
+export const CATEGORY_OPERATION: Partial<Record<CatalogCategoryKey, string>> = {
+  image: 'images.generations',
+  embedding: 'embeddings',
+  tts: 'audio.speech',
+  asr: 'audio.transcriptions',
+};
+
+type OperationInput =
+  | (CategoryInput & {
+      inbound?: Array<{ operation?: string | null } | null> | null;
+    })
+  | null
+  | undefined;
+
+/**
+ * 模型该用哪个 operation 调。
+ *
+ * 判定顺序：
+ * 1. `inbound` 里有**非 `chat`** 的 surface（`responses` / `messages`）→ 用它，
+ *    那是运营在网关侧的真实配置，比模态推导更可信；
+ * 2. 否则按模态主分类推导——**网关公开目录对生图 / 向量 / 语音模型也只下发 `chat`**
+ *    （实测 `/catalog/models` 里 `seedream-image-v5.0-flash` 的 operation 就是 `chat`），
+ *    直接取 `inbound[0]` 会把它们全显示成「对话」；
+ * 3. 都不命中（纯对话、文生视频）→ `chat`。
+ */
+export function resolveModelOperation(model: OperationInput): string {
+  const inbound = (model?.inbound ?? [])
+    .map((surface) => (typeof surface?.operation === 'string' ? surface.operation.trim() : ''))
+    .filter(Boolean);
+
+  const explicit = inbound.find((operation) => operation !== 'chat');
+  if (explicit) return explicit;
+
+  return CATEGORY_OPERATION[resolveCatalogCategory(model)] ?? 'chat';
 }
 
 const INPUT_LABEL: Record<string, string> = {

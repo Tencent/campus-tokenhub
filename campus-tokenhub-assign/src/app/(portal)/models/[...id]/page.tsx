@@ -1,11 +1,17 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { findModel, formatPricing, getCatalog } from '@/lib/gateway/catalog';
+import { resolveModelOperation } from '@/lib/gateway/catalog-category';
 import { getPublicProxyBase } from '@/lib/config';
 import { formatPointsPrice } from '@/lib/portal/points';
 import { ModelSnippets } from '@/components/models/ModelSnippets';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
-import { buildPayload, PayloadError, type PlaygroundForm } from '@/lib/playground/payload';
+import {
+  buildPayload,
+  OPERATION_PATHS,
+  PayloadError,
+  type PlaygroundForm,
+} from '@/lib/playground/payload';
 import { renderCurl } from '@/lib/playground/snippets';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +27,8 @@ const OPERATION_LABEL: Record<string, string> = {
   'images.generations': '图像生成',
   'images.edits': '图像编辑',
   embeddings: '向量',
+  'audio.speech': '语音合成',
+  'audio.transcriptions': '语音识别',
 };
 
 function formatNumber(value: number): string {
@@ -62,16 +70,24 @@ export default async function ModelDetailPage({
   if (!model) notFound();
 
   const pricing = formatPricing(model);
-  const operations = [...new Set((model.inbound ?? []).map((item) => item.operation).filter(Boolean))] as string[];
-  const operation = operations[0] ?? 'chat';
+  // 网关公开目录对生图 / 向量 / 语音模型也只下发 chat，直接取 inbound[0] 会把它们
+  // 全显示成「对话」。resolveModelOperation 优先用真实 surface，否则按模态推导，
+  // 与模型集市、接入指南同一套判定。
+  const operation = resolveModelOperation(model);
   const baseUrl = getPublicProxyBase();
+
+  // 语音类的请求体形态特殊（TTS 返回二进制、ASR 是 multipart），详情页不生成
+  // 半成品示例——给了也跑不通，反而误导。引导去接入指南的能力接口层。
+  const hasOperationPath = Boolean(OPERATION_PATHS[operation]);
 
   let snippet: { path: string; body: Record<string, unknown>; unsupported: boolean } | null = null;
   let snippetError: string | null = null;
-  try {
-    snippet = buildPayload({ model, operation, form: sampleForm(operation) });
-  } catch (error) {
-    snippetError = error instanceof PayloadError ? error.message : '示例生成失败';
+  if (hasOperationPath) {
+    try {
+      snippet = buildPayload({ model, operation, form: sampleForm(operation) });
+    } catch (error) {
+      snippetError = error instanceof PayloadError ? error.message : '示例生成失败';
+    }
   }
 
   return (
@@ -88,14 +104,9 @@ export default async function ModelDetailPage({
         </h1>
         <p className="mt-1 font-mono text-xs text-ink-500">{model.id}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {operations.map((item) => (
-            <span
-              key={item}
-              className="rounded-full bg-brand-orange-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-link"
-            >
-              {OPERATION_LABEL[item] ?? item}
-            </span>
-          ))}
+          <span className="rounded-full bg-brand-orange-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-link">
+            {OPERATION_LABEL[operation] ?? operation}
+          </span>
         </div>
       </header>
 
@@ -116,7 +127,7 @@ export default async function ModelDetailPage({
             <Row label="输入模态" value={model.input_modalities?.join(' / ') || null} />
             <Row label="输出模态" value={model.output_modalities?.join(' / ') || null} />
             <Row label="厂商" value={model.vendor} />
-            <Row label="可调试操作" value={operations.map((item) => OPERATION_LABEL[item] ?? item).join(' / ') || null} />
+            <Row label="可调试操作" value={OPERATION_LABEL[operation] ?? operation} />
           </dl>
         </section>
 
@@ -155,13 +166,24 @@ export default async function ModelDetailPage({
       <section className="rounded-card border border-line bg-white p-6 shadow-card">
         <h2 className="text-sm font-semibold text-ink-900">调用示例</h2>
         <p className="mt-1 text-xs leading-relaxed text-ink-500">
-          {SUPPORTED.has(operation)
-            ? '复制即可运行；把 $PORTAL_KEY 换成你自己的密钥。'
-            : '该类型暂不支持在线调试，下面是等价的请求片段。'}
+          {!hasOperationPath
+            ? '该类型的请求体形态特殊，详情页不生成示例，完整示例见接入指南。'
+            : SUPPORTED.has(operation)
+              ? '复制即可运行；把 $PORTAL_KEY 换成你自己的密钥。'
+              : '该类型暂不支持在线调试，下面是等价的请求片段。'}
         </p>
 
         <div className="mt-4">
-          {snippet ? (
+          {!hasOperationPath ? (
+            <p className="rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
+              {OPERATION_LABEL[operation] ?? operation}
+              接口的响应或请求体不是 JSON（如音频二进制、multipart 表单），这里给不出可直接执行的片段。请到
+              <Link href="/guide#capabilities" className="mx-1 font-medium text-brand-link hover:underline">
+                接入指南 · 能力接口
+              </Link>
+              查看带参数说明的完整示例。
+            </p>
+          ) : snippet ? (
             <ModelSnippets baseUrl={baseUrl} path={snippet.path} body={snippet.body} />
           ) : (
             <p className="text-sm text-rose-600">{snippetError ?? '示例生成失败'}</p>

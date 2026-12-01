@@ -4,6 +4,7 @@ import {
   describeModelCapabilities,
   resolveCatalogCategories,
   resolveCatalogCategory,
+  resolveModelOperation,
   type CatalogCategoryKey,
 } from '@/lib/gateway/catalog-category';
 import type { CatalogModel } from '@/lib/gateway/types';
@@ -109,5 +110,59 @@ describe('describeModelCapabilities', () => {
   it('语音合成与纯语音转写各自有固定标签', () => {
     expect(describeModelCapabilities(fixture(['text'], ['audio']))).toEqual(['语音合成']);
     expect(describeModelCapabilities(fixture(['audio'], ['text']))).toEqual(['语音转写']);
+  });
+});
+
+describe('resolveModelOperation', () => {
+  function withInbound(
+    input: string[],
+    output: string[],
+    operations: string[] | null
+  ) {
+    return {
+      ...fixture(input, output),
+      inbound: operations?.map((operation) => ({ protocol: 'openai', operation })) ?? null,
+    };
+  }
+
+  it('inbound 里有非 chat 的 surface 时以它为准', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['text'], ['responses']))).toBe('responses');
+    expect(resolveModelOperation(withInbound(['text'], ['text'], ['chat', 'messages']))).toBe('messages');
+  });
+
+  it('inbound 只有 chat 时按模态推导——生图模型', () => {
+    // 回归：网关公开目录对生图模型也只下发 chat，直接取 inbound[0] 会显示成「对话」
+    expect(resolveModelOperation(withInbound(['image', 'text'], ['image'], ['chat']))).toBe(
+      'images.generations'
+    );
+  });
+
+  it('inbound 只有 chat 时按模态推导——向量模型', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['embedding'], ['chat']))).toBe('embeddings');
+  });
+
+  it('inbound 只有 chat 时按模态推导——语音合成与语音识别', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['audio'], ['chat']))).toBe('audio.speech');
+    expect(resolveModelOperation(withInbound(['audio'], ['text'], ['chat']))).toBe(
+      'audio.transcriptions'
+    );
+  });
+
+  it('inbound 为 null 时仍按模态推导', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['image'], null))).toBe('images.generations');
+  });
+
+  it('纯对话模型保持 chat', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['text'], ['chat']))).toBe('chat');
+    expect(resolveModelOperation(withInbound(['image', 'text'], ['text'], ['chat']))).toBe('chat');
+  });
+
+  it('文生视频没有对应接口，回落到 chat', () => {
+    expect(resolveModelOperation(withInbound(['text'], ['video'], ['chat']))).toBe('chat');
+  });
+
+  it('没有模态也没有 inbound 时回落到 chat', () => {
+    expect(resolveModelOperation({})).toBe('chat');
+    expect(resolveModelOperation(withInbound(['text'], ['text'], []))).toBe('chat');
   });
 });
