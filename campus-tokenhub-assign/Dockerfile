@@ -22,6 +22,11 @@ ENV PORTAL_BASE_PATH=${PORTAL_BASE_PATH}
 # Turbopack 会报 "Can't resolve '@campus/portal-activity'"。
 COPY --from=activity / /workspace/packages/portal-activity
 COPY --from=deps /workspace/app/node_modules ./node_modules
+# 缓存击穿点：这一行的值变了，后面的 COPY 与 build 才一定会重跑。
+# 起因是改完 src/ 后 `docker compose build` 偶发命中 COPY 缓存，镜像里仍是旧代码，
+# 页面上看不出任何异常（改的功能就是不生效），排查成本极高。
+# start-local.sh 会传时间戳；不传时默认 0，所以手动 build 依旧走缓存。
+ARG CACHEBUST=0
 COPY . .
 # 构建上下文必须是唯一的门户根。历史上出现过把部署包解到已有部署目录里、形成
 # `campus-tokenhub/campus-tokenhub/...` 嵌套副本的情况：Next 的类型检查会把副本里的

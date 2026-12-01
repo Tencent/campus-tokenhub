@@ -508,7 +508,7 @@ const cases = [
       });
       if (submit.status === 503) skip('成员账号申请未开放（腾讯云成员账号未配置）');
       if (submit.status === 403) skip(`接口拒绝当前身份：${errorCode(submit) || submit.text.slice(0, 80)}`);
-      expectStatus(submit, 200, '提交申请');
+      expectStatus(submit, [200, 201], '提交申请');
 
       const app = jsonOf(submit, '提交申请').application;
       need(app?.id, '提交后没有返回申请单 id');

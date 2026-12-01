@@ -148,6 +148,9 @@ services:
       args:
         # 构建期生效：Next 的 basePath 编译进产物，改了必须 --build
         PORTAL_BASE_PATH: ${PORTAL_ASSIGN_BASE_PATH:-/tokenhub/portal}
+        # 源码缓存击穿：start-local.sh 会传时间戳，保证改了 src/ 一定重新编译。
+        # 不传时固定为 0，手动 `docker compose build portal` 仍可复用缓存。
+        CACHEBUST: ${BUILD_CACHEBUST:-0}
     image: campus-tokenhub-assign:both
     container_name: campus-tokenhub-both-assign
     restart: unless-stopped
@@ -253,6 +256,8 @@ services:
         '-U', '${POSTGRES_USER:-octafuse}',
         '-d', '${POSTGRES_DB:-octafuse}',
         '-f', '/init/010-login-config.sql',
+        '-f', '/init/020-gateway-image-models.sql',
+        '-f', '/init/021-gateway-llm-protocol-routes.sql',
       ]
     depends_on:
       portal:

@@ -24,10 +24,10 @@
 
 2. **无法写注释的文件**（`*.json`、`*.md`）：不在文件内加声明，逐个列在本文第五节。
 
-3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 211 个）：
+3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 235 个）：
 
    ```bash
-   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 211
+   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 235
    ```
 
 4. **变更摘要**：见同目录 `CHANGELOG.md`，其中标注「本校定制，与上游差异」的条目为本项目改动。

@@ -207,6 +207,20 @@ PORTAL_ADMIN_LOGIN=auto
 
 > `OCTAFUSE_ADMIN_API_KEY` 不是登录口令：它是门户服务端调用网关 `/api/admin/*` 的集成密钥（`Authorization: Bearer`），在网关后台「系统集成 → 集成密钥」创建。管理台（`ADMIN_AUTH_MODE=portal`）的人工登录走上面的 portal 会话；网关应急账密由 `ADMIN_PASSWORD_LOGIN` 控制，默认关闭，与门户凭据完全独立。
 
+这把集成密钥必须勾齐下列权限，少一项对应页签就会降级成「暂时读取失败」（刷新无效，因为是 403 不是超时）：
+
+| 权限 | 影响 |
+| --- | --- |
+| `users.read` / `users.write` | 开户、开户重试、额度与限流、活动发放 |
+| `user_keys.read` / `user_keys.write` | 我的算力、接入指南（领取 / 吊销 Key） |
+| `analytics.read` | 数据看板 KPI、消耗趋势、模型分布、时段活跃、TPM 曲线 |
+| `logs.read` | 调用明细、调用详情抽屉、额度流水 |
+| `models.read` / `models.write`、`routes.read` / `routes.write` | 「初始化」页模型与路由的下发 |
+| `providers.read` / `providers.write` / `providers.secrets.read` | 「初始化」页供应商检测与写回 |
+| `config.read` / `config.write` | 「初始化」页读取 / 写入网关配置 |
+
+`mcp.*`、`oauth.*`、`maintenance.*`、`playground.execute`、`config.secrets.read` 门户用不到，不必勾。
+
 ### 3. 启动
 
 ```bash

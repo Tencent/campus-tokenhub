@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Core
+
+- **预算周期边界统一到业务时区 0 点（本校定制，与上游差异，2026-11-30）**：`computeFirstReset` / `maybeResetBudget` 原先是「锚点 + 1 个周期」，时分秒原样继承——14:36 建号的用户就永远在每月（或每天）14:36 重置额度，门户「下次重置」显示成 `12/26 14:36` 这种非整点。现在周期推进改由 `business-timezone.ts` 的 `advanceByBudgetPeriod` 负责：取锚点所在业务日、按周期推进日期、再换成该日 0 点的 UTC instant，monthly 仍按目标月天数夹紧（1/31 → 2/28）。新增 `isBudgetResetDue` 做纯内存到期判断，懒重置热路径（API Key 鉴权）只在确实到期时才读一次 `BUSINESS_TIMEZONE`。存量数据用 `scripts/db/backfill-budget-reset-midnight.mjs` 一次性对齐（只改 `budget_reset_at`，不清零 `budget_spent`）。注意：`BUSINESS_TIMEZONE` 必须与门户展示口径一致（中国区 `Asia/Shanghai`），否则按 UTC 0 点重置、门户显示 08:00；该配置同时决定日界统计与分时时段窗口。
+
 ### Proxy
 
 - **限流增加 TPM 维度（本校定制，与上游差异）**：`api_keys.rate_limit` / `users.rate_limit` 在 `rpm` 之外新增 `tpm`，语义是同一 60 秒滚动窗口内的 token 吞吐上限，按请求完成后上游返回的用量记账（取 `max(total_tokens, input+output)`）。准入只读窗口并按「窗口内已用 ≥ 上限」判定，因此**单个请求可能穿透**——它是吞吐闸门，不是硬配额，请求数由 `rpm` 兜底。只有 Chat / Messages / Responses / Gemini `generateContent` / Embeddings 参与 `tpm`（是否计量由路由模块挂载的中间件声明，不做路径匹配），图片、音频、实时语音、`/v1/tools/*`、`/mcp` 仍只受 `rpm` 约束。429 新增响应头 `X-OctaFuse-RateLimit-Dimension: rpm|tpm` 标出命中维度。无数据库迁移（`rate_limit` 本就是 TEXT JSON）。

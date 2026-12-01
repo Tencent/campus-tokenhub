@@ -51,6 +51,30 @@ function assertJson(res, label) {
   return res.json;
 }
 
+/** 页面里必须出现的文案；缺一条就把缺的列出来 */
+function assertPageHas(res, labels, scope = '页面') {
+  need(res.status === 200, `${scope}期望 200，实际 ${res.status}`, hintForStatus(res.status, scope));
+  need(/text\/html/i.test(res.contentType), `${scope} content-type 不是 HTML：${res.contentType}`);
+  const missing = labels.filter((label) => !res.text.includes(label));
+  need(
+    missing.length === 0,
+    `${scope}缺少文案：${missing.join('、')}`,
+    '页面结构或构建产物变了；若是有意改文案，同步更新 e2e/readonly.mjs 的断言'
+  );
+  return labels.length;
+}
+
+/** 拉一个已登录页面并核对文案（缺会话时跳过） */
+async function checkLoggedInPage(ctx, path, labels, scope) {
+  requireCookie(ctx);
+  const res = await ctx.http(ctx.portal(path));
+  if (res.status === 307 || res.status === 302 || res.status === 303) {
+    skip(`会话失效或不是管理员，${path} 被重定向到 ${res.location || '登录页'}`);
+  }
+  assertPageHas(res, labels, scope);
+  return `${path} 命中 ${labels.length} 条文案`;
+}
+
 const cases = [
   {
     id: 'R1',
@@ -345,6 +369,98 @@ const cases = [
       }
       need(broken.length === 0, `页面异常：${broken.join(', ')}`, '3xx 多为会话未互认或 basePath 与访问地址不一致');
       return `${pages.length} 个页面 200`;
+    },
+  },
+  {
+    id: 'R21',
+    name: '已登录：我的算力四张卡片都在',
+    run: async (ctx) =>
+      checkLoggedInPage(
+        ctx,
+        '/overview',
+        ['周期额度', '下次重置', '永久额度（加油包）', 'RPM 上限', 'TPM 上限'],
+        '我的算力页'
+      ),
+  },
+  {
+    id: 'R22',
+    name: '已登录：模型集市有分类与厂商筛选',
+    run: async (ctx) =>
+      checkLoggedInPage(ctx, '/models', ['全部厂商', '大语言模型', '向量嵌入'], '模型集市页'),
+  },
+  {
+    id: 'R23',
+    name: '已登录：数据看板三项指标在',
+    run: async (ctx) => {
+      const res = await ctx.http(ctx.portal('/dashboard'));
+      assertPageHas(res, ['近 7 天累计 Token', '调用次数', '算力值'], '数据看板页');
+      need(/近 7 天/.test(res.text), '看板没有「近 7 天」窗口，默认区间可能被改坏');
+      return '3 项指标命中';
+    },
+  },
+  {
+    id: 'R24',
+    name: '已登录：接入指南三段结构在',
+    run: async (ctx) =>
+      checkLoggedInPage(ctx, '/guide', ['快速验证', '接入信息', '一键接入 WorkBuddy'], '接入指南页'),
+  },
+  {
+    id: 'R25',
+    name: '已登录：系统设置分组可读（管理员）',
+    run: async (ctx) => {
+      requireCookie(ctx);
+      const res = await ctx.http(ctx.portal('/settings'));
+      skipIfNotAdmin(res);
+      assertPageHas(res, ['首页配置', '登录认证'], '系统设置页');
+      return '分组命中';
+    },
+  },
+  {
+    id: 'R26',
+    name: '已登录：运营活动页可编辑',
+    run: async (ctx) => {
+      requireCookie(ctx);
+      const res = await ctx.http(ctx.portal('/activities'));
+      skipIfNotAdmin(res);
+      assertPageHas(res, ['活动列表', '新增活动'], '运营活动页');
+      return '列表与新增入口在';
+    },
+  },
+  {
+    id: 'R27',
+    name: '已登录：成员站成员审核页可打开',
+    run: async (ctx) => {
+      requireCookie(ctx);
+      const res = await ctx.http(ctx.member('/members'));
+      need(res.status === 200, `成员审核页期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
+      const okText = res.text.includes('成员审核') || res.text.includes('成员账号申请暂未开放');
+      need(okText, '页面既没有「成员审核」也没有「成员账号申请暂未开放」，渲染异常');
+      return res.text.includes('成员账号申请暂未开放') ? '200（申请未开放）' : '200';
+    },
+  },
+  {
+    id: 'R28',
+    name: '404 语义：页面兜底 + 接口错误体带 code',
+    run: async (ctx) => {
+      const page = await ctx.http(ctx.portal('/e2e-not-exist-probe'));
+      need(page.status === 404, `未知页面期望 404，实际 ${page.status}`, hintForStatus(page.status));
+
+      // 没匹配到任何路由的 /api 前缀会落到页面 404（Next 默认行为），这里只锁状态码
+      const unmatched = await ctx.http(ctx.portal('/api/portal/e2e-not-exist-probe'), {
+        headers: { accept: 'application/json' },
+      });
+      need(unmatched.status === 404, `未知接口期望 404，实际 ${unmatched.status}`, hintForStatus(unmatched.status));
+
+      // 已注册路由 + 不存在的资源：必须是 JSON 错误体，且带 code / request_id 方便对日志
+      requireCookie(ctx);
+      const json404 = await ctx.http(ctx.portal('/api/portal/keys/00000000-0000-4000-8000-000000000000'), {
+        method: 'DELETE',
+      });
+      need(json404.status === 404, `删除不存在的密钥期望 404，实际 ${json404.status}`);
+      need(json404.json !== null, `错误响应不是 JSON：${json404.text.slice(0, 80)}`);
+      need(typeof json404.json.code === 'string' && json404.json.code, '错误体缺少 code 字段');
+      need(typeof json404.json.request_id === 'string' && json404.json.request_id, '错误体缺少 request_id，排障无法关联日志');
+      return `404 html / 404 html / 404 json(${json404.json.code})`;
     },
   },
 ];

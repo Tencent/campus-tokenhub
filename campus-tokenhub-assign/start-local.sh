@@ -24,6 +24,11 @@ host_port() {
 }
 
 echo "=== campus-tokenhub 全栈（docker compose）==="
+# 每次启动都击穿一次源码层缓存。
+# 踩过的坑：改完 src/ 后 `--build` 仍复用了 COPY 层的缓存，镜像里还是旧代码，
+# 页面表现就是「改的功能完全没生效」，看不出任何报错。
+# 只影响 COPY . . 与 npm run build（约 30s），deps 层的 npm ci 仍然命中缓存。
+export BUILD_CACHEBUST="$(date +%s)"
 docker compose up -d --build
 
 PORTAL_PORT="$(host_port portal 3000 3000)"

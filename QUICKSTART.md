@@ -150,7 +150,30 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:8088/t
 
 在统一采买站登录，直接打开成员站页面，应无需二次登录；反之亦然。失败时核对 `SESSION_SECRET` 一致、`PORTAL_COOKIE_PATH=/tokenhub`、`COOKIE_SECURE` 与协议匹配。
 
-### 3.5 输出验证报告
+### 3.5 端到端脚本套件
+
+`e2e/` 下有三套可直接执行的验收脚本，覆盖「页面渲染 → 接口契约 → 业务链路」：
+
+| 套件 | 命令 | 覆盖 | 写数据 |
+| --- | --- | --- | --- |
+| 只读验收（28 例） | `node e2e/readonly.mjs` | 未登录守卫、健康检查、安全响应头、已登录页面文案（算力 / 模型集市 / 看板 / 接入指南 / 设置 / 活动 / 成员审核）、404 语义 | 否，线上可跑 |
+| 写入链路（10 例） | `node e2e/write.mjs --cookie "portal_session=..."` | 开户幂等、密钥 CRUD、运行期配置 / 活动 / 管理员名单 / 成员站配置的写→读→还原 | 是，仅本机 |
+| 周期额度（8 例） | `node e2e/quota-reset.mjs --cookie "portal_session=..."` | 建号边界、改周期（daily / weekly / none）、过期懒重置、`period_reset` 审计、门户整点展示、重复开户不刷新额度 | 是，仅本机 |
+| 临时账号（8 例） | `node e2e/account-flows.mjs --admin-cookie "portal_session=..."` | 自建临时账号跑密钥 CRUD、每日加油包 / 新模型尝鲜（含重复领取 409）、成员申请提交与驳回、真实 `chat/completions`，结束自动删号 | 是，仅本机 |
+
+约定：
+
+- 会话 Cookie 从浏览器开发者工具复制（`portal_session=...`）。`/api/auth/login` 默认关闭，账密登录拿不到会话。
+- 额度套件要网关 admin 密钥：默认读根 `.env` 的 `OCTAFUSE_ADMIN_API_KEY`，可用 `--admin-key` 覆盖；缺失时只跳过写入类用例。
+- 三套写入套件都带清理；额度套件与临时账号套件每次开头会先清掉上次中断留下的
+  `external_system=e2e-quota` / `e2e-account` 用户。
+- 成员申请单以 `sub` 为键，且 `pending` / `rejected` 没有 UIN，`DELETE /api/portal/members/:id`
+  会返回 409 `no_uin`，历史单据只能落库清理 `portal_member.member_applications`；
+  套件检测到残留单据会跳过 A5/A6 并打印 id，不会重复提交。
+- 成员账号申请在本地默认未开放（缺腾讯云密钥）。要跑 A5/A6，用 `MEMBER_ACCOUNT_PROVIDER=mock`
+  起一个本地 dev 实例（生产构建禁止 mock），再传 `--member http://127.0.0.1:<port>/<basePath>`。
+
+### 3.6 输出验证报告
 
 汇报：各服务状态、两条 health 结果、`成员账号` 入口实际地址、管理员名单双向验证结果、会话互认结果。失败项标红并给出下一步建议。
 
