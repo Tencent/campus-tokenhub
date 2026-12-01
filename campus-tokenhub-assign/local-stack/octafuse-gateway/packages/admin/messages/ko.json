@@ -813,7 +813,8 @@
 				"voiceSpeech": "텍스트를 음성으로 변환하며 voice_id로 음색을 지정합니다.",
 				"realtimeTranscription": "WebSocket 기반 실시간 음성 인식.",
 				"realtimeSpeech": "WebSocket 기반 실시간 텍스트 음성 합성.",
-				"geminiStream": "스트리밍 콘텐츠 생성"
+				"geminiStream": "스트리밍 콘텐츠 생성",
+				"imageGenerationTasks": "비동기 이미지 생성 작업의 상태와 결과를 조회합니다."
 			},
 			"endpointMode": "기능 모드",
 			"allCapabilities": "전체 기능",
@@ -847,7 +848,8 @@
 				"voiceSpeech": "음성 합성",
 				"realtimeTranscription": "실시간 인식",
 				"realtimeSpeech": "실시간 음성 합성",
-				"geminiStream": "스트리밍 생성"
+				"geminiStream": "스트리밍 생성",
+				"imageGenerationTasks": "이미지 작업 조회"
 			},
 			"selectCapabilities": "기능 선택",
 			"noCapabilitiesSelected": "위에서 기능을 선택하여 엔드포인트를 설정하세요",
@@ -1819,6 +1821,15 @@
 						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K를 고릅니다. 512 / 1K / 2K / 4K만 보내거나 auto도 쓸 수 있습니다.",
 						"response_format은 b64_json만 지원합니다. 참조 이미지는 image에 data URL로 넣으며 inlineData로 보냅니다. quality와 background는 전달하지 않습니다.",
 						"그 밖의 Gemini 파라미터는 generationConfig(imageConfig, thinkingConfig 등)에 넣으면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍은 Gemini 네이티브 패스스루를 사용하세요."
+					]
+				},
+				"tokenhub-kling-image": {
+					"purpose": "OpenAI SDK 가 POST /v1/images/generations 를 호출하면 게이트웨이가 Kling 작업을 제출하고 완료될 때까지 폴링한 뒤 한 번에 반환합니다. 공급자 모델 이름에는 kling-image-v3, kling-image-o1 등을 지정합니다.",
+					"mapping": [
+						"업스트림은 비동기 작업입니다. 게이트웨이가 먼저 생성 요청으로 task_id 를 받고 작업 조회 엔드포인트를 폴링합니다. 클라이언트 입장에서는 한 번의 동기 요청이므로 실제 생성 시간에 맞춰 타임아웃을 넉넉히 두세요.",
+						"n 은 1 만 지원합니다. 작업 하나에 이미지 한 장을 생성합니다.",
+						"장당 과금입니다. 작업이 반환한 이미지 수 × 카탈로그의 장당 단가로 계산합니다.",
+						"작업 조회 URL 은 공급자 엔드포인트의 \"이미지 작업 조회\" 템플릿에서 가져옵니다(기본 /images/generations/tasks/{task_id}). Tencent Wand 경로는 규칙적이지 않으므로 엔드포인트에서 재정의하세요."
 					]
 				}
 			},

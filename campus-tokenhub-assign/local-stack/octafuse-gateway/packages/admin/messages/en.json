@@ -813,7 +813,8 @@
 				"voiceSpeech": "Text-to-speech; voice_id selects the voice.",
 				"realtimeTranscription": "Real-time speech recognition over WebSocket.",
 				"realtimeSpeech": "Real-time text-to-speech over WebSocket.",
-				"geminiStream": "Streaming content generation"
+				"geminiStream": "Streaming content generation",
+				"imageGenerationTasks": "Look up the status and result of an async image generation task."
 			},
 			"endpointMode": "Capability mode",
 			"allCapabilities": "All capabilities",
@@ -847,7 +848,8 @@
 				"voiceSpeech": "Speech synthesis",
 				"realtimeTranscription": "Realtime recognition",
 				"realtimeSpeech": "Realtime speech",
-				"geminiStream": "Streaming generation"
+				"geminiStream": "Streaming generation",
+				"imageGenerationTasks": "Image task lookup"
 			},
 			"selectCapabilities": "Select capabilities",
 			"noCapabilitiesSelected": "Select a capability above to configure its endpoint",
@@ -1819,6 +1821,15 @@
 						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K. You can also send only 512 / 1K / 2K / 4K, or auto.",
 						"response_format accepts only b64_json. Reference images go in image as data URLs and are sent as inlineData. quality and background are not forwarded.",
 						"Other Gemini parameters go in generationConfig (for example imageConfig or thinkingConfig) and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming."
+					]
+				},
+				"tokenhub-kling-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations; the gateway submits a Kling job, polls until it finishes, then returns once. Set the provider model name to kling-image-v3, kling-image-o1, etc.",
+					"mapping": [
+						"Upstream is a job: the gateway submits the generation request to get a task_id, then polls the task endpoint. To the client it is still one synchronous request, so allow enough timeout for the actual generation time.",
+						"n only supports 1; one job produces one image.",
+						"Billed per image: images returned by the job × the per-image price in the catalog.",
+						"The task lookup URL comes from the provider endpoint template \"image task lookup\", default /images/generations/tasks/{task_id}; Tencent Wand paths are irregular, so override it in the endpoint."
 					]
 				}
 			},

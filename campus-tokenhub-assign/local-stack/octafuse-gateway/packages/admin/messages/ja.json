@@ -813,7 +813,8 @@
 				"voiceSpeech": "音声合成。voice_id で音色を指定。",
 				"realtimeTranscription": "WebSocket によるリアルタイム音声認識。",
 				"realtimeSpeech": "WebSocket によるリアルタイム音声合成。",
-				"geminiStream": "ストリーミングコンテンツ生成"
+				"geminiStream": "ストリーミングコンテンツ生成",
+				"imageGenerationTasks": "非同期画像生成タスクの状態と結果を取得します。"
 			},
 			"endpointMode": "機能モード",
 			"allCapabilities": "すべての機能",
@@ -847,7 +848,8 @@
 				"voiceSpeech": "音声合成",
 				"realtimeTranscription": "リアルタイム認識",
 				"realtimeSpeech": "リアルタイム音声合成",
-				"geminiStream": "ストリーミング生成"
+				"geminiStream": "ストリーミング生成",
+				"imageGenerationTasks": "画像タスク照会"
 			},
 			"selectCapabilities": "機能を選択",
 			"noCapabilitiesSelected": "上の機能を選択してエンドポイントを設定",
@@ -1819,6 +1821,15 @@
 						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K を選びます。512 / 1K / 2K / 4K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
 						"その他の Gemini パラメーターは generationConfig（imageConfig、thinkingConfig など）に書くと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームは Gemini のネイティブ透過を使います。"
+					]
+				},
+				"tokenhub-kling-image": {
+					"purpose": "OpenAI SDK から POST /v1/images/generations を呼ぶと、ゲートウェイが Kling のジョブを投入し、完了までポーリングしてから一度に返します。プロバイダーのモデル名には kling-image-v3、kling-image-o1 などを設定します。",
+					"mapping": [
+						"上流は非同期ジョブです。ゲートウェイはまず生成リクエストで task_id を取得し、その後タスク照会エンドポイントをポーリングします。クライアントから見ると 1 回の同期リクエストなので、実際の生成時間に合わせてタイムアウトを広げてください。",
+						"n は 1 のみ対応です。1 ジョブにつき 1 枚生成します。",
+						"枚数課金です。ジョブが返した画像枚数 × カタログの 1 枚単価で計算します。",
+						"タスク照会 URL はプロバイダーのエンドポイント「画像タスク照会」テンプレートから取得します（既定は /images/generations/tasks/{task_id}）。Tencent Wand のパスは不規則なので、エンドポイント側で上書きしてください。"
 					]
 				}
 			},

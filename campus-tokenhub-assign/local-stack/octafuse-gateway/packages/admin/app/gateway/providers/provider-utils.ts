@@ -100,6 +100,7 @@ function protocolFormFromConfig(
 	form.images_generations = eps["images.generations"] ?? "";
 	form.images_generations_multimodal =
 		eps["images.generations.multimodal"] ?? "";
+	form.images_generations_tasks = eps["images.generations.tasks"] ?? "";
 	form.images_edits = eps["images.edits"] ?? "";
 	form.embeddings = eps.embeddings ?? "";
 	form.modelsEmbed = eps["models.embed"] ?? "";

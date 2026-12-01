@@ -190,6 +190,12 @@ export const PROVIDER_ENDPOINT_FIELDS: Record<
 			path: '/images/generations',
 			description: 'seedreamImage',
 		},
+		{
+			field: 'images_generations_tasks',
+			capability: 'images.generations.tasks',
+			path: '/images/generations/tasks/{task_id}',
+			description: 'imageGenerationTasks',
+		},
 	],
 	elevenlabs: [
 		{

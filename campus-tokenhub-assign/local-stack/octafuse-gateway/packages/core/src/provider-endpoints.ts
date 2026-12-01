@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * Provider `endpoints` JSON：按协议配置 `base`（标准派生）或按 capability 的完整 URL 模板。
  * 权威列为 `providers.endpoints`。
@@ -27,6 +32,8 @@ export type ProviderEndpointCapability =
 	| 'responses'
 	| 'images.generations'
 	| 'images.generations.multimodal'
+	/** 异步生图的任务查询（Kling 这类提交后返回 task_id 的上游）。 */
+	| 'images.generations.tasks'
 	| 'images.edits'
 	| 'audio.transcriptions'
 	| 'audio.transcriptions.multimodal'
@@ -101,9 +108,11 @@ export const ELEVENLABS_ENDPOINT_CAPABILITIES = [
 	'audio.speech.realtime',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
-/** 火山方舟 / BytePlus ModelArk 原生能力。当前只有 Seedream 生图。 */
+/** 火山方舟 / BytePlus ModelArk 原生能力。 */
 export const VOLCENGINE_ENDPOINT_CAPABILITIES = [
 	'images.generations',
+	// 腾讯云 TokenHub 的 Kling 走异步任务制，复用 volcengine 协议挂任务查询路径
+	'images.generations.tasks',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
 const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpointCapability[]> = {
@@ -599,6 +608,13 @@ export function resolveUpstreamEndpoint(
 				if (protocol === 'minimax') return `${root}/image_generation`;
 				// volcengine 与 OpenAI 一样：`{base}/images/generations`（base 形如 `…/api/v3`）。
 				return buildOpenAiCompatibleImagesUrl(root, 'generations');
+			case 'images.generations.tasks':
+				// 异步生图的任务查询。腾讯云这类厂商路径不规整（`/v1/wand/kling-image/tasks/{id}`），
+				// 实际都靠 provider.endpoints 的模板覆盖，这里的默认值只作兜底。
+				if (!options.taskId) {
+					throw new Error('Image generation task endpoint requires taskId');
+				}
+				return `${root}/images/generations/tasks/${encodeURIComponent(options.taskId)}`;
 			case 'images.edits':
 				return buildOpenAiCompatibleImagesUrl(root, 'edits');
 			case 'audio.transcriptions':

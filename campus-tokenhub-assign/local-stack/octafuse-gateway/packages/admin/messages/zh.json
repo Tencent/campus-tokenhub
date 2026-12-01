@@ -813,7 +813,8 @@
 				"voiceSpeech": "文本转语音，voice_id 指定音色。",
 				"realtimeTranscription": "实时语音识别（WebSocket）。",
 				"realtimeSpeech": "实时文本转语音（WebSocket）。",
-				"geminiStream": "流式内容生成"
+				"geminiStream": "流式内容生成",
+				"imageGenerationTasks": "查询异步图片生成任务的状态与结果。"
 			},
 			"endpointMode": "能力模式",
 			"allCapabilities": "全能力",
@@ -847,7 +848,8 @@
 				"voiceSpeech": "语音合成",
 				"realtimeTranscription": "实时识别",
 				"realtimeSpeech": "实时语音合成",
-				"geminiStream": "流式生成"
+				"geminiStream": "流式生成",
+				"imageGenerationTasks": "生图任务查询"
 			},
 			"selectCapabilities": "选择能力",
 			"noCapabilitiesSelected": "勾选上方能力后配置端点",
@@ -1819,6 +1821,15 @@
 						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K；也可只填 512 / 1K / 2K / 4K 或 auto。",
 						"response_format 只支持 b64_json。参考图放在 image，需为 data URL，会转成 inlineData。quality 与 background 不转发。",
 						"其它 Gemini 参数写在 generationConfig（如 imageConfig、thinkingConfig），网关会深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式请改走 Gemini 原生透传。"
+					]
+				},
+				"tokenhub-kling-image": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关提交可灵任务并轮询到结果后一次性返回。供应商模型名填 kling-image-v3、kling-image-o1 等。",
+					"mapping": [
+						"上游是异步任务：网关先调生图接口拿 task_id，再轮询任务查询接口；对客户端仍是一次同步请求，超时时间要按实际生图耗时放宽。",
+						"n 只支持 1；一个任务产出一张图。",
+						"按张计费：任务返回的图片张数 × 目录里的按张单价。",
+						"任务查询地址来自供应商端点的「生图任务查询」模板，默认 /images/generations/tasks/{task_id}；腾讯云 Wand 路径不规整，需要在端点里覆盖。"
 					]
 				}
 			},

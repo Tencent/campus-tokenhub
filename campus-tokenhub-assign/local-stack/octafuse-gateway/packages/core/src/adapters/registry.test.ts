@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -61,6 +66,8 @@ describe('adapter registry', () => {
 			'minimax-tts',
 			'minimax-image',
 			'volcengine-image',
+			// 腾讯云 TokenHub 的 Kling：上游任务制，网关内部提交 + 轮询
+			'tokenhub-kling-image',
 			'gemini-image',
 			'elevenlabs-tts',
 			'elevenlabs-asr-file',
@@ -113,7 +120,7 @@ describe('adapter registry', () => {
 			upstreamProtocol: 'minimax',
 			upstreamOperation: 'audio.transcriptions',
 		});
-		assert.equal(listConversionAdapters().length, 20);
+		assert.equal(listConversionAdapters().length, 21);
 		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['dashscope-tts-qwen-audio'], {
 			requestProtocol: 'openai',
 			requestOperation: 'audio.speech',

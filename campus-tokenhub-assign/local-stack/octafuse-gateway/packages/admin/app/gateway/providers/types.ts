@@ -77,6 +77,8 @@ export type ProtocolEndpointForm = {
 	responses: string;
 	images_generations: string;
 	images_generations_multimodal: string;
+	/** Volcengine `images.generations.tasks`（异步生图任务查询，Kling 等）。 */
+	images_generations_tasks: string;
 	images_edits: string;
 	/** OpenAI `embeddings` capability URL override. */
 	embeddings: string;
@@ -154,6 +156,7 @@ export const EMPTY_PROTOCOL_FORM: ProtocolEndpointForm = {
 	responses: '',
 	images_generations: '',
 	images_generations_multimodal: '',
+	images_generations_tasks: '',
 	images_edits: '',
 	embeddings: '',
 	audio_transcriptions: '',

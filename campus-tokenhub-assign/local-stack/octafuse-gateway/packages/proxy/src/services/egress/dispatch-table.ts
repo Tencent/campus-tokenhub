@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * Adapter ID → driver 实现表。
  * Registry 声明能力，本表声明运行时实现；一致性由 dispatch-table.test.ts 焊死。
@@ -58,6 +63,7 @@ import {
 } from './elevenlabs-openai-driver';
 import { dispatchOpenAiImageGenerations } from './openai-images-driver';
 import { dispatchVolcengineOpenAiImage } from './volcengine-openai-driver';
+import { dispatchTokenhubKlingImage } from './tokenhub-kling-image-driver';
 
 type Timing = {
 	signal?: AbortSignal;
@@ -91,6 +97,8 @@ const IMAGE_GENERATION_ADAPTERS = [
 	'dashscope-image-wan',
 	'minimax-image',
 	'volcengine-image',
+	// 腾讯云 TokenHub 的 Kling：上游任务制，网关内部提交 + 轮询后同步返回
+	'tokenhub-kling-image',
 	'gemini-image',
 ] as const satisfies readonly RouteAdapter[];
 
@@ -189,6 +197,9 @@ export function dispatchImageGenerations(
 	}
 	if (route.adapter === 'volcengine-image') {
 		return dispatchVolcengineOpenAiImage(route, body, signal, timing, attempt);
+	}
+	if (route.adapter === 'tokenhub-kling-image') {
+		return dispatchTokenhubKlingImage(route, body, signal, timing, attempt);
 	}
 	if (route.adapter === 'gemini-image') {
 		return dispatchGeminiOpenAiImage(route, body, signal, timing, attempt);

@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * Adapter Registry：配置层稳定 ID + 多模态元数据的单一来源。
  * `adapter` 是 route target 上的配置 ID；运行时实现叫 driver，一个 driver 可服务多个 adapter。
@@ -218,6 +223,12 @@ const ELEVENLABS_STT_MODELS = {
 const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*'] } as const;
 const MINIMAX_IMAGE_MODELS = ['image-01*'] as const;
 const VOLCENGINE_IMAGE_MODELS = ['doubao-seedream-*', 'dola-seedream-*', 'seedream-*'] as const;
+/**
+ * Kling 生图：上游是异步任务制（提交拿 task_id，再轮询 tasks 接口）。
+ *
+ * 目录 ID 与上游 model 名同一套写法（`kling-image-v3` / `kling-image-o1` 等）。
+ */
+const TOKENHUB_KLING_IMAGE_MODELS = ['kling-image-*'] as const;
 const QWEN_TTS_REALTIME_SESSION_MODELS = ['qwen3-tts-*realtime*', 'qwen-tts-realtime*'] as const;
 const COSYVOICE_REALTIME_MODELS = ['cosyvoice-*'] as const;
 const QWEN_IMAGE_MODELS = ['qwen-image*'] as const;
@@ -563,6 +574,27 @@ const CONVERSION_ADAPTERS = [
 			'response_format',
 		],
 		extraBodyExample: { watermark: false, image: 'https://example.com/ref.png' },
+	},
+	{
+		id: 'tokenhub-kling-image',
+		optionKey: 'tokenhub-kling-image',
+		upstreamModels: { include: TOKENHUB_KLING_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.generations' },
+		upstream: { protocol: 'volcengine', operations: ['images.generations'] },
+		modality: 'image',
+		modelKind: 'image',
+		// 上游是任务制：先提交拿 task_id，再轮询 tasks 接口。网关内部等完再一次性返回，
+		// 对客户端仍表现为同步的 `/v1/images/generations`。
+		exchange: 'job',
+		billing: 'per_image',
+		requestPayload: 'json',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.generations', 'images.generations.tasks'],
+		publicPath: '/v1/images/generations',
+		roles: ['upstream'],
+		lossyFeatures: ['quality'],
+		protectedUpstreamPaths: ['stream', 'response_format'],
+		extraBodyExample: { aspect_ratio: '1:1', negative_prompt: '' },
 	},
 	{
 		id: 'gemini-image',

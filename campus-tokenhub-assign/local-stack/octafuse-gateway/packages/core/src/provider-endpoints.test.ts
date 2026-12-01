@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { prepareGeminiUpstreamFetch, resolveGeminiUpstreamAuth } from './gemini-upstream-url';
@@ -483,7 +488,11 @@ describe('listConfiguredCapabilities', () => {
 			resolveUpstreamEndpoint('volcengine', 'images.generations', endpoints),
 			'https://ark.cn-beijing.volces.com/api/v3/images/generations'
 		);
-		assert.deepEqual(listConfiguredCapabilities(endpoints, 'volcengine'), ['images.generations']);
+		assert.deepEqual(listConfiguredCapabilities(endpoints, 'volcengine'), [
+			'images.generations',
+			// 异步生图的任务查询（Kling 这类提交 + 轮询的上游）
+			'images.generations.tasks',
+		]);
 	});
 
 	it('prefers an explicit Volcengine generations URL over the derived path', () => {
