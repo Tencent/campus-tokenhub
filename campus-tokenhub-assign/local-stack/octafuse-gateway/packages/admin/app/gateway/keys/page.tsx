@@ -146,6 +146,7 @@ export default function GatewayKeysPage() {
     metadata: '',
     rateLimitRpm: '',
     rateLimitTpm: '',
+    rateLimitMaxConcurrency: '',
   });
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -158,6 +159,7 @@ export default function GatewayKeysPage() {
   const requestSequence = useRef(0);
   const editRpmRef = useRef<HTMLInputElement>(null);
   const editTpmRef = useRef<HTMLInputElement>(null);
+  const editMaxConcurrencyRef = useRef<HTMLInputElement>(null);
   const createRef = useAdminDialog(showModal, isSaving, () => setShowModal(false));
   const editRef = useAdminDialog(
     showEditModal,
@@ -280,6 +282,8 @@ export default function GatewayKeysPage() {
       metadata: formatApiKeyMetadataForEditor(key.metadata),
       rateLimitRpm: keyRpm(key) == null ? '' : String(keyRpm(key)),
       rateLimitTpm: keyTpm(key) == null ? '' : String(keyTpm(key)),
+      rateLimitMaxConcurrency:
+        key.rate_limit?.maxConcurrency == null ? '' : String(key.rate_limit.maxConcurrency),
     });
     setShowEditModal(true);
     setSaveError('');
@@ -295,6 +299,7 @@ export default function GatewayKeysPage() {
       try {
         if (editRpmRef.current?.validity.badInput) throw new Error('rpm');
         if (editTpmRef.current?.validity.badInput) throw new Error('tpm');
+        if (editMaxConcurrencyRef.current?.validity.badInput) throw new Error('maxConcurrency');
         payload = buildKeyEditPayload(editFormData);
       } catch (error) {
         const code = error instanceof Error ? error.message : 'metadata';
@@ -671,7 +676,8 @@ export default function GatewayKeysPage() {
                       {(() => {
                         const rpm = keyRpm(key);
                         const tpm = keyTpm(key);
-                        if (rpm == null && tpm == null) {
+                        const maxConcurrency = key.rate_limit?.maxConcurrency ?? null;
+                        if (rpm == null && tpm == null && maxConcurrency == null) {
                           return (
                             <span className="text-sm text-gray-400">{tCommon('noLimit')}</span>
                           );
@@ -686,6 +692,15 @@ export default function GatewayKeysPage() {
                             {tpm != null && (
                               <span className={tpm === 0 ? 'text-amber-700' : 'text-gray-900'}>
                                 {t('table.rateLimitTpmValue', { tpm })}
+                              </span>
+                            )}
+                            {maxConcurrency != null && (
+                              <span
+                                className={
+                                  maxConcurrency === 0 ? 'text-amber-700' : 'text-gray-900'
+                                }
+                              >
+                                {t('table.rateLimitConcurrencyValue', { maxConcurrency })}
                               </span>
                             )}
                           </div>
@@ -1184,8 +1199,33 @@ export default function GatewayKeysPage() {
                     placeholder={t('placeholders.rateLimitTpm')}
                   />
                 </div>
+                <div>
+                  <label
+                    htmlFor="edit-key-max-concurrency"
+                    className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+                  >
+                    <SignalIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                    {t('fields.rateLimitMaxConcurrency')}
+                  </label>
+                  <input
+                    ref={editMaxConcurrencyRef}
+                    id="edit-key-max-concurrency"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={editFormData.rateLimitMaxConcurrency}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, rateLimitMaxConcurrency: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder={t('placeholders.rateLimitMaxConcurrency')}
+                  />
+                </div>
                 <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
                   {t('help.rateLimitRpm')}
+                </p>
+                <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
+                  {t('help.rateLimitMaxConcurrency')}
                 </p>
                 <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
                   {t('help.rateLimitTpm')}

@@ -34,6 +34,7 @@ const RATE_LIMIT_TPM_INVALID = 'rate_limit.tpm must be a non-negative integer';
 const RATE_LIMIT_DIMENSIONS = {
 	rpm: RATE_LIMIT_RPM_INVALID,
 	tpm: RATE_LIMIT_TPM_INVALID,
+	maxConcurrency: 'rate_limit.maxConcurrency must be a non-negative integer',
 } as const;
 
 type RateLimitDimension = keyof typeof RATE_LIMIT_DIMENSIONS;
@@ -70,7 +71,7 @@ function extractKnownRateLimit(raw: Record<string, unknown>): ApiKeyRateLimit | 
 		const n = parseNonNegativeInt(value);
 		if (n != null) out[key] = n;
 	}
-	return out.rpm == null && out.tpm == null ? null : out;
+	return isEmptyRateLimit(out) ? null : out;
 }
 
 function coerceRateLimitObject(
@@ -86,7 +87,7 @@ function coerceRateLimitObject(
 		if (n == null) return { ok: false, message: RATE_LIMIT_DIMENSIONS[key] };
 		out[key] = n;
 	}
-	return { ok: true, value: out.rpm == null && out.tpm == null ? null : out };
+	return { ok: true, value: isEmptyRateLimit(out) ? null : out };
 }
 
 /** Admin PATCH: omit vs null (unlimited) vs `{ rpm?: number, tpm?: number }`. */
@@ -124,13 +125,19 @@ export function parseApiKeyRateLimit(raw: unknown): ApiKeyRateLimit | null {
 	return extractKnownRateLimit(obj as Record<string, unknown>);
 }
 
+/** 三个维度都缺省即视为「该层不限」。 */
+function isEmptyRateLimit(limit: ApiKeyRateLimit): boolean {
+	return limit.rpm == null && limit.tpm == null && limit.maxConcurrency == null;
+}
+
 export function serializeApiKeyRateLimit(limit: ApiKeyRateLimit | null | undefined): string | null {
 	if (!limit) return null;
-	// 键序固定 rpm → tpm，保证 rateLimitEquals 与审计变更判定稳定
+	// 键序固定 rpm → tpm → maxConcurrency，保证 rateLimitEquals 与审计变更判定稳定
 	const out: ApiKeyRateLimit = {};
 	if (limit.rpm != null) out.rpm = limit.rpm;
 	if (limit.tpm != null) out.tpm = limit.tpm;
-	if (out.rpm == null && out.tpm == null) return null;
+	if (limit.maxConcurrency != null) out.maxConcurrency = limit.maxConcurrency;
+	if (isEmptyRateLimit(out)) return null;
 	return JSON.stringify(out);
 }
 
@@ -147,6 +154,10 @@ export function rateLimitRpmOf(limit: ApiKeyRateLimit | null | undefined): numbe
 
 export function rateLimitTpmOf(limit: ApiKeyRateLimit | null | undefined): number | null {
 	return limit?.tpm ?? null;
+}
+
+export function rateLimitConcurrencyOf(limit: ApiKeyRateLimit | null | undefined): number | null {
+	return limit?.maxConcurrency ?? null;
 }
 
 /** After incrementing the window, `count > rpm` is exceeded. NULL rpm is never exceeded. */
@@ -271,6 +282,17 @@ export type ApiKeyRateLimitStore = {
 	readTokenUsage(subject: string, nowMs: number, limit: number): TokenUsageSnapshot | Promise<TokenUsageSnapshot>;
 	/** 事后累加真实用量，不做判定 */
 	addTokens(subject: string, nowMs: number, tokens: number): void | Promise<void>;
+	/** 占用一个并发名额；`allowed=false` 表示已达在途上限，调用方须拒绝该请求 */
+	acquireConcurrency(subject: string, limit: number): ConcurrencySlot | Promise<ConcurrencySlot>;
+	/** 释放一个并发名额；已归零后再调用不会变负（幂等） */
+	releaseConcurrency(subject: string): void | Promise<void>;
+};
+
+/** 并发名额的占用结果。 */
+export type ConcurrencySlot = {
+	allowed: boolean;
+	/** 本次判定时该 subject 的在途数（含本次，allowed 时已 +1） */
+	inFlight: number;
 };
 
 /**
@@ -321,6 +343,8 @@ export function createMemoryApiKeyRateLimitStore(
 	maxEntries = MEMORY_RATE_LIMIT_MAX_ENTRIES
 ): ApiKeyRateLimitStore {
 	const windows = new Map<string, RateLimitWindowEntry[]>();
+	// 在途计数与滑动窗口是两套结构：前者没有时间维度，请求结束即减一
+	const inFlight = new Map<string, number>();
 
 	function store(subject: string, rows: RateLimitWindowEntry[]): void {
 		if (rows.length === 0) windows.delete(subject);
@@ -404,6 +428,19 @@ export function createMemoryApiKeyRateLimitStore(
 			capEntries(rows, RATE_LIMIT_MAX_ENTRIES_PER_SUBJECT);
 			store(subject, rows);
 			pruneOverCapacity(subject, nowMs);
+		},
+
+		acquireConcurrency(subject, limit) {
+			const current = inFlight.get(subject) ?? 0;
+			if (current >= limit) return { allowed: false, inFlight: current };
+			inFlight.set(subject, current + 1);
+			return { allowed: true, inFlight: current + 1 };
+		},
+
+		releaseConcurrency(subject) {
+			const current = inFlight.get(subject) ?? 0;
+			if (current <= 1) inFlight.delete(subject);
+			else inFlight.set(subject, current - 1);
 		},
 	};
 }
@@ -530,4 +567,67 @@ export async function consumeRateLimitLayers(
 		}
 	}
 	return { exceeded: false, retryAfterSeconds: 1, dimension: null, hit: null };
+}
+
+/** 并发维度的一层：`maxConcurrency` 为 null 表示该层不参与并发判定。 */
+export type ConcurrencyLayer = {
+	subject: string;
+	maxConcurrency: number | null | undefined;
+};
+
+export type ConcurrencyLayersResult = {
+	exceeded: boolean;
+	/** 命中时的 subject / 当前在途数 / 上限，供日志排查 */
+	hit: { subject: string; used: number; limit: number } | null;
+	/** 已成功占用的 subject；调用方必须在请求结束后逐一释放，否则会永久占用名额 */
+	acquired: string[];
+};
+
+/**
+ * 占用并发名额（Key 层 → User 层）。
+ *
+ * 与 rpm 的「先计数再判定」不同，这里没有时间窗口：进入即 +1、响应结束 -1。
+ * 任一层占满就回滚已占用的名额再拒绝，避免 Key 层拿到、User 层失败时泄漏。
+ * 存储抛错 fail-open（放行 + 告警），与其它维度一致。
+ */
+export async function acquireConcurrencyLayers(
+	layers: ConcurrencyLayer[],
+	store: ApiKeyRateLimitStore = getApiKeyRateLimitStore()
+): Promise<ConcurrencyLayersResult> {
+	const acquired: string[] = [];
+	for (const layer of layers) {
+		const limit = layer.maxConcurrency;
+		if (limit == null) continue;
+		let slot: ConcurrencySlot;
+		try {
+			slot = await store.acquireConcurrency(layer.subject, limit);
+		} catch (err) {
+			warnStoreFallback('acquireConcurrency', err);
+			continue;
+		}
+		if (!slot.allowed) {
+			await releaseConcurrencyLayers(acquired, store);
+			return {
+				exceeded: true,
+				hit: { subject: layer.subject, used: slot.inFlight, limit },
+				acquired: [],
+			};
+		}
+		acquired.push(layer.subject);
+	}
+	return { exceeded: false, hit: null, acquired };
+}
+
+/** 释放并发名额（幂等）。单个 subject 失败只告警，不阻断其它释放。 */
+export async function releaseConcurrencyLayers(
+	subjects: string[],
+	store: ApiKeyRateLimitStore = getApiKeyRateLimitStore()
+): Promise<void> {
+	for (const subject of subjects) {
+		try {
+			await store.releaseConcurrency(subject);
+		} catch (err) {
+			warnStoreFallback('releaseConcurrency', err);
+		}
+	}
 }

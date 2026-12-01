@@ -1668,7 +1668,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "适用 fun-asr-realtime 系列的非实时文件接口。",
-					"mapping": ["language 和 prompt 会返回 400。", "format 从 MIME 或文件扩展名推断。"]
+					"mapping": [
+						"language 和 prompt 会返回 400。",
+						"format 从 MIME 或文件扩展名推断。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "适用 qwen3-asr-flash-filetrans。供应商需配置提交和任务查询两个端点。",
@@ -2700,7 +2703,8 @@
 			"chargedCostFactors": "用户专属倍率",
 			"created": "创建时间",
 			"updated": "更新时间",
-			"group": "分组"
+			"group": "分组",
+			"rateLimitConcurrencyValue": "{maxConcurrency} 并发"
 		},
 		"fields": {
 			"email": "Email",
@@ -2722,11 +2726,13 @@
 			"name": "名称",
 			"metadataJson": "元数据（JSON）",
 			"rateLimitRpm": "限流（RPM）",
-			"rateLimitTpm": "限流（TPM）"
+			"rateLimitTpm": "限流（TPM）",
+			"rateLimitMaxConcurrency": "限流（最大并发）"
 		},
 		"placeholders": {
 			"rateLimitRpm": "留空表示不限",
-			"rateLimitTpm": "留空表示不限"
+			"rateLimitTpm": "留空表示不限",
+			"rateLimitMaxConcurrency": "留空表示不限"
 		},
 		"help": {
 			"createUser": "填写邮箱即可创建用户，额度、元数据和外部身份可按需设置。",
@@ -2744,7 +2750,9 @@
 			"rateLimitTpm": "该用户所有 Key 合计的每 60 秒滚动窗口 token 吞吐（输入 + 输出）。留空表示不限；0 拒绝所有会产生 token 消耗的请求。窗口内已用达到上限后，后续请求被拒绝。",
 			"rateLimitRpmInvalid": "限流必须是非负整数，或留空表示不限。",
 			"rateLimitTpmInvalid": "限流必须是非负整数，或留空表示不限。",
-			"chargedCostFactors": "用户专属倍率与路由实际计费倍率按全局模式合成（相乘或取较小值），不影响成本金额。匹配顺序为具体路由组、*、模型级数字。未配置时沿用路由计费；0 表示不收费。适用于 LLM、图像和音频，不含 Agent Tools。"
+			"chargedCostFactors": "用户专属倍率与路由实际计费倍率按全局模式合成（相乘或取较小值），不影响成本金额。匹配顺序为具体路由组、*、模型级数字。未配置时沿用路由计费；0 表示不收费。适用于 LLM、图像和音频，不含 Agent Tools。",
+			"rateLimitMaxConcurrency": "该用户所有 Key 合计的同时在途请求上限（进入即占用名额，响应结束释放）。留空表示不限；0 拒绝所有请求。",
+			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。"
 		},
 		"chargedCostFactors": {
 			"none": "未设置 Charged cost factors。",
@@ -3040,7 +3048,8 @@
 			"wallet": "永久额度",
 			"apiKeyMetadata": "元数据",
 			"created": "创建时间",
-			"links": "关联"
+			"links": "关联",
+			"rateLimitConcurrencyValue": "{maxConcurrency} 并发"
 		},
 		"create": {
 			"attachLegend": "如何关联 Key",
@@ -3073,7 +3082,8 @@
 			"lastUsedAt": "最近使用",
 			"lastUsedNever": "从未",
 			"rateLimitRpm": "限流（RPM）",
-			"rateLimitTpm": "限流（TPM）"
+			"rateLimitTpm": "限流（TPM）",
+			"rateLimitMaxConcurrency": "限流（最大并发）"
 		},
 		"placeholders": {
 			"userId": "例如 Users 页面中的 UUID",
@@ -3084,7 +3094,8 @@
 			"metadataJson": "可选，例如 '{\"plan_id\":\"pro\"}'",
 			"optionalLabel": "可选标签",
 			"rateLimitRpm": "留空表示不限",
-			"rateLimitTpm": "留空表示不限"
+			"rateLimitTpm": "留空表示不限",
+			"rateLimitMaxConcurrency": "留空表示不限"
 		},
 		"help": {
 			"userEmail": "用于匹配或创建。外部身份对已存在时，不会覆盖已存储 Email。",
@@ -3093,7 +3104,9 @@
 			"rateLimitRpm": "该 Key 每 60 秒滚动窗口内允许的请求数。留空表示不限；0 拒绝所有计次请求。GET /v1/me 不计入。",
 			"rateLimitTpm": "该 Key 每 60 秒滚动窗口内允许消耗的 token 数（输入 + 输出，按上游返回的 total_tokens 计）。留空表示不限；0 拒绝所有会产生 token 消耗的请求。窗口内已用达到上限后，后续请求被拒绝（单个请求可能因窗口尚未记账而通过）。图像、音频、tools、MCP 入口不受此限。",
 			"rateLimitRpmInvalid": "限流必须是非负整数，或留空表示不限。",
-			"rateLimitTpmInvalid": "限流必须是非负整数，或留空表示不限。"
+			"rateLimitTpmInvalid": "限流必须是非负整数，或留空表示不限。",
+			"rateLimitMaxConcurrency": "该 Key 的同时在途请求上限（进入即占用名额，响应结束释放）。留空表示不限；0 拒绝所有请求。流式响应会在流结束前释放名额，实际并发可能被低估。",
+			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。"
 		},
 		"links": {
 			"requestLogsForKey": "查看此 Key 的请求日志 →",
@@ -3140,7 +3153,8 @@
 			"emailInvalid": "请输入有效的邮箱地址",
 			"metadata": "元数据必须是有效的 JSON",
 			"rpm": "限流必须是非负整数，或留空表示不限",
-			"tpm": "限流必须是非负整数，或留空表示不限。"
+			"tpm": "限流必须是非负整数，或留空表示不限。",
+			"maxConcurrency": "最大并发必须是非负整数，或留空表示不限"
 		}
 	},
 	"requestLogs": {

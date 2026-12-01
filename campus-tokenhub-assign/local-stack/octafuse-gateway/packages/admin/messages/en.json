@@ -1668,7 +1668,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "For the non-realtime file API of the fun-asr-realtime family.",
-					"mapping": ["language and prompt return 400.", "format is inferred from the MIME type or filename extension."]
+					"mapping": [
+						"language and prompt return 400.",
+						"format is inferred from the MIME type or filename extension."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "For qwen3-asr-flash-filetrans. The provider needs both the submit and task query endpoints.",
@@ -2700,7 +2703,8 @@
 			"chargedCostFactors": "User-specific multipliers",
 			"created": "Created",
 			"updated": "Updated",
-			"group": "Group"
+			"group": "Group",
+			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent"
 		},
 		"fields": {
 			"email": "Email",
@@ -2722,11 +2726,13 @@
 			"name": "Name",
 			"metadataJson": "Metadata JSON",
 			"rateLimitRpm": "Rate limit (RPM)",
-			"rateLimitTpm": "Rate limit (TPM)"
+			"rateLimitTpm": "Rate limit (TPM)",
+			"rateLimitMaxConcurrency": "Rate limit (max concurrency)"
 		},
 		"placeholders": {
 			"rateLimitRpm": "Empty = unlimited",
-			"rateLimitTpm": "Blank means unlimited"
+			"rateLimitTpm": "Blank means unlimited",
+			"rateLimitMaxConcurrency": "Leave blank for unlimited"
 		},
 		"help": {
 			"createUser": "Enter an email to create a user. Quotas, metadata and external identity are optional.",
@@ -2744,7 +2750,9 @@
 			"rateLimitTpm": "Token throughput shared by every key of this user per rolling 60s window (input + output). Blank means unlimited; 0 rejects every token-bearing request. Once the window reaches the limit, later requests are rejected.",
 			"rateLimitRpmInvalid": "Rate limit must be a non-negative integer, or empty for unlimited.",
 			"rateLimitTpmInvalid": "Rate limit must be a non-negative integer, or blank for unlimited.",
-			"chargedCostFactors": "User-specific multipliers combine with the effective route billing multiplier using the global mode (multiply or minimum), without changing cost amounts. A route group match wins, then *, then a model-wide number. Unset uses route billing; 0 means no charge. Applies to LLM, image and audio models, not Agent Tools."
+			"chargedCostFactors": "User-specific multipliers combine with the effective route billing multiplier using the global mode (multiply or minimum), without changing cost amounts. A route group match wins, then *, then a model-wide number. Unset uses route billing; 0 means no charge. Applies to LLM, image and audio models, not Agent Tools.",
+			"rateLimitMaxConcurrency": "Maximum number of in-flight requests shared by all keys of this user (a slot is taken on arrival and released when the response ends). Leave blank for unlimited; 0 rejects every request.",
+			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited."
 		},
 		"chargedCostFactors": {
 			"none": "No charged cost factors.",
@@ -3040,7 +3048,8 @@
 			"wallet": "Wallet",
 			"apiKeyMetadata": "Metadata",
 			"created": "Created",
-			"links": "Links"
+			"links": "Links",
+			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent"
 		},
 		"create": {
 			"attachLegend": "How to attach the key",
@@ -3073,7 +3082,8 @@
 			"lastUsedAt": "Last used",
 			"lastUsedNever": "Never",
 			"rateLimitRpm": "Rate limit (RPM)",
-			"rateLimitTpm": "Rate limit (TPM)"
+			"rateLimitTpm": "Rate limit (TPM)",
+			"rateLimitMaxConcurrency": "Rate limit (max concurrency)"
 		},
 		"placeholders": {
 			"userId": "e.g. uuid from Users page",
@@ -3084,7 +3094,8 @@
 			"metadataJson": "Optional, e.g. '{\"plan_id\":\"pro\"}'",
 			"optionalLabel": "Optional label",
 			"rateLimitRpm": "Empty = unlimited",
-			"rateLimitTpm": "Blank means unlimited"
+			"rateLimitTpm": "Blank means unlimited",
+			"rateLimitMaxConcurrency": "Leave blank for unlimited"
 		},
 		"help": {
 			"userEmail": "Required for match-or-create. Not used to overwrite email when the external pair already exists.",
@@ -3093,7 +3104,9 @@
 			"rateLimitRpm": "Requests per rolling 60-second window for this key. Leave empty for unlimited. 0 rejects all metered calls. GET /v1/me is not counted.",
 			"rateLimitTpm": "Tokens this key may consume per rolling 60s window (input + output, taken from the upstream total_tokens). Blank means unlimited; 0 rejects every token-bearing request. Once the window reaches the limit, later requests are rejected (a single request may still pass while its usage has not been charged yet). Image, audio, tools and MCP endpoints are not subject to this limit.",
 			"rateLimitRpmInvalid": "Rate limit must be a non-negative integer, or empty for unlimited.",
-			"rateLimitTpmInvalid": "Rate limit must be a non-negative integer, or blank for unlimited."
+			"rateLimitTpmInvalid": "Rate limit must be a non-negative integer, or blank for unlimited.",
+			"rateLimitMaxConcurrency": "Maximum number of in-flight requests for this key (a slot is taken on arrival and released when the response ends). Leave blank for unlimited; 0 rejects every request. Streaming responses release the slot before the stream ends, so real concurrency may be underestimated.",
+			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited."
 		},
 		"links": {
 			"requestLogsForKey": "Request logs for this key →",
@@ -3140,7 +3153,8 @@
 			"emailInvalid": "Enter a valid email address",
 			"metadata": "Metadata must be valid JSON",
 			"rpm": "Rate limit must be a non-negative integer, or blank for unlimited",
-			"tpm": "Rate limit must be a non-negative integer, or blank for unlimited."
+			"tpm": "Rate limit must be a non-negative integer, or blank for unlimited.",
+			"maxConcurrency": "Max concurrency must be a non-negative integer, or leave blank for unlimited"
 		}
 	},
 	"requestLogs": {

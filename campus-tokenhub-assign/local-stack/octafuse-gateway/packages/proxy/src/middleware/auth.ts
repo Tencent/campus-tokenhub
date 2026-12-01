@@ -15,11 +15,14 @@ import { gatewayErrorJson } from '../services/gateway-error-response';
 import type { ApiKeyRateLimit } from '@octafuse/core';
 import { isRealtimeUpgradePath, parseDashScopeRealtimeAuthProtocol } from '@octafuse/core/realtime-protocol';
 import {
+	acquireConcurrencyLayers,
 	consumeRateLimitLayers,
 	isOAuthAccessTokenValue,
 	hasPositiveTotalBalance,
 	keyRateLimitSubject,
+	rateLimitConcurrencyOf,
 	rateLimitRpmOf,
+	releaseConcurrencyLayers,
 	resolveIngressHost,
 	userRateLimitSubject,
 } from '@octafuse/core';
@@ -222,51 +225,74 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         },
       });
     }
-  }
 
-    // Budget check for chat / images / audio is done in route after resolving model (and pre-estimate)
-    const isChatRoute = c.req.method === 'POST' && c.req.path.endsWith('/chat/completions');
-    const isImagesRoute =
-      c.req.method === 'POST' &&
-      (c.req.path.endsWith('/images/generations') || c.req.path.endsWith('/images/edits'));
-    const isAudioRoute =
-      c.req.method === 'POST' && c.req.path.endsWith('/audio/transcriptions');
-    if (
-      !isKeyInfoRoute &&
-      !isModelsRoute &&
-      !isChatRoute &&
-      !isImagesRoute &&
-      !isAudioRoute &&
-      !isToolPriceCheckedRoute(c.req.method, c.req.path) &&
-      !hasPositiveTotalBalance(
-        authResult.budgetMax,
-        authResult.budgetSpent,
-        authResult.walletGranted,
-        authResult.walletSpent
-      )
-    ) {
+    // 并发闸门：进入即占用、响应结束释放。不配 maxConcurrency 时 acquired 为空，等于不生效
+    const concurrency = await acquireConcurrencyLayers([
+      { subject: keyRateLimitSubject(authResult.keyId), maxConcurrency: rateLimitConcurrencyOf(authResult.rateLimit) },
+      { subject: userRateLimitSubject(authResult.userId), maxConcurrency: rateLimitConcurrencyOf(authResult.userRateLimit) },
+    ]);
+    if (concurrency.exceeded) {
+      console.warn(
+        `[Gateway RateLimit] concurrency exceeded subject=${concurrency.hit?.subject ?? '-'} inFlight=${concurrency.hit?.used ?? '-'} limit=${concurrency.hit?.limit ?? '-'} keyId=${authResult.keyId} userId=${authResult.userId}`
+      );
       return gatewayErrorJson(c, {
-        status: 403,
-        code: GatewayErrorCode.budgetExceeded,
-        message: 'Budget exceeded',
+        status: 429,
+        code: GatewayErrorCode.rateLimited,
+        message: 'Concurrency limit exceeded',
+        headers: {
+          'Retry-After': '1',
+          'X-OctaFuse-RateLimit-Dimension': 'concurrency',
+        },
       });
     }
+    try {
+      // Budget check for chat / images / audio is done in route after resolving model (and pre-estimate)
+      const isChatRoute = c.req.method === 'POST' && c.req.path.endsWith('/chat/completions');
+      const isImagesRoute =
+        c.req.method === 'POST' &&
+        (c.req.path.endsWith('/images/generations') || c.req.path.endsWith('/images/edits'));
+      const isAudioRoute =
+        c.req.method === 'POST' && c.req.path.endsWith('/audio/transcriptions');
+      if (
+        !isKeyInfoRoute &&
+        !isModelsRoute &&
+        !isChatRoute &&
+        !isImagesRoute &&
+        !isAudioRoute &&
+        !isToolPriceCheckedRoute(c.req.method, c.req.path) &&
+        !hasPositiveTotalBalance(
+          authResult.budgetMax,
+          authResult.budgetSpent,
+          authResult.walletGranted,
+          authResult.walletSpent
+        )
+      ) {
+        return gatewayErrorJson(c, {
+          status: 403,
+          code: GatewayErrorCode.budgetExceeded,
+          message: 'Budget exceeded',
+        });
+      }
 
-    c.set('apiKey', {
-      keyId: authResult.keyId,
-      userId: authResult.userId,
-      userEmail: authResult.userEmail,
-      budgetMax: authResult.budgetMax,
-      budgetSpent: authResult.budgetSpent,
-      walletGranted: authResult.walletGranted,
-      walletSpent: authResult.walletSpent,
-      budgetPeriod: authResult.budgetPeriod,
-      budgetResetAt: authResult.budgetResetAt,
-      metadata: authResult.metadata,
-      chargedCostFactors: authResult.chargedCostFactors,
-      rateLimit: authResult.rateLimit,
-      userRateLimit: authResult.userRateLimit,
-      ingressHost,
-    });
-    await next();
+      c.set('apiKey', {
+        keyId: authResult.keyId,
+        userId: authResult.userId,
+        userEmail: authResult.userEmail,
+        budgetMax: authResult.budgetMax,
+        budgetSpent: authResult.budgetSpent,
+        walletGranted: authResult.walletGranted,
+        walletSpent: authResult.walletSpent,
+        budgetPeriod: authResult.budgetPeriod,
+        budgetResetAt: authResult.budgetResetAt,
+        metadata: authResult.metadata,
+        chargedCostFactors: authResult.chargedCostFactors,
+        rateLimit: authResult.rateLimit,
+        userRateLimit: authResult.userRateLimit,
+        ingressHost,
+      });
+      await next();
+    } finally {
+      await releaseConcurrencyLayers(concurrency.acquired);
+    }
+  }
 });

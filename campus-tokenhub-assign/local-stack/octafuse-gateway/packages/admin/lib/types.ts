@@ -34,7 +34,7 @@ export interface GatewayApiKey {
   /** JSON string; extensible key data (e.g. plan), surfaced on GET /v1/me */
   metadata: string | null;
   last_used_at?: string | null;
-  rate_limit?: { rpm?: number; tpm?: number } | null;
+  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
   created_at: string;
   updated_at: string;
 }
@@ -101,7 +101,7 @@ export interface GatewayUserListItem {
    */
   charged_cost_factors?: Record<string, number | Record<string, number>> | null;
   /** 用户层限流；`null` 表示该层不限 */
-  rate_limit?: { rpm?: number; tpm?: number } | null;
+  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
   created_at: string;
   updated_at: string;
   active_keys_count: number;

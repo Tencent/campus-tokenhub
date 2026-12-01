@@ -81,6 +81,24 @@ test('edit submits rpm and tpm independently and omits the blank dimension', () 
   assert.deepEqual(buildKeyEditPayload({ ...base, rateLimitTpm: '  ' }).rate_limit, null);
 });
 
+test('edit submits maxConcurrency alongside rpm / tpm', () => {
+  const base = { name: '', metadata: '', rateLimitRpm: '', rateLimitTpm: '' };
+  assert.deepEqual(
+    buildKeyEditPayload({ ...base, rateLimitMaxConcurrency: '3' }).rate_limit,
+    { maxConcurrency: 3 }
+  );
+  assert.deepEqual(
+    buildKeyEditPayload({ ...base, rateLimitRpm: '60', rateLimitMaxConcurrency: '0' }).rate_limit,
+    { rpm: 60, maxConcurrency: 0 }
+  );
+  // 留空不写入，未配时整层为不限
+  assert.equal(buildKeyEditPayload({ ...base, rateLimitMaxConcurrency: '' }).rate_limit, null);
+  assert.throws(
+    () => buildKeyEditPayload({ ...base, rateLimitMaxConcurrency: '1.5' }),
+    /maxConcurrency/
+  );
+});
+
 test('edit rejects invalid tpm with the tpm error code', () => {
   const base = { name: '', metadata: '', rateLimitRpm: '', rateLimitTpm: '' };
   for (const rateLimitTpm of ['-1', '1.5', 'Infinity', 'NaN', '4oops'])

@@ -11,6 +11,7 @@ import {
 	addApiKeyRateTokens,
 	coerceRateLimitInput,
 	consumeApiKeyRateWindow,
+	acquireConcurrencyLayers,
 	consumeRateLimitLayers,
 	createMemoryApiKeyRateLimitStore,
 	isRateLimitExceeded,
@@ -18,11 +19,13 @@ import {
 	keyRateLimitSubject,
 	keyTokenRateLimitSubject,
 	parseApiKeyRateLimit,
+	rateLimitConcurrencyOf,
 	rateLimitEquals,
 	rateLimitRpmOf,
 	rateLimitRetryAfterSeconds,
 	rateLimitTpmOf,
 	readApiKeyRateTokenUsage,
+	releaseConcurrencyLayers,
 	resolveIngressHost,
 	serializeApiKeyRateLimit,
 	userRateLimitSubject,
@@ -191,6 +194,12 @@ describe('api-key-rate-limit', () => {
 			addTokens(subject: string, nowMs: number, tokens: number) {
 				return inner.addTokens(subject, nowMs, tokens);
 			},
+			acquireConcurrency(subject: string, limit: number) {
+				return inner.acquireConcurrency(subject, limit);
+			},
+			releaseConcurrency(subject: string) {
+				return inner.releaseConcurrency(subject);
+			},
 		};
 		const keyId = 'key-1';
 		const userId = 'user-1';
@@ -347,6 +356,12 @@ describe('api-key-rate-limit', () => {
 			addTokens(subject: string, nowMs: number, tokens: number) {
 				return inner.addTokens(subject, nowMs, tokens);
 			},
+			acquireConcurrency(subject: string, limit: number) {
+				return inner.acquireConcurrency(subject, limit);
+			},
+			releaseConcurrency(subject: string) {
+				return inner.releaseConcurrency(subject);
+			},
 		};
 		await addApiKeyRateTokens(keyTokenRateLimitSubject('key-h'), T0, 2000, store);
 		seen.length = 0;
@@ -385,6 +400,12 @@ describe('api-key-rate-limit', () => {
 				throw new Error('boom');
 			},
 			addTokens() {
+				throw new Error('boom');
+			},
+			acquireConcurrency() {
+				throw new Error('boom');
+			},
+			releaseConcurrency() {
 				throw new Error('boom');
 			},
 		};
@@ -440,4 +461,115 @@ describe('api-key-rate-limit', () => {
 			});
 		});
 	}
+});
+
+describe('并发名额（maxConcurrency）', () => {
+	const layersOf = (key: number | null | undefined, user: number | null | undefined) => [
+		{ subject: keyRateLimitSubject('key-c'), maxConcurrency: key },
+		{ subject: userRateLimitSubject('user-c'), maxConcurrency: user },
+	];
+
+	it('占满后拒绝，释放后恢复', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const layers = layersOf(2, null);
+
+		const first = await acquireConcurrencyLayers(layers, store);
+		assert.equal(first.exceeded, false);
+		assert.deepEqual(first.acquired, [keyRateLimitSubject('key-c')]);
+
+		const second = await acquireConcurrencyLayers(layers, store);
+		assert.equal(second.exceeded, false);
+
+		const third = await acquireConcurrencyLayers(layers, store);
+		assert.equal(third.exceeded, true);
+		assert.equal(third.hit?.used, 2);
+		assert.equal(third.hit?.limit, 2);
+		assert.deepEqual(third.acquired, []);
+
+		await releaseConcurrencyLayers(first.acquired, store);
+		const afterRelease = await acquireConcurrencyLayers(layers, store);
+		assert.equal(afterRelease.exceeded, false);
+	});
+
+	it('user 层占满时回滚已占用的 key 名额，不泄漏', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		// user 层上限 1
+		const userOnly = [{ subject: userRateLimitSubject('user-r'), maxConcurrency: 1 }];
+		assert.equal((await acquireConcurrencyLayers(userOnly, store)).exceeded, false);
+
+		// key 层大量、user 层已满 → 必须整体失败且 key 名额归零
+		const mixed = [
+			{ subject: keyRateLimitSubject('key-r'), maxConcurrency: 5 },
+			{ subject: userRateLimitSubject('user-r'), maxConcurrency: 1 },
+		];
+		const blocked = await acquireConcurrencyLayers(mixed, store);
+		assert.equal(blocked.exceeded, true);
+		assert.deepEqual(blocked.acquired, []);
+
+		// key 名额应已回滚：单独拿 5 个仍全部成功
+		const keyOnly = [{ subject: keyRateLimitSubject('key-r'), maxConcurrency: 5 }];
+		for (let i = 0; i < 5; i += 1) {
+			assert.equal((await acquireConcurrencyLayers(keyOnly, store)).exceeded, false);
+		}
+		assert.equal((await acquireConcurrencyLayers(keyOnly, store)).exceeded, true);
+	});
+
+	it('未配 maxConcurrency 时不占用、acquired 为空', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const result = await acquireConcurrencyLayers(layersOf(null, undefined), store);
+		assert.equal(result.exceeded, false);
+		assert.deepEqual(result.acquired, []);
+	});
+
+	it('maxConcurrency: 0 恒拒绝', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const result = await acquireConcurrencyLayers(layersOf(0, null), store);
+		assert.equal(result.exceeded, true);
+		assert.equal(result.hit?.used, 0);
+	});
+
+	it('release 幂等：多释放不会变负', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const layers = layersOf(1, null);
+		const slot = await acquireConcurrencyLayers(layers, store);
+		assert.equal(slot.exceeded, false);
+		assert.equal((await acquireConcurrencyLayers(layers, store)).exceeded, true);
+
+		await releaseConcurrencyLayers(slot.acquired, store);
+		await releaseConcurrencyLayers(slot.acquired, store);
+		await releaseConcurrencyLayers(slot.acquired, store);
+
+		assert.equal((await acquireConcurrencyLayers(layers, store)).exceeded, false);
+	});
+
+	it('store 抛错时 fail-open', async () => {
+		const store = {
+			consumeCount() {
+				throw new Error('boom');
+			},
+			readTokenUsage() {
+				throw new Error('boom');
+			},
+			addTokens() {
+				throw new Error('boom');
+			},
+			acquireConcurrency() {
+				throw new Error('boom');
+			},
+			releaseConcurrency() {
+				throw new Error('boom');
+			},
+		};
+		const result = await acquireConcurrencyLayers(layersOf(1, 1), store);
+		assert.equal(result.exceeded, false);
+		assert.deepEqual(result.acquired, []);
+	});
+
+	it('解析与序列化保留 maxConcurrency', () => {
+		assert.equal(rateLimitConcurrencyOf({ maxConcurrency: 3 }), 3);
+		assert.equal(rateLimitConcurrencyOf({ rpm: 10 }), null);
+		assert.equal(serializeApiKeyRateLimit({ maxConcurrency: 3 }), '{"maxConcurrency":3}');
+		assert.equal(serializeApiKeyRateLimit({ rpm: 1, maxConcurrency: 3 }), '{"rpm":1,"maxConcurrency":3}');
+		assert.equal(serializeApiKeyRateLimit({ maxConcurrency: null } as never), null);
+	});
 });

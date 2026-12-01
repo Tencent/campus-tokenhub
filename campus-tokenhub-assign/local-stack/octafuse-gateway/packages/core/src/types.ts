@@ -33,6 +33,12 @@ export type ApiKeyRateLimit = {
 	 * 判定为「窗口已用 >= tpm」，因此单请求可能在窗口尚未记账时穿透，属既定口径。
 	 */
 	tpm?: number;
+	/**
+	 * 同一 subject 的同时在途请求上限（进入即占用、响应结束释放）。
+	 * 与 rpm / tpm 不同，它不看时间窗口，看的是「此刻有多少个没跑完」。
+	 * `0` 拒绝所有请求；省略表示该维度不限。
+	 */
+	maxConcurrency?: number;
 };
 
 /** `api_keys` 表行（密钥明文存库；预算在 `users`）。 */

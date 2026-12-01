@@ -1668,7 +1668,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 系列の非リアルタイムファイル API 用。",
-					"mapping": ["language と prompt は 400 を返します。", "format は MIME または拡張子から推定します。"]
+					"mapping": [
+						"language と prompt は 400 を返します。",
+						"format は MIME または拡張子から推定します。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans 用。プロバイダーには送信とタスク照会の両方のエンドポイントが必要です。",
@@ -2700,7 +2703,8 @@
 			"chargedCostFactors": "ユーザー別倍率",
 			"created": "作成日時",
 			"updated": "更新日時",
-			"group": "グループ"
+			"group": "グループ",
+			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行"
 		},
 		"fields": {
 			"email": "メールアドレス",
@@ -2722,11 +2726,13 @@
 			"name": "名前",
 			"metadataJson": "Metadata JSON",
 			"rateLimitRpm": "レート制限（RPM）",
-			"rateLimitTpm": "制限（TPM）"
+			"rateLimitTpm": "制限（TPM）",
+			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）"
 		},
 		"placeholders": {
 			"rateLimitRpm": "空欄 = 無制限",
-			"rateLimitTpm": "空欄は無制限"
+			"rateLimitTpm": "空欄は無制限",
+			"rateLimitMaxConcurrency": "空欄は無制限"
 		},
 		"help": {
 			"createUser": "メールアドレスでユーザーを作成できます。利用枠、メタデータ、外部 ID は任意です。",
@@ -2744,7 +2750,9 @@
 			"rateLimitTpm": "このユーザーの全キー合計で 60 秒のローリングウィンドウ内に消費できるトークン数（入力 + 出力）。空欄は無制限、0 はトークンを消費するすべてのリクエストを拒否します。使用量が上限に達すると以降のリクエストは拒否されます。",
 			"rateLimitRpmInvalid": "レート制限は 0 以上の整数か、無制限の場合は空欄にしてください。",
 			"rateLimitTpmInvalid": "制限は 0 以上の整数で入力してください。空欄は無制限です",
-			"chargedCostFactors": "ユーザー別倍率は実効ルート請求倍率とグローバル設定（乗算または小さい方）で合成され、原価額には影響しません。照合順はルートグループ、*、モデル全体の数値です。未設定はルート請求を使用し、0 は無料です。LLM・画像・音声に適用し、Agent Tools は対象外です。"
+			"chargedCostFactors": "ユーザー別倍率は実効ルート請求倍率とグローバル設定（乗算または小さい方）で合成され、原価額には影響しません。照合順はルートグループ、*、モデル全体の数値です。未設定はルート請求を使用し、0 は無料です。LLM・画像・音声に適用し、Agent Tools は対象外です。",
+			"rateLimitMaxConcurrency": "このユーザーのすべてのキー合計で同時に処理できるリクエスト数の上限（受付時に枠を確保し、応答終了時に解放）。空欄は無制限、0 はすべて拒否。",
+			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。"
 		},
 		"chargedCostFactors": {
 			"none": "Charged cost factors は未設定です。",
@@ -3040,7 +3048,8 @@
 			"wallet": "ウォレット",
 			"apiKeyMetadata": "メタデータ",
 			"created": "作成日時",
-			"links": "リンク"
+			"links": "リンク",
+			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行"
 		},
 		"create": {
 			"attachLegend": "Key の関連付け方法",
@@ -3073,7 +3082,8 @@
 			"lastUsedAt": "最終使用",
 			"lastUsedNever": "未使用",
 			"rateLimitRpm": "レート制限（RPM）",
-			"rateLimitTpm": "制限（TPM）"
+			"rateLimitTpm": "制限（TPM）",
+			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）"
 		},
 		"placeholders": {
 			"userId": "例：ユーザーページの UUID",
@@ -3084,7 +3094,8 @@
 			"metadataJson": "任意、例：'{\"plan_id\":\"pro\"}'",
 			"optionalLabel": "任意のラベル",
 			"rateLimitRpm": "空欄 = 無制限",
-			"rateLimitTpm": "空欄は無制限"
+			"rateLimitTpm": "空欄は無制限",
+			"rateLimitMaxConcurrency": "空欄は無制限"
 		},
 		"help": {
 			"userEmail": "照合または作成に必要です。外部 ID の組み合わせがすでに存在する場合、保存済みのメールアドレスは上書きされません。",
@@ -3093,7 +3104,9 @@
 			"rateLimitRpm": "この Key の 60 秒ローリングウィンドウあたりのリクエスト数。空欄は無制限、0 は計数対象の呼び出しをすべて拒否します。GET /v1/me はカウントしません。",
 			"rateLimitTpm": "このキーが 60 秒のローリングウィンドウ内で消費できるトークン数（入力 + 出力、上流の total_tokens 基準）。空欄は無制限、0 はトークンを消費するすべてのリクエストを拒否します。ウィンドウの使用量が上限に達すると以降のリクエストは拒否されます（記帳前の単一リクエストは通過し得ます）。画像・音声・tools・MCP は対象外です。",
 			"rateLimitRpmInvalid": "レート制限は 0 以上の整数か、無制限の場合は空欄にしてください。",
-			"rateLimitTpmInvalid": "制限は 0 以上の整数で入力してください。空欄は無制限です"
+			"rateLimitTpmInvalid": "制限は 0 以上の整数で入力してください。空欄は無制限です",
+			"rateLimitMaxConcurrency": "このキーで同時に処理できるリクエスト数の上限（受付時に枠を確保し、応答終了時に解放）。空欄は無制限、0 はすべて拒否。ストリーミング応答は終了前に枠を解放するため、実際の同時実行数は過小評価される場合があります。",
+			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。"
 		},
 		"links": {
 			"requestLogsForKey": "この Key のリクエストログ →",
@@ -3140,7 +3153,8 @@
 			"emailInvalid": "有効なメールアドレスを入力してください",
 			"metadata": "有効な JSON を入力してください",
 			"rpm": "限流は 0 以上の整数で入力してください。空欄は無制限です",
-			"tpm": "制限は 0 以上の整数で入力してください。空欄は無制限です"
+			"tpm": "制限は 0 以上の整数で入力してください。空欄は無制限です",
+			"maxConcurrency": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です"
 		}
 	},
 	"requestLogs": {

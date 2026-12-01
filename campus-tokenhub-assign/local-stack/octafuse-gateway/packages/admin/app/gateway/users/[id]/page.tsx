@@ -83,7 +83,7 @@ type UserDetail = {
   status: string;
   metadata: Record<string, unknown> | null;
   charged_cost_factors?: Record<string, ChargedCostFactorValue> | null;
-  rate_limit?: { rpm?: number; tpm?: number } | null;
+  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
   created_at: string;
   updated_at: string;
 };
@@ -150,7 +150,7 @@ type KeyRow = {
   status: string;
   metadata: string | null;
   last_used_at: string | null;
-  rate_limit?: { rpm?: number; tpm?: number } | null;
+  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
   created_at: string;
   updated_at: string;
 };
@@ -199,11 +199,11 @@ function maskKey(key: string) {
   return `${key.substring(0, 7)}…${key.substring(key.length - 4)}`;
 }
 
-function keyRpm(key: { rate_limit?: { rpm?: number; tpm?: number } | null }): number | null {
+function keyRpm(key: { rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null }): number | null {
   return key.rate_limit?.rpm ?? null;
 }
 
-function keyTpm(key: { rate_limit?: { rpm?: number; tpm?: number } | null }): number | null {
+function keyTpm(key: { rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null }): number | null {
   return key.rate_limit?.tpm ?? null;
 }
 
@@ -265,10 +265,11 @@ export default function GatewayUserDetailPage() {
     external_user_id: '',
     rateLimitRpm: '',
     rateLimitTpm: '',
+    rateLimitMaxConcurrency: '',
   });
   const savedFormRef = useRef<typeof planForm | null>(null);
   const hasChanges = savedFormRef.current != null && JSON.stringify(planForm) !== JSON.stringify(savedFormRef.current);
-  const overviewFields = ['email', 'name', 'status', 'rateLimitRpm', 'rateLimitTpm', 'metadata', 'external_system', 'external_user_id'] as const;
+  const overviewFields = ['email', 'name', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
   const overviewHasChanges = savedFormRef.current != null && overviewFields.some((field) => planForm[field] !== savedFormRef.current?.[field]);
   const billingHasChanges = savedFormRef.current != null && Object.keys(planForm).some((field) => {
     const key = field as keyof typeof planForm;
@@ -339,6 +340,8 @@ export default function GatewayUserDetailPage() {
         external_user_id: u.external_user_id ?? '',
         rateLimitRpm: u.rate_limit?.rpm == null ? '' : String(u.rate_limit.rpm),
         rateLimitTpm: u.rate_limit?.tpm == null ? '' : String(u.rate_limit.tpm),
+        rateLimitMaxConcurrency:
+          u.rate_limit?.maxConcurrency == null ? '' : String(u.rate_limit.maxConcurrency),
       };
       savedFormRef.current = nextForm;
       setPlanForm(nextForm);
@@ -663,7 +666,7 @@ export default function GatewayUserDetailPage() {
         setIsSavingPlan(false);
         return;
       }
-      let rateLimitPayload: { rpm?: number; tpm?: number } | null;
+      let rateLimitPayload: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
       try {
         rateLimitPayload = parseRateLimitDraft(planForm);
       } catch (error) {
@@ -672,7 +675,9 @@ export default function GatewayUserDetailPage() {
           t(
             error instanceof Error && error.message === 'tpm'
               ? 'help.rateLimitTpmInvalid'
-              : 'help.rateLimitRpmInvalid'
+              : error instanceof Error && error.message === 'maxConcurrency'
+                ? 'help.rateLimitMaxConcurrencyInvalid'
+                : 'help.rateLimitRpmInvalid'
           )
         );
         setIsSavingPlan(false);
@@ -998,7 +1003,9 @@ export default function GatewayUserDetailPage() {
             {
               label: t('table.rateLimit'),
               value:
-                user.rate_limit?.rpm == null && user.rate_limit?.tpm == null
+                user.rate_limit?.rpm == null &&
+                user.rate_limit?.tpm == null &&
+                user.rate_limit?.maxConcurrency == null
                   ? tCommon('noLimit')
                   : [
                       user.rate_limit?.rpm == null
@@ -1007,6 +1014,11 @@ export default function GatewayUserDetailPage() {
                       user.rate_limit?.tpm == null
                         ? null
                         : t('table.rateLimitTpmValue', { tpm: user.rate_limit.tpm }),
+                      user.rate_limit?.maxConcurrency == null
+                        ? null
+                        : t('table.rateLimitConcurrencyValue', {
+                            maxConcurrency: user.rate_limit.maxConcurrency,
+                          }),
                     ]
                       .filter(Boolean)
                       .join(' / '),
@@ -1141,6 +1153,23 @@ export default function GatewayUserDetailPage() {
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
                     />
                     <p className="mt-1 text-xs text-gray-500">{t('help.rateLimitTpm')}</p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="user-rateLimitMaxConcurrency" className="block text-sm font-medium text-gray-700 mb-1">
+                      {t('fields.rateLimitMaxConcurrency')}{' '}
+                      <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                    </label>
+                    <input
+                      id="user-rateLimitMaxConcurrency"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={planForm.rateLimitMaxConcurrency}
+                      onChange={(e) => setPlanForm({ ...planForm, rateLimitMaxConcurrency: e.target.value })}
+                      placeholder={t('placeholders.rateLimitMaxConcurrency')}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">{t('help.rateLimitMaxConcurrency')}</p>
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">

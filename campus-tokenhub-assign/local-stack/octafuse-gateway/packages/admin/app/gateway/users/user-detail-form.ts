@@ -22,10 +22,10 @@ const userFieldToFormField = {
 } as const;
 
 /**
- * `rate_limit` 的 rpm / tpm 两维共用一个 payload 字段，任一维变化都要发，
+ * `rate_limit` 的 rpm / tpm / maxConcurrency 三维共用一个 payload 字段，任一维变化都要发，
  * 因此不放进 `userFieldToFormField` 的一对一映射，单独比较。
  */
-const RATE_LIMIT_FORM_FIELDS = ['rateLimitRpm', 'rateLimitTpm'] as const;
+const RATE_LIMIT_FORM_FIELDS = ['rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency'] as const;
 
 function rateLimitFormChanged(
   current: Record<string, unknown>,
@@ -52,7 +52,7 @@ export function pickChangedUserFields(
       patch[field] = payload[field];
     }
   }
-  // rate_limit：两维任一变化就要发（含「清空成不限」这种显式 null）
+  // rate_limit：三维任一变化就要发（含「清空成不限」这种显式 null）
   if (
     Object.prototype.hasOwnProperty.call(payload, 'rate_limit') &&
     rateLimitFormChanged(current, saved)

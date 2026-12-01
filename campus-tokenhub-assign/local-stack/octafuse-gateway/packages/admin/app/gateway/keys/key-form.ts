@@ -53,6 +53,7 @@ export function buildKeyEditPayload(draft: {
   metadata: string;
   rateLimitRpm: string;
   rateLimitTpm?: string;
+  rateLimitMaxConcurrency?: string;
 }) {
   return {
     name: draft.name.trim() || null,
