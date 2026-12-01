@@ -21,7 +21,8 @@ test('computeBudgetTransition carries remaining budget forward', () => {
 			budget_reset_at: '2026-07-25T05:49:46.000Z',
 			carryover_strategy: 'remaining_or_overage',
 			reset_spent: true,
-		}
+		},
+		'Asia/Shanghai'
 	);
 	assert.equal(result.carryover, 9);
 	assert.equal(result.after.budget_max, 109);
@@ -49,7 +50,8 @@ test('computeBudgetTransition deducts overage from next period', () => {
 			budget_period: 'monthly',
 			carryover_strategy: 'remaining_or_overage',
 			reset_spent: true,
-		}
+		},
+		'Asia/Shanghai'
 	);
 	assert.equal(result.carryover, -2);
 	assert.equal(result.after.budget_max, 98);
@@ -73,7 +75,8 @@ test('computeBudgetTransition none strategy skips carryover', () => {
 			budget_period: 'monthly',
 			carryover_strategy: 'none',
 			reset_spent: true,
-		}
+		},
+		'Asia/Shanghai'
 	);
 	assert.equal(result.carryover, 0);
 	assert.equal(result.after.budget_max, 100);

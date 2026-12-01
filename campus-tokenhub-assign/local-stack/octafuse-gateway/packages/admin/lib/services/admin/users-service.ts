@@ -8,7 +8,13 @@
  * 物理删除、子资源 keys / request-logs / audit-logs。
  */
 import type { ApiKeyRateLimit, BudgetPeriod, GatewayRepositories } from '@octafuse/core';
-import { coerceRateLimitInput, rateLimitEquals, sanitizeUserName, serializeApiKeyRateLimit } from '@octafuse/core';
+import {
+	coerceRateLimitInput,
+	getBusinessTimezone,
+	rateLimitEquals,
+	sanitizeUserName,
+	serializeApiKeyRateLimit,
+} from '@octafuse/core';
 import type { UserListSortField, UserListSortOrder } from '@octafuse/core/db/users-list-sort';
 import { createKey, revokeKey, updateKeyName } from '@octafuse/core/services/key-service';
 import {
@@ -402,7 +408,10 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 			if (budget_period_in === 'none') {
 				resolvedBudgetResetAt = null;
 			} else {
-				resolvedBudgetResetAt = computeFirstReset(budget_period_in as BudgetPeriod);
+				resolvedBudgetResetAt = computeFirstReset(
+					budget_period_in as BudgetPeriod,
+					await getBusinessTimezone(repos)
+				);
 			}
 		} else {
 			resolvedBudgetResetAt = row.budget_reset_at ?? null;

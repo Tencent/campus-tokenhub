@@ -1,3 +1,7 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-11-30.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
 /**
  * 通用用户预算转换：基于当前 `budget_max/budget_spent` 计算结转并写入新周期基线。
  * 供 Admin `POST /users/:id/budget/transition` 使用；不含订阅/支付语义。
@@ -13,6 +17,7 @@ import {
 } from '../db/user-audit-snapshot';
 import { userBudgetAuditToInsertRowFull } from '../db/user-budget-audit-mapper';
 import { applyUserBudgetTransitionWithAuditTx } from '../storage/critical-write-paths';
+import { getBusinessTimezone } from '../lib/business-timezone';
 import { computeFirstReset, getUserInfo, maybeResetBudget } from './user-service';
 
 export type BudgetCarryoverStrategy = 'remaining_or_overage' | 'none';
@@ -44,13 +49,14 @@ export type BudgetTransitionPreview = {
 	carryover: number;
 };
 
-function snapshotFromUserRow(row: UserRow): BudgetTransitionSnapshot {
+function snapshotFromUserRow(row: UserRow, timeZone: string): BudgetTransitionSnapshot {
 	const lazy = maybeResetBudget(
 		row.budget_period,
 		row.budget_reset_at,
 		row.budget_spent,
 		row.budget_max,
-		row.budget_base
+		row.budget_base,
+		timeZone
 	);
 	const walletGranted = roundGatewayMoney(Number(row.wallet_granted ?? 0));
 	const walletSpent = roundGatewayMoney(Number(row.wallet_spent ?? 0));
@@ -66,19 +72,20 @@ function snapshotFromUserRow(row: UserRow): BudgetTransitionSnapshot {
 	};
 }
 
-function resolveBudgetResetAt(input: BudgetTransitionParams): string | null {
+function resolveBudgetResetAt(input: BudgetTransitionParams, timeZone: string): string | null {
 	if (input.budget_reset_at !== undefined) {
 		return input.budget_reset_at;
 	}
 	if (input.budget_period === 'none') {
 		return null;
 	}
-	return computeFirstReset(input.budget_period);
+	return computeFirstReset(input.budget_period, timeZone);
 }
 
 export function computeBudgetTransition(
 	before: BudgetTransitionSnapshot,
-	input: BudgetTransitionParams
+	input: BudgetTransitionParams,
+	timeZone: string
 ): BudgetTransitionPreview {
 	const targetBase = roundGatewayMoney(input.target_budget_base);
 	const strategy = input.carryover_strategy ?? 'remaining_or_overage';
@@ -91,7 +98,7 @@ export function computeBudgetTransition(
 			: 0;
 	const nextMax = roundGatewayMoney(targetBase + carryover);
 	const nextSpent = resetSpent ? 0 : currentSpent;
-	const budgetResetAt = resolveBudgetResetAt(input);
+	const budgetResetAt = resolveBudgetResetAt(input, timeZone);
 
 	return {
 		before,
@@ -142,7 +149,8 @@ export async function previewBudgetTransition(
 		wallet_spent: info.wallet_spent,
 		wallet_balance: info.wallet_balance,
 	};
-	return computeBudgetTransition(before, input);
+	const timeZone = await getBusinessTimezone(repos);
+	return computeBudgetTransition(before, input, timeZone);
 }
 
 /**
@@ -157,8 +165,9 @@ export async function applyBudgetTransition(
 	const row = await repos.users.getById(userId);
 	if (!row) return null;
 
-	const before = snapshotFromUserRow(row);
-	const preview = computeBudgetTransition(before, input);
+	const timeZone = await getBusinessTimezone(repos);
+	const before = snapshotFromUserRow(row, timeZone);
+	const preview = computeBudgetTransition(before, input, timeZone);
 	const metadataJson = mergeMetadataJson(row, input.metadata);
 	const reasonText =
 		typeof input.reason === 'string' && input.reason.trim() !== '' ? input.reason.trim() : 'Budget transition';

@@ -1,4 +1,9 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-11-30.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
 import type { GatewayRepositories } from '../storage/repositories';
+import type { BudgetPeriod } from '../types';
 
 export const DEFAULT_BUSINESS_TIMEZONE = 'UTC';
 
@@ -66,6 +71,43 @@ function getUtcDateTimeFromDateKeyMidnight(dateKey: string, timeZone: string): D
 	const probe = new Date(utcMidnightMillis);
 	const offsetMinutes = getTimezoneOffsetMinutesAtUtcInstant(probe, timeZone);
 	return new Date(utcMidnightMillis - offsetMinutes * 60 * 1000);
+}
+
+/**
+ * 预算周期对齐（本校定制，与上游差异）：周期边界取业务时区的自然日 0 点。
+ *
+ * 上游把「建号那一刻 + 1 个周期」直接当重置时间，时分秒原样保留，
+ * 于是开卡在 14:36 的用户永远在每月 14:36 重置（daily 周期则是每天 14:36）。
+ * 这里提供「业务时区日期 key」三个原子操作，供 `user-service` 组合出 0 点边界。
+ */
+
+/** UTC instant → 业务时区日期 key（`YYYY-MM-DD`）。 */
+export function businessDateKeyOf(instant: Date, timeZone: string): string {
+	return formatDateKeyInTimeZone(instant, timeZone);
+}
+
+/** 业务时区某日 00:00 对应的 UTC instant。 */
+export function businessDateKeyStartUtc(dateKey: string, timeZone: string): Date {
+	return getUtcDateTimeFromDateKeyMidnight(dateKey, timeZone);
+}
+
+/** 业务时区日期 key 按天推进（可为负）。 */
+export function addDaysToBusinessDateKey(dateKey: string, days: number): string {
+	return addDateKeyDays(dateKey, days);
+}
+
+/**
+ * 业务时区日期 key 按月推进（可为负）；目标月没有该日时夹紧到月末，
+ * 与上游 `advanceByOnePeriod` 的 1/31 → 2/28 语义一致。
+ */
+export function addMonthsToBusinessDateKey(dateKey: string, months: number): string {
+	const { year, month, day } = parseDateKey(dateKey);
+	const zeroBased = month - 1 + months;
+	const targetYear = year + Math.floor(zeroBased / 12);
+	const targetMonth = ((zeroBased % 12) + 12) % 12;
+	const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+	const clampedDay = Math.min(day, maxDay);
+	return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 export function toSqlUtcDateTime(date: Date): string {
@@ -166,4 +208,48 @@ export function getBusinessDayWindow(
 		startUtcSql: toSqlUtcDateTime(startUtc),
 		endExclusiveUtcSql: toSqlUtcDateTime(endUtc),
 	};
+}
+
+/**
+ * 按预算周期把时间锚点推到下一个周期边界（业务时区自然日 0 点）。
+ *
+ * 放这里而不是 `user-service`：回填脚本只需引本文件即可复用同一份推进规则，
+ * 不用把仓储/审计那一坨带进脚本。
+ * monthly 尽量保持「日」不变，月底按目标月天数夹紧（1/31 → 2/28）。
+ */
+export function advanceByBudgetPeriod(anchor: Date, period: BudgetPeriod, timeZone: string): Date {
+	const dateKey = businessDateKeyOf(anchor, timeZone);
+	switch (period) {
+		case 'daily':
+			return businessDateKeyStartUtc(addDaysToBusinessDateKey(dateKey, 1), timeZone);
+		case 'weekly':
+			return businessDateKeyStartUtc(addDaysToBusinessDateKey(dateKey, 7), timeZone);
+		case 'monthly':
+			return businessDateKeyStartUtc(addMonthsToBusinessDateKey(dateKey, 1), timeZone);
+		default:
+			return new Date(anchor);
+	}
+}
+
+/**
+ * 把存量 `budget_reset_at` 对齐到业务时区 0 点：
+ * 取锚点所在业务日的 00:00，若已过期则按周期推进到未来。
+ *
+ * 用于一次性回填上游遗留的「建号时刻 + 1 周期」数据（例如 12/26 14:36）。
+ */
+export function alignBudgetResetToMidnight(
+	period: string,
+	resetAt: string | null,
+	timeZone: string,
+	now: Date = new Date()
+): string | null {
+	if (period === 'none' || !resetAt) return resetAt ?? null;
+	const instant = new Date(resetAt);
+	if (Number.isNaN(instant.getTime())) return resetAt;
+	const budgetPeriod = period as BudgetPeriod;
+	let candidate = businessDateKeyStartUtc(businessDateKeyOf(instant, timeZone), timeZone);
+	while (candidate <= now) {
+		candidate = advanceByBudgetPeriod(candidate, budgetPeriod, timeZone);
+	}
+	return candidate.toISOString();
 }

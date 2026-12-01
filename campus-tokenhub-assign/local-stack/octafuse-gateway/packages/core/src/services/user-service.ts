@@ -1,3 +1,7 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-11-30.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
 /**
  * 网关用户业务：外部身份幂等、`users` 预算周期与懒重置、按密钥 id 代理更新用户计划等。
  * 预算字段均在 `users`；`api_keys` 仅关联 `user_id`。
@@ -6,6 +10,7 @@ import type { GatewayRepositories } from '../storage/repositories';
 import type { BudgetPeriod } from '../types';
 import type { UserRow } from '../types';
 import { roundGatewayMoney } from '../lib/money-precision';
+import { advanceByBudgetPeriod, getBusinessTimezone } from '../lib/business-timezone';
 import { grantWalletCreditWithAuditTx, updateUserBudgetWithAuditTx } from '../storage/critical-write-paths';
 import type { GrantWalletCreditParams, GrantWalletCreditResult } from '../db/wallet-credit';
 import { userBudgetAuditToInsertRowFull } from '../db/user-budget-audit-mapper';
@@ -27,35 +32,27 @@ export {
 	splitChargeFromBudgetSnapshot,
 } from './wallet-balance';
 
-/**
- * 将锚点日期按预算周期向前推一个周期（UTC）。
- * monthly：尽量保持「日」不变，月底按当月天数夹紧（如 1/31 → 2/28）。
- */
-function advanceByOnePeriod(anchor: Date, period: BudgetPeriod): Date {
-	const next = new Date(anchor);
-	switch (period) {
-		case 'daily':
-			next.setUTCDate(next.getUTCDate() + 1);
-			return next;
-		case 'weekly':
-			next.setUTCDate(next.getUTCDate() + 7);
-			return next;
-		case 'monthly': {
-			const dayOfMonth = next.getUTCDate();
-			next.setUTCMonth(next.getUTCMonth() + 1, 1);
-			const maxDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-			next.setUTCDate(Math.min(dayOfMonth, maxDay));
-			return next;
-		}
-		default:
-			return next;
-	}
+/** 新用户首次 `budget_reset_at`：从当前时刻起算一个完整周期，边界取业务时区 0 点。 */
+export function computeFirstReset(
+	period: BudgetPeriod,
+	timeZone: string,
+	now: Date = new Date()
+): string {
+	if (period === 'none') return '';
+	// 周期边界一律落在业务时区的自然日 0 点，不继承建号时刻的时分秒
+	return advanceByBudgetPeriod(now, period, timeZone).toISOString();
 }
 
-/** 新用户首次 `budget_reset_at`：从当前时刻起算一个完整周期后。 */
-export function computeFirstReset(period: BudgetPeriod): string {
-	if (period === 'none') return '';
-	return advanceByOnePeriod(new Date(), period).toISOString();
+/** `budget_reset_at` 是否已到期（未配置周期或时间为空时恒为 false）。 */
+export function isBudgetResetDue(
+	budget_period: string,
+	budget_reset_at: string | null,
+	now: Date = new Date()
+): boolean {
+	if (budget_period === 'none' || !budget_reset_at) return false;
+	const resetAt = new Date(budget_reset_at);
+	if (Number.isNaN(resetAt.getTime())) return false;
+	return resetAt <= now;
 }
 
 /**
@@ -66,20 +63,21 @@ export function maybeResetBudget(
 	budget_reset_at: string | null,
 	budget_spent: number,
 	budget_max: number | null = null,
-	budget_base: number = 0
+	budget_base: number = 0,
+	timeZone: string,
+	now: Date = new Date()
 ): { budget_spent: number; budget_reset_at: string | null; budget_max: number | null } {
 	const currentMax = budget_max == null ? null : roundGatewayMoney(budget_max);
 	if (budget_period === 'none' || !budget_reset_at) {
 		return { budget_spent: roundGatewayMoney(budget_spent), budget_reset_at, budget_max: currentMax };
 	}
-	const now = new Date();
 	let resetAt = new Date(budget_reset_at);
-	if (resetAt > now) {
+	if (Number.isNaN(resetAt.getTime()) || resetAt > now) {
 		return { budget_spent: roundGatewayMoney(budget_spent), budget_reset_at, budget_max: currentMax };
 	}
 	const period = budget_period as BudgetPeriod;
 	while (resetAt <= now) {
-		resetAt = advanceByOnePeriod(resetAt, period);
+		resetAt = advanceByBudgetPeriod(resetAt, period, timeZone);
 	}
 	return {
 		budget_spent: 0,
@@ -165,6 +163,8 @@ export async function persistLazyBudgetResetIfNeeded(
 		apiKeyId: string | null;
 		snapshotUserRow?: UserRow | null;
 		kind: LazyBudgetResetAuditKind;
+		/** 调用方已解析的业务时区；不传则在「确实到期」时才读 `BUSINESS_TIMEZONE` */
+		timeZone?: string;
 	}
 ): Promise<{
 	didPersist: boolean;
@@ -173,12 +173,23 @@ export async function persistLazyBudgetResetIfNeeded(
 	budget_max: number | null;
 }> {
 	const row = args.budgetRow;
+	// 未到期是绝对热路径（每次 API Key 鉴权都会走到），先做纯内存判断，避免多一次配置查询
+	if (!isBudgetResetDue(row.budget_period, row.budget_reset_at)) {
+		return {
+			didPersist: false,
+			budget_spent: roundGatewayMoney(row.budget_spent),
+			budget_reset_at: row.budget_reset_at,
+			budget_max: row.budget_max == null ? null : roundGatewayMoney(Number(row.budget_max)),
+		};
+	}
+	const timeZone = args.timeZone ?? (await getBusinessTimezone(repos));
 	const { budget_spent, budget_reset_at, budget_max: nextBudgetMax } = maybeResetBudget(
 		row.budget_period,
 		row.budget_reset_at,
 		row.budget_spent,
 		row.budget_max,
-		row.budget_base
+		row.budget_base,
+		timeZone
 	);
 	const rowSnapshot = {
 		budget_spent: row.budget_spent,
@@ -315,7 +326,10 @@ export async function getOrCreateUser(
 	const extS = (params.external_system ?? '').trim() || null;
 	const extU = (params.external_user_id ?? '').trim() || null;
 	const budget_period = params.budget_period ?? 'none';
-	const budget_reset_at = budget_period !== 'none' ? computeFirstReset(budget_period) : null;
+	const budget_reset_at =
+		budget_period !== 'none'
+			? computeFirstReset(budget_period, await getBusinessTimezone(repos))
+			: null;
 	const budget_max = params.budget_max === undefined ? 0 : params.budget_max;
 	const budget_base = params.budget_base === undefined ? (budget_max == null ? 0 : roundGatewayMoney(budget_max)) : roundGatewayMoney(Number(params.budget_base ?? 0));
 
@@ -502,12 +516,14 @@ export async function updateUserPlan(
 	}
 ): Promise<boolean> {
 	const resetBudget = params.reset_budget ?? true;
-	const budget_reset_at =
-		params.budget_reset_at !== undefined
-			? params.budget_reset_at
-			: params.budget_period !== 'none'
-				? computeFirstReset(params.budget_period)
-				: null;
+	let budget_reset_at: string | null;
+	if (params.budget_reset_at !== undefined) {
+		budget_reset_at = params.budget_reset_at;
+	} else if (params.budget_period !== 'none') {
+		budget_reset_at = computeFirstReset(params.budget_period, await getBusinessTimezone(repos));
+	} else {
+		budget_reset_at = null;
+	}
 	return repos.users.updateUserPlan(
 		userId,
 		params.budget_max,

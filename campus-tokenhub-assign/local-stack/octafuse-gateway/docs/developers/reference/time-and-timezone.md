@@ -126,6 +126,19 @@ Admin 前端格式化函数位于 `packages/admin/lib/datetime.ts`：
 - 集成密钥「最近使用」、供应商额度弹层的检查时间与窗口重置时间：`formatGatewayDateTime` + `BUSINESS_TIMEZONE`
 - 模型官方分时时段（`models.pricing_profile.schedule`）与路由分时时段（`price_override.schedule`）：`formatLocalHhMm` 与 `formatLocalIsoWeekday` 都按业务时区取墙钟时刻与 ISO 星期（1=周一 … 7=周日），不用 UTC weekday；评估时刻为请求进入 Gateway 的 `request_started_at_ms`。两层共用同一时区与同一锁定时刻。
 
+### 预算周期重置边界（本校定制，与上游差异）
+
+`users.budget_reset_at` 存 UTC instant，但**周期边界取 `BUSINESS_TIMEZONE` 的自然日 0 点**：
+
+- 新建用户（`computeFirstReset`）：按「业务时区今天」推进一个周期后取该日 00:00。
+  例：北京 11-26 14:36 建号、`monthly` → 北京 12-26 00:00（`2026-12-25T16:00:00Z`）。
+- 懒重置（`maybeResetBudget`）：到期后按同一规则推进，可连续追赶多个周期；**不再继承旧的时分秒**。
+- 上游原行为是「锚点 + 1 周期」，时分秒原样保留，14:36 建号会永久固定在每月（或每天）14:36；
+  历史行由 `scripts/db/backfill-budget-reset-midnight.mjs` 一次性对齐（只改 `budget_reset_at`，
+  不动 `budget_spent`）。
+- 部署要求：`BUSINESS_TIMEZONE` 必须与门户展示口径一致（中国区 `Asia/Shanghai`），
+  否则网关按 UTC 0 点重置，门户会显示 08:00。
+
 ### 分时时段的星期
 
 窗口可选 `days`（ISO 1–7）。省略表示每天循环，与历史「每日时段」一致。跨午夜窗口的 `days` 锚定**开始日**：周五 `22:00–06:00` 在周六 03:00 仍命中。`pricing_audit` 的目录时段写在 `snapshot.standard.schedule`（以及 supplier / user_charge 的 `catalog_schedule`），路由时段仍写在对应侧的 `schedule`，均含 `local_time`、`local_weekday` 与 `evaluated_at_utc`。
@@ -150,6 +163,7 @@ API 文档中的相关说明见 [`docs/developers/api/admin.md`](../api/admin.md
 | 「D1 存的是本地时间」 | D1 `datetime('now')` 与代码约定均视为 **UTC** |
 | 「API 返回本地时间」 | API 统一 **ISO 8601 UTC（Z）**；查询参数 `start_date`/`end_date` 亦为 **UTC** |
 | 「趋势横轴是 UTC」 | 桶与横轴为 **`BUSINESS_TIMEZONE` 墙钟**；存储与查询边界仍是 UTC |
+| 「周期额度在开卡时刻重置」 | 边界为 **`BUSINESS_TIMEZONE` 自然日 0 点**；历史数据用回填脚本对齐 |
 
 ## 相关代码索引
 
@@ -168,3 +182,5 @@ API 文档中的相关说明见 [`docs/developers/api/admin.md`](../api/admin.md
 | 趋势分桶 SQL | `packages/core/src/db/request-timeseries-bucket.ts` |
 | 趋势横轴 | `packages/admin/components/dashboard/format-dashboard-bucket.ts` |
 | Config UI | `packages/admin/app/gateway/config/page.tsx` |
+| 预算周期推进 / 存量对齐 | `packages/core/src/lib/business-timezone.ts`（`advanceByBudgetPeriod`、`alignBudgetResetToMidnight`） |
+| 存量 `budget_reset_at` 回填 | `scripts/db/backfill-budget-reset-midnight.mjs` |

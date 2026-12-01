@@ -44,6 +44,8 @@ function mockRepos(initial: UserRow) {
 		changedFields?: string | null;
 	}> = [];
 	const repos = {
+		// 预算周期边界按业务时区计算，建号/改周期会读这条配置
+		systemConfig: { getConfig: async (key: string) => (key === 'BUSINESS_TIMEZONE' ? 'Asia/Shanghai' : null) },
 		users: {
 			getById: async (id: string) => (id === current.id ? { ...current } : null),
 			setUserNameById: async (id: string, name: string | null) => {
@@ -154,6 +156,8 @@ function createRepos(options: { existing?: UserRow | null }) {
 		createdName: undefined as string | null | undefined,
 	};
 	const repos = {
+		// 预算周期边界按业务时区计算，建号/改周期会读这条配置
+		systemConfig: { getConfig: async (key: string) => (key === 'BUSINESS_TIMEZONE' ? 'Asia/Shanghai' : null) },
 		users: {
 			getByExternalPair: async () => (state.current ? { ...state.current } : null),
 			createUser: async (params: {

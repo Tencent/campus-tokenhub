@@ -613,16 +613,22 @@ const TPM_CURRENT_SQL = `
 `;
 
 /**
- * 窗口内「每分钟请求数」的峰值，即实测 RPM。
+ * 窗口内的账号级峰值：每分钟请求数峰值（实测 RPM）与每分钟 token 峰值（实测 TPM）。
  *
  * 与 TPM 曲线同源同窗口：分分钟按 epoch 取整聚合（与 `TPM_SERIES_SQL` 的
- * `floor(epoch/60)` 完全一致），再取 COUNT 的最大值。
- * 按用户级统计而不是按模型，因为限流是账号维度的。
+ * `floor(epoch/60)` 完全一致），再分别取 COUNT / SUM(total_tokens) 的最大值。
+ * 按用户级统计而不是按模型，因为限流是账号维度的（`users.rate_limit` 管所有 Key 合计）。
+ *
+ * 一次查询拿两个峰值，避免为了展示 TPM 上限再扫一遍同一批行。
  */
-const TPM_PEAK_RPM_SQL = `
-	SELECT COALESCE(MAX(per_minute_count), 0)::bigint AS peak_rpm
+const TPM_PEAK_SQL = `
+	SELECT
+		COALESCE(MAX(per_minute_count), 0)::bigint AS peak_rpm,
+		COALESCE(MAX(per_minute_tokens), 0)::bigint AS peak_tpm
 	FROM (
-		SELECT COUNT(*)::bigint AS per_minute_count
+		SELECT
+			COUNT(*)::bigint AS per_minute_count,
+			COALESCE(SUM(total_tokens), 0)::bigint AS per_minute_tokens
 		FROM api_key_request_logs
 		WHERE user_id = $1
 		  AND created_at >= $2::timestamptz
@@ -661,6 +667,8 @@ export type PortalUsageTpmSeries = {
 		cache_hit_rate: number;
 		/** 窗口内每分钟请求数的峰值（实测 RPM，账号级） */
 		peak_rpm: number;
+		/** 窗口内每分钟 token 数的峰值（实测 TPM，账号级，跨模型合计） */
+		peak_tpm: number;
 	};
 };
 
@@ -718,8 +726,9 @@ export async function queryPortalUsageTpmSeries(
 	])) as TpmSeriesRow[];
 	const statsRows = (await sql.unsafe(TPM_STATS_SQL, [userId, from, to])) as TpmStatsRow[];
 	const currentRows = (await sql.unsafe(TPM_CURRENT_SQL, [userId])) as { tokens: string | number }[];
-	const rpmRows = (await sql.unsafe(TPM_PEAK_RPM_SQL, [userId, from, to])) as {
+	const peakRows = (await sql.unsafe(TPM_PEAK_SQL, [userId, from, to])) as {
 		peak_rpm: string | number;
+		peak_tpm: string | number;
 	}[];
 
 	const models = new Map<string, PortalUsageTpmModelSeries>();
@@ -772,7 +781,8 @@ export async function queryPortalUsageTpmSeries(
 			tokens: Number(stats?.tokens ?? 0),
 			cache_hit_rate:
 				inputTokens > 0 ? Math.min(1, Math.max(0, cacheReadTokens / inputTokens)) : 0,
-			peak_rpm: Number(rpmRows[0]?.peak_rpm ?? 0),
+			peak_rpm: Number(peakRows[0]?.peak_rpm ?? 0),
+			peak_tpm: Number(peakRows[0]?.peak_tpm ?? 0),
 		},
 	};
 }

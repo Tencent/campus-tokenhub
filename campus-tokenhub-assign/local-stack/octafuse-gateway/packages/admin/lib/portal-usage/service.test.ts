@@ -312,11 +312,11 @@ function tpmHandler(input: {
 	seriesRows?: unknown[];
 	statsRow?: Record<string, unknown>;
 	currentRow?: Record<string, unknown>;
-	peakRpmRow?: Record<string, unknown>;
+	peakRow?: Record<string, unknown>;
 }): (call: SqlCall) => unknown[] {
 	return (call) => {
 		if (call.query.includes('WITH per_minute')) return input.seriesRows ?? [];
-		if (call.query.includes('AS peak_rpm')) return [input.peakRpmRow ?? { peak_rpm: 0 }];
+		if (call.query.includes('AS peak_rpm')) return [input.peakRow ?? { peak_rpm: 0, peak_tpm: 0 }];
 		if (call.query.includes('COUNT(*)::bigint AS requests')) {
 			return [input.statsRow ?? { requests: 0, tokens: 0, input_tokens: 0, cache_read_tokens: 0 }];
 		}
@@ -338,7 +338,7 @@ test('TPM 曲线：24 小时按业务日对齐、按小时分桶，取桶内单�
 			],
 			statsRow: { requests: '12', tokens: '3000000', input_tokens: '1000', cache_read_tokens: '100' },
 			currentRow: { tokens: '4720000' },
-			peakRpmRow: { peak_rpm: '18' },
+			peakRow: { peak_rpm: '18', peak_tpm: '640000' },
 		})
 	);
 
@@ -374,14 +374,17 @@ test('TPM 曲线：24 小时按业务日对齐、按小时分桶，取桶内单�
 		tokens: 3_000_000,
 		cache_hit_rate: 0.1,
 		peak_rpm: 18,
+		peak_tpm: 640_000,
 	});
 
 	// 四条查询都带上了用户与窗口边界（最近 60 秒那条按设计只带用户）
 	assert.ok(calls.every((call) => call.params?.[0] === '11111111-1111-4111-8111-111111111111'));
-	const rpmCall = calls.find((call) => call.query.includes('AS peak_rpm'));
-	assert.ok(rpmCall, '必须查询每分钟请求峰值');
-	assert.equal(rpmCall.params?.[1], '2026-11-16T16:00:00.000Z');
-	assert.equal(rpmCall.params?.[2], '2026-11-17T12:00:00.000Z');
+	const peakCall = calls.find((call) => call.query.includes('AS peak_rpm'));
+	assert.ok(peakCall, '必须查询每分钟请求/Token 峰值');
+	// 两个峰值走同一条查询，不能为了取 TPM 再扫一遍
+	assert.ok(peakCall.query.includes('AS peak_tpm'), '同一次查询里要带出每分钟 Token 峰值');
+	assert.equal(peakCall.params?.[1], '2026-11-16T16:00:00.000Z');
+	assert.equal(peakCall.params?.[2], '2026-11-17T12:00:00.000Z');
 });
 
 test('TPM 曲线：30 天按天分桶，空数据返回零值且 peak 为 null', async () => {
