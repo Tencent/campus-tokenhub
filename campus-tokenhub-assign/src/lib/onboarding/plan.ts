@@ -16,12 +16,21 @@ import {
   readSystemConfig,
 } from './gateway-state';
 import { CURRENT_PRESET } from './preset';
-import type { OnboardingPlan, OnboardingPreset, PlanAction, PlanItem } from './types';
+import {
+  PROTOCOL_WIRE,
+  resolveModelProtocols,
+  type OnboardingModelProtocol,
+  type OnboardingPlan,
+  type OnboardingPreset,
+  type PlanAction,
+  type PlanItem,
+} from './types';
 
 export type GatewaySnapshot = {
   provider: AdminProviderRow | null;
   models: Map<string, AdminModelRow>;
-  routes: Map<string, AdminRouteRow>;
+  /** 一个模型可挂多条路由（一条一种协议），所以按 model_id 分组而不是一对一。 */
+  routes: Map<string, AdminRouteRow[]>;
   config: Map<string, string>;
 };
 
@@ -36,10 +45,17 @@ export async function loadSnapshot(
     readSystemConfig(client),
   ]);
 
+  const routesByModel = new Map<string, AdminRouteRow[]>();
+  for (const route of routes) {
+    const list = routesByModel.get(route.model_id);
+    if (list) list.push(route);
+    else routesByModel.set(route.model_id, [route]);
+  }
+
   return {
     provider: providers.find((item) => item.id === preset.provider.id) ?? null,
     models: new Map(models.map((model) => [model.id, model])),
-    routes: new Map(routes.map((route) => [route.model_id, route])),
+    routes: routesByModel,
     config,
   };
 }
@@ -141,6 +157,25 @@ function planModel(
   return { id: modelId, action: 'update', reasons: ['按推荐清单覆盖定价与上下文'] };
 }
 
+/**
+ * 找出某个协议对应的已有路由。
+ *
+ * 老数据里 `upstream_operation` 可能是 `*`（通配），视为能覆盖任意协议——
+ * 这类路由不再重复创建，保持既有行为。
+ */
+export function findRouteForProtocol(
+  routes: readonly AdminRouteRow[] | undefined,
+  protocol: OnboardingModelProtocol
+): AdminRouteRow | undefined {
+  const wire = PROTOCOL_WIRE[protocol];
+  return routes?.find(
+    (route) =>
+      route.upstream_operation === wire.upstreamOperation ||
+      route.upstream_operation === '*' ||
+      route.upstream_operation == null
+  );
+}
+
 function planRoute(
   preset: OnboardingPreset,
   modelId: string,
@@ -150,15 +185,38 @@ function planRoute(
   const model = preset.models.find((item) => item.id === modelId);
   if (!model) return { id: modelId, action: 'skip', reasons: ['推荐清单里没有这个模型'] };
 
-  const existing = snapshot.routes.get(modelId);
-  if (!existing) return { id: modelId, action: 'create', reasons: ['还没有指向该供应商的路由'] };
+  const protocols = resolveModelProtocols(model);
+  const existingRoutes = snapshot.routes.get(modelId);
+  const missing = protocols.filter((protocol) => !findRouteForProtocol(existingRoutes, protocol));
+
+  if (missing.length > 0) {
+    const labels = missing.map((protocol) => protocol).join(' / ');
+    return {
+      id: modelId,
+      action: 'create',
+      reasons: [
+        existingRoutes && existingRoutes.length > 0
+          ? `补建缺失协议的路由：${labels}`
+          : '还没有指向该供应商的路由',
+      ],
+    };
+  }
 
   // 权重是路由池分流的核心配置：不勾「强制覆盖」也要对齐，但只改 weight，不碰定价与折扣。
   const presetWeight = model.route.weight ?? 1;
-  const currentWeight = existing.weight ?? 1;
+  const weightDrift = protocols
+    .map((protocol) => findRouteForProtocol(existingRoutes, protocol))
+    .filter((route): route is AdminRouteRow => route != null)
+    .filter((route) => (route.weight ?? 1) !== presetWeight);
+
   if (!forceOverwrite) {
-    if (currentWeight !== presetWeight) {
-      return { id: modelId, action: 'update', reasons: [`对齐路由权重 ${currentWeight} → ${presetWeight}（不改定价与折扣）`] };
+    if (weightDrift.length > 0) {
+      const current = weightDrift[0]?.weight ?? 1;
+      return {
+        id: modelId,
+        action: 'update',
+        reasons: [`对齐路由权重 ${current} → ${presetWeight}（不改定价与折扣）`],
+      };
     }
     return { id: modelId, action: 'skip', reasons: ['路由已存在且权重一致；未勾选「强制覆盖」时不改动'] };
   }

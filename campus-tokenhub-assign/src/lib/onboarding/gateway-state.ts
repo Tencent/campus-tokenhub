@@ -41,6 +41,9 @@ export type AdminRouteRow = {
   /** 同层权重；同款模型跨厂商共用一个路由池时按它分流 */
   weight?: number | null;
   price_override: unknown;
+  /** 网关按「一条路由一种协议」存，初始化据此判断某个协议是否已建 */
+  upstream_protocol?: string | null;
+  upstream_operation?: string | null;
 };
 
 export type AdminConfigRow = {

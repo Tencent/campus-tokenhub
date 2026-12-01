@@ -8,6 +8,14 @@
     "endpoints": {
       "openai": {
         "base": "https://tokenhub.tencentmaas.com/v1"
+      },
+      "anthropic": {
+        "base": "https://tokenhub.tencentmaas.com"
+      },
+      "volcengine": {
+        "endpoints": {
+          "images.generations": "https://tokenhub.tencentmaas.com/v1/wand/si-image/generation"
+        }
       }
     }
   },
@@ -195,7 +203,12 @@
               }
             ]
           }
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -377,7 +390,12 @@
               }
             ]
           }
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -559,7 +577,12 @@
               }
             ]
           }
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -596,7 +619,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -633,7 +661,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -673,7 +706,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -713,7 +751,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -824,7 +867,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -865,7 +913,12 @@
           "provider_factor": 0.5,
           "provider_factor_starts_at": "2026-11-05T00:00:00.000Z",
           "provider_factor_expires_at": "2026-12-31T15:59:59.000Z"
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -904,7 +957,11 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "messages"
+        ]
       }
     },
     {
@@ -943,7 +1000,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -983,7 +1045,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -1092,7 +1159,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -1132,7 +1204,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -1178,7 +1255,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {
@@ -1217,7 +1299,12 @@
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
-        }
+        },
+        "protocols": [
+          "chat",
+          "responses",
+          "messages"
+        ]
       }
     },
     {

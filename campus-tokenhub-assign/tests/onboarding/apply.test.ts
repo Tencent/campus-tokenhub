@@ -290,3 +290,65 @@ describe('applyOnboarding', () => {
     expect(store.config.get('ONBOARDING_COMPLETED')).toMatch(/\|stu-1$/);
   });
 });
+
+describe('多协议模型初始化', () => {
+  it('声明三个协议时创建三条路由，且 messages 走 anthropic', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+    const multiProtocol: OnboardingPreset = {
+      ...preset,
+      models: [
+        {
+          ...preset.models[0],
+          route: {
+            ...preset.models[0].route,
+            protocols: ['chat', 'responses', 'messages'],
+          },
+        },
+      ],
+    };
+
+    const { result } = await applyOnboarding({
+      selectedModelIds: ['hy4'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset: multiProtocol,
+      client,
+    });
+
+    expect(result?.ok).toBe(true);
+    expect(store.routes).toHaveLength(3);
+
+    const byOperation = Object.fromEntries(
+      (store.routes as { upstream_operation: string; upstream_protocol: string; model_id: string }[]).map(
+        (route) => [route.upstream_operation, route]
+      )
+    );
+    expect(Object.keys(byOperation).sort()).toEqual(['chat', 'messages', 'responses']);
+    expect(byOperation.chat.upstream_protocol).toBe('openai');
+    expect(byOperation.responses.upstream_protocol).toBe('openai');
+    // messages 必须是 anthropic，否则网关会判为路由不可用
+    expect(byOperation.messages.upstream_protocol).toBe('anthropic');
+    for (const route of Object.values(byOperation)) {
+      expect(route.model_id).toBe('hy4');
+    }
+  });
+
+  it('没声明 protocols 时只建 chat 一条，保持旧行为', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+
+    await applyOnboarding({
+      selectedModelIds: ['hy4'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset,
+      client,
+    });
+
+    expect(store.routes).toHaveLength(1);
+    expect((store.routes[0] as { upstream_operation: string }).upstream_operation).toBe('chat');
+  });
+});

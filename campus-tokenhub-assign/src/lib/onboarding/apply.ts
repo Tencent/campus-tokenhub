@@ -11,12 +11,17 @@ import type { GatewayClient } from '@/lib/gateway/client';
 import { getGatewayClient } from '@/lib/gateway/client';
 import { ApiError } from '@/lib/api/guard';
 import { resetCatalogCache } from '@/lib/gateway/catalog';
-import { buildPlan, loadSnapshot, type GatewaySnapshot } from './plan';
+import { buildPlan, findRouteForProtocol, loadSnapshot, type GatewaySnapshot } from './plan';
 import { revealProviderApiKey } from './gateway-state';
 import { CURRENT_PRESET } from './preset';
 import { buildExtraPresetModel } from './extra-model';
 import { completionKeyForPreset, markCompleted } from './state';
 import { writeSystemConfig } from './gateway-state';
+import {
+  PROTOCOL_WIRE,
+  resolveModelProtocols,
+  type OnboardingModelProtocol,
+} from './types';
 import type {
   ApplyResult,
   ApplyStep,
@@ -95,8 +100,15 @@ function modelAlignmentBody(model: OnboardingPresetModel): Record<string, unknow
 
 function routeCreateBody(
   preset: OnboardingPreset,
-  model: OnboardingPresetModel
+  model: OnboardingPresetModel,
+  protocol: OnboardingModelProtocol
 ): Record<string, unknown> {
+  // 协议决定上游拓扑：messages 必须走 anthropic，否则路由会被判为不可用。
+  // 老 preset 没声明 protocols 时只建 chat，取值与改造前一致。
+  const wire = PROTOCOL_WIRE[protocol] ?? {
+    upstreamProtocol: model.route.upstreamProtocol,
+    upstreamOperation: model.route.upstreamOperation,
+  };
   return {
     model_id: model.id,
     provider_id: preset.provider.id,
@@ -104,8 +116,8 @@ function routeCreateBody(
     status: model.route.status,
     priority: model.route.priority,
     weight: model.route.weight ?? 1,
-    upstream_protocol: model.route.upstreamProtocol,
-    upstream_operation: model.route.upstreamOperation,
+    upstream_protocol: wire.upstreamProtocol,
+    upstream_operation: wire.upstreamOperation,
     price_override: model.route.priceOverride,
   };
 }
@@ -228,31 +240,35 @@ async function applyPlan(
     );
   }
 
-  // 3) routes
+  // 3) routes：一个模型可能有多种协议，逐个协议补建/对齐
   for (const model of selected) {
     const item = plan.routes.find((entry) => entry.id === model.id);
     if (!item) continue;
-    const existing = input.snapshot.routes.get(model.id);
+    const existingRoutes = input.snapshot.routes.get(model.id);
+    const protocols = resolveModelProtocols(model);
+
     await runStep(
       steps,
       counters,
       { group: 'route', target: model.id, action: item.action },
       async () => {
-        if (item.action === 'create') {
-          await client.admin('/api/admin/routes', {
-            method: 'POST',
-            body: routeCreateBody(preset, model),
+        for (const protocol of protocols) {
+          const existing = findRouteForProtocol(existingRoutes, protocol);
+          if (!existing) {
+            await client.admin('/api/admin/routes', {
+              method: 'POST',
+              body: routeCreateBody(preset, model, protocol),
+            });
+            continue;
+          }
+          await client.admin(`/api/admin/routes/${encodeURIComponent(existing.id)}`, {
+            method: 'PATCH',
+            // 未勾「强制覆盖」时只对齐权重，避免覆盖后台调过的定价 / 折扣
+            body: input.forceOverwrite
+              ? routeUpdateBody(model)
+              : { weight: model.route.weight ?? 1 },
           });
-          return;
         }
-        if (!existing) throw new Error('路由已不存在，请重新执行初始化');
-        await client.admin(`/api/admin/routes/${encodeURIComponent(existing.id)}`, {
-          method: 'PATCH',
-          // 未勾「强制覆盖」时只对齐权重，避免覆盖后台调过的定价 / 折扣
-          body: input.forceOverwrite
-            ? routeUpdateBody(model)
-            : { weight: model.route.weight ?? 1 },
-        });
       }
     );
   }

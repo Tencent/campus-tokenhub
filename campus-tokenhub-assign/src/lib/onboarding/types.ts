@@ -43,6 +43,28 @@ export type OnboardingPriceOverride = {
   schedule?: unknown;
 } | null;
 
+/**
+ * 一个模型对外开放的协议。
+ *
+ * 网关的 `model_routes` 是按「一条路由 = 一种协议」存的，所以同一模型要同时支持
+ * Chat Completions、Responses、Messages，就得挂多条路由。初始化按这里的列表展开。
+ *
+ * 协议与上游拓扑的对应关系（网关 `isRouteAdapterCompatible` 严格校验，不能乱填）：
+ *   chat      → upstream_protocol=openai     upstream_operation=chat
+ *   responses → upstream_protocol=openai     upstream_operation=responses
+ *   messages  → upstream_protocol=anthropic  upstream_operation=messages
+ */
+export type OnboardingModelProtocol = 'chat' | 'responses' | 'messages';
+
+export const PROTOCOL_WIRE: Record<
+  OnboardingModelProtocol,
+  { upstreamProtocol: string; upstreamOperation: string }
+> = {
+  chat: { upstreamProtocol: 'openai', upstreamOperation: 'chat' },
+  responses: { upstreamProtocol: 'openai', upstreamOperation: 'responses' },
+  messages: { upstreamProtocol: 'anthropic', upstreamOperation: 'messages' },
+};
+
 export type OnboardingPresetModel = {
   id: string;
   displayName: string | null;
@@ -64,11 +86,23 @@ export type OnboardingPresetModel = {
     priority: number;
     /** 同层权重（整数 ≥ 1）；同款模型跨厂商共用一个路由池时按它分流 */
     weight?: number;
+    /** 缺省时只建 chat 一条，行为与改造前一致 */
+    protocols?: OnboardingModelProtocol[];
     upstreamProtocol: string;
     upstreamOperation: string;
     priceOverride: OnboardingPriceOverride;
   };
 };
+
+/** 模型实际要建哪几条路由；老 preset 没写 `protocols` 时只建 chat。 */
+export function resolveModelProtocols(
+  model: Pick<OnboardingPresetModel, 'route'>
+): OnboardingModelProtocol[] {
+  const list = model.route.protocols;
+  if (!list || list.length === 0) return ['chat'];
+  // 去重并保持声明顺序，避免 preset 写重复导致重复创建
+  return [...new Set(list)];
+}
 
 export type OnboardingPreset = {
   version: string;

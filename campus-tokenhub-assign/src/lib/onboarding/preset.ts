@@ -37,6 +37,8 @@ const EXTRA_PRESET_MODELS: OnboardingPresetModel[] = [
       providerModelName: 'deepseek-v4.1-flash-1017',
       status: 'active',
       priority: 0,
+      // 语言模型概览表里 Chat / Responses / Anthropic 三列均为 ✅
+      protocols: ['chat', 'responses', 'messages'],
       upstreamProtocol: 'openai',
       upstreamOperation: 'chat',
       priceOverride: {

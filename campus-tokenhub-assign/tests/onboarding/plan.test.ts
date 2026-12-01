@@ -86,15 +86,19 @@ function seededSnapshot(): GatewaySnapshot {
     routes: new Map([
       [
         'hy4',
-        {
-          id: 'route-1',
-          model_id: 'hy4',
-          provider_id: 'tencent-tokenhub',
-          provider_model_name: 'hy4',
-          status: 'active',
-          priority: 0,
-          price_override: '{}',
-        },
+        [
+          {
+            id: 'route-1',
+            model_id: 'hy4',
+            provider_id: 'tencent-tokenhub',
+            provider_model_name: 'hy4',
+            status: 'active',
+            priority: 0,
+            price_override: '{}',
+            upstream_protocol: 'openai',
+            upstream_operation: 'chat',
+          },
+        ],
       ],
     ]),
     config: new Map([
@@ -228,5 +232,150 @@ describe('buildPlan', () => {
 
     expect(plan.models.map((item) => item.id)).toEqual(['glm-5.3']);
     expect(plan.routes.map((item) => item.id)).toEqual(['glm-5.3']);
+  });
+});
+
+describe('多协议路由', () => {
+  /** 造一份只勾了一个模型、且该模型声明了多协议的 preset。 */
+  function multiProtocolPreset(protocols: ('chat' | 'responses' | 'messages')[]) {
+    return {
+      ...preset,
+      models: [
+        {
+          ...preset.models.find((model) => model.id === 'hy4')!,
+          route: {
+            ...preset.models.find((model) => model.id === 'hy4')!.route,
+            protocols,
+          },
+        },
+      ],
+    };
+  }
+
+  function snapshotWithRoutes(
+    routes: { operation: string; protocol: string; weight?: number }[]
+  ): GatewaySnapshot {
+    return {
+      ...emptySnapshot(),
+      provider: {
+        id: 'tencent-tokenhub',
+        name: 'Tencent TokenHub',
+        kind: '__custom__',
+        endpoints: {},
+      },
+      models: new Map([
+        [
+          'hy4',
+          {
+            id: 'hy4',
+            display_name: 'Hy4',
+            vendor: 'tencent',
+            context_window: 1024000,
+            max_tokens: 64000,
+            pricing_profile: '{}',
+            input_modalities: '["text"]',
+            output_modalities: '["text"]',
+          },
+        ],
+      ]),
+      routes: new Map([
+        [
+          'hy4',
+          routes.map((route, index) => ({
+            id: `route-${index}`,
+            model_id: 'hy4',
+            provider_id: 'tencent-tokenhub',
+            provider_model_name: 'hy4',
+            status: 'active',
+            priority: 0,
+            price_override: '{}',
+            upstream_protocol: route.protocol,
+            upstream_operation: route.operation,
+          })),
+        ],
+      ]),
+    };
+  }
+
+  it('声明三个协议、但网关只有 chat 路由时，判定为需要补建', () => {
+    const plan = buildPlan({
+      preset: multiProtocolPreset(['chat', 'responses', 'messages']),
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([{ operation: 'chat', protocol: 'openai' }]),
+    });
+
+    const route = plan.routes.find((item) => item.id === 'hy4')!;
+    expect(route.action).toBe('create');
+    expect(route.reasons.join('')).toContain('responses');
+    expect(route.reasons.join('')).toContain('messages');
+  });
+
+  it('三条路由都齐且权重一致时跳过', () => {
+    const plan = buildPlan({
+      preset: multiProtocolPreset(['chat', 'responses', 'messages']),
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([
+        { operation: 'chat', protocol: 'openai' },
+        { operation: 'responses', protocol: 'openai' },
+        { operation: 'messages', protocol: 'anthropic' },
+      ]),
+    });
+
+    expect(plan.routes.find((item) => item.id === 'hy4')!.action).toBe('skip');
+  });
+
+  it('协议齐但权重不一致时只对齐权重', () => {
+    const withWeight = multiProtocolPreset(['chat', 'messages']);
+    withWeight.models[0].route = { ...withWeight.models[0].route, weight: 5 };
+
+    const plan = buildPlan({
+      preset: withWeight,
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([
+        { operation: 'chat', protocol: 'openai', weight: 1 },
+        { operation: 'messages', protocol: 'anthropic', weight: 1 },
+      ]),
+    });
+
+    const route = plan.routes.find((item) => item.id === 'hy4')!;
+    expect(route.action).toBe('update');
+    expect(route.reasons.join('')).toContain('权重');
+  });
+
+  it('没声明 protocols 时按单 chat 处理，行为与改造前一致', () => {
+    const single = {
+      ...preset,
+      models: [
+        {
+          ...preset.models.find((model) => model.id === 'hy4')!,
+          route: { ...preset.models.find((model) => model.id === 'hy4')!.route, protocols: undefined },
+        },
+      ],
+    };
+    const plan = buildPlan({
+      preset: single,
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([{ operation: 'chat', protocol: 'openai' }]),
+    });
+    expect(plan.routes.find((item) => item.id === 'hy4')!.action).toBe('skip');
+  });
+
+  it('通配 operation 的历史路由视为已覆盖，不重复创建', () => {
+    const plan = buildPlan({
+      preset: multiProtocolPreset(['chat', 'responses']),
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([{ operation: '*', protocol: 'openai' }]),
+    });
+    expect(plan.routes.find((item) => item.id === 'hy4')!.action).toBe('skip');
   });
 });
