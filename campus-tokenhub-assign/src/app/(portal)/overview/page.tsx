@@ -8,7 +8,7 @@ import { getUsageSummary, type UsageWindow } from '@/lib/gateway/usage-dashboard
 import { getTpmSeries } from '@/lib/gateway/tpm-series';
 import type { GatewayUser } from '@/lib/gateway/types';
 import { ACTIVITY_TIME_ZONE } from '@/lib/activities/rules';
-import { formatPointsFromYuan } from '@/lib/portal/points';
+import { formatPointsConsumed, formatPointsFromYuan } from '@/lib/portal/points';
 import { readRateLimit } from '@/lib/portal/rate-limit';
 import { KeyManager } from '@/components/keys/KeyManager';
 import { ProvisionRetry } from '@/components/portal/ProvisionRetry';
@@ -180,7 +180,7 @@ function AccountCard({
         </div>
         <div className="flex items-center justify-between gap-3 text-xs leading-5 text-ink-500">
           <span>{remainPercent === null ? '额度不限' : `周期额度余量 ${remainPercent}%`}</span>
-          <span>已用 {formatPointsFromYuan(spent)} 算力值</span>
+          <span>已用 {formatPointsConsumed(spent)} 算力值</span>
         </div>
       </div>
 
@@ -202,7 +202,13 @@ function Sparkline({ values }: { values: number[] }) {
 
   const width = 320;
   const height = 56;
-  const peak = Math.max(...values, 1);
+  /**
+   * 峰值取序列自身的最大值，不能再留「至少 1」的下限：
+   * 喂进来的是金额（元），单日消耗普遍远小于 1 元（100 算力值才 1 元），
+   * 一旦被 1 兜底，所有点都落在基线上方 1%~3%，画出来就是一条直线。
+   */
+  const peak = Math.max(...values);
+  if (!(peak > 0)) return <div className="h-14 w-full" />;
   const step = width / (values.length - 1);
   const coords = values.map((value, index) => {
     const x = index * step;
@@ -233,8 +239,8 @@ function UsageOverviewCard({ usage }: { usage: UsageWindow | null }) {
   const hasTrend = hasData && monthSeries.some((item) => item.cost > 0);
 
   const metrics = [
-    { label: '今日消耗（算力值）', value: todayCost === null ? '—' : formatPointsFromYuan(todayCost) },
-    { label: '本月消耗（算力值）', value: hasData ? formatPointsFromYuan(monthCost) : '—' },
+    { label: '今日消耗（算力值）', value: todayCost === null ? '—' : formatPointsConsumed(todayCost) },
+    { label: '本月消耗（算力值）', value: hasData ? formatPointsConsumed(monthCost) : '—' },
     { label: '本月调用次数（次）', value: hasData ? monthRequests.toLocaleString('zh-CN') : '—' },
   ];
 
@@ -260,6 +266,7 @@ function UsageOverviewCard({ usage }: { usage: UsageWindow | null }) {
         ))}
         {hasTrend && (
           <div className="min-w-[160px] flex-1">
+            <p className="mb-1 text-right text-[11px] leading-4 text-ink-500">近 30 天消耗趋势（算力值）</p>
             <Sparkline values={monthSeries.map((item) => item.cost)} />
           </div>
         )}
