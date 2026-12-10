@@ -2942,7 +2942,10 @@
 			"submit": "Save",
 			"loadFailed": "Failed to load departments",
 			"operationFailed": "Operation failed",
-			"countWithDescendants": "Users including sub-departments"
+			"countWithDescendants": "Users including sub-departments",
+			"more": "More actions",
+			"newAtRoot": "New department",
+			"confirmRemoveHint": "Delete “{name}”?"
 		}
 	},
 	"oauthAccessTokensPage": {

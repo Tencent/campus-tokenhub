@@ -2942,7 +2942,10 @@
 			"submit": "保存",
 			"loadFailed": "部門の読み込みに失敗しました",
 			"operationFailed": "操作に失敗しました",
-			"countWithDescendants": "サブ部門を含むユーザー数"
+			"countWithDescendants": "サブ部門を含むユーザー数",
+			"more": "その他の操作",
+			"newAtRoot": "部門を追加",
+			"confirmRemoveHint": "「{name}」を削除しますか？"
 		}
 	},
 	"oauthAccessTokensPage": {

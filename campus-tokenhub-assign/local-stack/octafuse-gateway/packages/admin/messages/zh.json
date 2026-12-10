@@ -2942,7 +2942,10 @@
 			"submit": "保存",
 			"loadFailed": "加载部门失败",
 			"operationFailed": "操作失败",
-			"countWithDescendants": "含子部门用户数"
+			"countWithDescendants": "含子部门用户数",
+			"more": "更多操作",
+			"newAtRoot": "新建部门",
+			"confirmRemoveHint": "删除「{name}」？"
 		}
 	},
 	"oauthAccessTokensPage": {

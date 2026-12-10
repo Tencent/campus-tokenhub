@@ -2942,7 +2942,10 @@
 			"submit": "저장",
 			"loadFailed": "부서를 불러오지 못했습니다",
 			"operationFailed": "작업에 실패했습니다",
-			"countWithDescendants": "하위 부서 포함 사용자 수"
+			"countWithDescendants": "하위 부서 포함 사용자 수",
+			"more": "더 많은 작업",
+			"newAtRoot": "부서 추가",
+			"confirmRemoveHint": "‘{name}’을(를) 삭제할까요?"
 		}
 	},
 	"oauthAccessTokensPage": {
