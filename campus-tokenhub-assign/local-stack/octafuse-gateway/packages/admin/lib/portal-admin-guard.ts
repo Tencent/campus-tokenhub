@@ -11,7 +11,7 @@
  * 管理台每次请求按当前口径再判一次，避免撤权不生效。
  *
  * 判定与门户 `src/lib/auth/admin.ts` 的 `resolvePortalAdmin` 保持一致：
- * 1. 读到 `portal_shared.admins` 名单 → **只认名单**（命中放行，未命中拒绝）；
+ * 1. 读到 `portal.admins` 名单 → **只认名单**（命中放行，未命中拒绝）；
  * 2. 读不到名单（没连接 / 表缺失 / 查询失败）→ **直接拒绝**。不再回落
  *    `system_config.ONBOARDING_OWNER`：共库抖动时那是静默提权。
  *

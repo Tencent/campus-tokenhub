@@ -1,45 +1,40 @@
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-26.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-10.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
 /**
- * 门户管理员名单（`portal_shared.admins`）的只读访问。
+ * 门户管理员名单（`portal.admins`）的只读访问。
  *
- * 为什么管理台要读门户的表：
- * - 门户的 `resolvePortalAdmin` 只认两个来源：本地引导账号 + **名单表**，
- *   名单是唯一可增删的权威来源（`ADMIN_EMAILS` 白名单已移除，owner 兜底也已移除）。
- * - 管理台原先读的是旧库表 `portal.member_admins`（新库里根本不存在），
- *   读不到就退回 `PORTAL_ADMIN_EMAILS` / `ONBOARDING_OWNER`，于是
- *   「在门户管理员页加进来的人」点进来必然被判 `not_admin`。
+ * 门户是管理员名单的唯一权威：`resolvePortalAdmin` 只认引导账号 + `portal.admins`
+ * （`ADMIN_EMAILS` 白名单与 owner 兜底都已移除）。管理台复用门户会话，因此每次请求
+ * 都按同一张表复核一次，撤权即时生效，不缓存。
  *
- * 与门户共库（同一个 `DATABASE_URL` 数据库、不同 schema）是本模块的前提；
- * 不共库或非 Postgres 驱动时返回 `unavailable`，由调用方退回原有口径，不会更差。
+ * 合并后只有 `portal` 一个 schema；不做旧 schema 回退——回退只会把「迁移没跑完」
+ * 掩盖成「名单读不到」，反而更难排查。
  *
- * 刻意不缓存：门户增删名单即时生效，管理台也应一致；表很小（主键索引扫描）。
+ * 与门户共库（同一个 `DATABASE_URL`）是本模块的前提；不共库或非 Postgres 驱动时
+ * 返回 `unavailable`，调用方 fail-closed。
  */
 import type { GatewayDatabaseClient } from '@octafuse/core';
-
-/**
- * 与门户 `src/lib/config/tables.ts` 的 `ADMINS_TABLE` 保持一致。
- *
- * 历史上这里是旧库的 `portal.member_admins`（两站拆 schema 前的表名），
- * 拆库后共享层改名为 `portal_shared.admins`，这里没跟上——
- * 表现为管理台永远读不到名单、只能靠邮箱白名单放人。
- */
-export const PORTAL_MEMBER_ADMINS_TABLE = 'portal_shared.admins';
 
 /**
  * - `ok`：读到表，`subs` 可能为空数组（表在、但还没有管理员）
  * - `unavailable`：没给连接 / 非 Postgres 驱动 / 查询失败（表不存在、无权限、连不上）
  *
- * 两者必须区分：`ok` + 空数组表示「名单确实为空」，`unavailable` 表示「不知道」，
- * 后者要退回白名单与 owner 的旧口径。
+ * 两者必须区分：`ok` + 空数组表示「名单确实为空」，`unavailable` 表示「不知道」；
+ * 两种都由调用方拒绝放行。
  */
 export type PortalAdminStoreResult =
 	| { status: 'ok'; subs: string[] }
 	| { status: 'unavailable'; reason: 'no_client' | 'driver' | 'query' };
 
+/**
+ * 名单表固定为门户的 `admins`（与 `portalTable('admins')` 一致）。
+ *
+ * 表名写字面量、不用模板插值：postgres.js 的标签模板会把插值当**参数**
+ * （生成 `select sub from $1`，直接语法错误）；这里也没有外部输入需要转义。
+ */
 export async function readPortalMemberAdminSubs(
 	client?: GatewayDatabaseClient,
 ): Promise<PortalAdminStoreResult> {
@@ -48,15 +43,19 @@ export async function readPortalMemberAdminSubs(
 
 	try {
 		const rows = await client.raw<{ sub: string }[]>`
-			select sub from portal_shared.admins
+			select sub from portal.admins
 		`;
-		const subs: string[] = [];
-		for (const row of rows) {
-			const sub = typeof row.sub === 'string' ? row.sub.trim() : '';
-			if (sub) subs.push(sub);
-		}
-		return { status: 'ok', subs };
+		return { status: 'ok', subs: collectSubs(rows) };
 	} catch {
 		return { status: 'unavailable', reason: 'query' };
 	}
+}
+
+function collectSubs(rows: { sub: string }[]): string[] {
+	const subs: string[] = [];
+	for (const row of rows) {
+		const sub = typeof row.sub === 'string' ? row.sub.trim() : '';
+		if (sub) subs.push(sub);
+	}
+	return subs;
 }

@@ -83,7 +83,7 @@ describe('isPortalAdminStillAllowed', () => {
 		const allowed = await isPortalAdminStillAllowed(
 			{ sub: OWNER, email: '' },
 			repositories(OWNER),
-			postgresClient(new Error('relation "portal_shared.admins" does not exist')),
+			postgresClient(new Error('relation "portal.admins" does not exist')),
 		);
 
 		assert.equal(allowed, false);

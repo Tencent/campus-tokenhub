@@ -53,7 +53,7 @@
 
 ### 3.2 管理与认证（门户集成）
 
-- 管理员复核新增门户名单来源（`portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`
+- 管理员复核直接读门户管理员名单 `portal.admins`（合并后唯一一份；不再有 `portal_shared` / `portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`
   - `packages/admin/lib/portal-admin-guard.ts`、`portal-admin-store.ts`
 - 管理台登录支持复用门户 SSO 会话（`portal_session`，HS256 验签 + `purpose=portal-session` + `admin=true`），保留 Bearer 管理密钥与账号密码两种方式
   - `packages/admin/lib/portal-session.ts`、`admin-auth-mode.ts`、`admin-auth-state.ts`、`admin-auth-coordinator.ts`、`auth.ts`
@@ -153,3 +153,10 @@ docs/operators/deployment/cloudflare.md
 docs/operators/deployment/docker.md
 docs/users/features.md
 ```
+
+## 2026-12 部门与本地账号
+
+- 新增 Postgres-only 迁移 `0040_departments_and_local_accounts.sql`：`departments`、`local_user_credentials`、`user_departments`、`department_usage_daily`、`department_usage_runs`。
+- 新增管理接口：`/admin/departments`、`/admin/local-auth/*`、`/admin/users/:id/credentials*`、`/admin/analytics/departments*`、`/admin/users/:id/department`。
+- 新增每日部门用量 worker：02:00 计算前一天，启动补算 7 天，今日异步刷新与历史重算均按天 advisory lock。
+- `scripts/db/drill-local-auth.ts` 覆盖真实 Postgres 下的 SCRAM 登录、改密、部门子树汇总与接口读取。
