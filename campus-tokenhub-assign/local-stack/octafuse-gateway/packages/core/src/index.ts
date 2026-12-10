@@ -105,5 +105,7 @@ export * from './lib/resolve-me-metadata';
 
 export * from './services/user-service';
 export * from './services/wallet-balance';
+export * from './services/model-grant';
+export * from './db/model-grants';
 export * from './services/budget-transition-service';
 export * from './services/key-service';

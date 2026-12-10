@@ -8,12 +8,19 @@
 /** 领取频次：活动期内一次性 / 每天 / 每周 / 每月各一次 */
 export type ClaimPeriod = 'once' | 'daily' | 'weekly' | 'monthly';
 
+/** 发放方式：进永久额度（现状） / 进按模型每日赠送池（当天有效） */
+export type GrantMode = 'wallet' | 'modelDaily';
+
 export type TokenActivityConfig = {
   /** 稳定 ID，写进加额幂等键；上线后不要改，改了等于放开重复领取 */
   id: string;
   title: string;
   /** 算力值；1 元 = POINTS_PER_YUAN 算力值，到账金额由它换算 */
   points: number;
+  /** 发放方式；缺省 `wallet`（兼容历史配置） */
+  grantMode?: GrantMode;
+  /** `modelDaily` 时必填：这笔赠送可用于哪些模型，多个模型共享同一笔 */
+  modelIds?: string[];
   /** 卡片说明，一行一条 */
   summary: string[];
   /** 标题后的角标，如「限时抢领」 */
@@ -42,6 +49,11 @@ export type ActivityView = {
   id: string;
   title: string;
   points: number;
+  /** 领取频次：决定「已领取」后的下次可领时间文案 */
+  period: ClaimPeriod;
+  grantMode: GrantMode;
+  /** 卡片上展示的可用模型（`modelDaily` 才有值） */
+  modelIds: string[];
   /** 换算后的到账金额（元），弹窗与副标题用 */
   amountYuan: number;
   summary: string[];

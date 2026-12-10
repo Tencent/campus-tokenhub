@@ -303,7 +303,15 @@ export async function runProxyPipeline<TBody>(
 	const { model, baseModelId, explicitGroup } = resolved;
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 
-	if (!hasPositiveTotalBalance(apiKey.budgetMax, apiKey.budgetSpent, apiKey.walletGranted, apiKey.walletSpent)) {
+	if (
+		!hasPositiveTotalBalance(
+			apiKey.budgetMax,
+			apiKey.budgetSpent,
+			apiKey.walletGranted,
+			apiKey.walletSpent,
+			apiKey.grantRemaining
+		)
+	) {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,

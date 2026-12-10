@@ -191,7 +191,8 @@
 			"loginActivity": "ログイン状況",
 			"config": "設定",
 			"adminApiKeys": "連携キー",
-			"maintenance": "メンテナンス"
+			"maintenance": "メンテナンス",
+			"departmentUsage": "部門別使用量"
 		},
 		"version": "v{version}"
 	},
@@ -2738,7 +2739,10 @@
 			"metadataJson": "Metadata JSON",
 			"rateLimitRpm": "レート制限（RPM）",
 			"rateLimitTpm": "制限（TPM）",
-			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）"
+			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）",
+			"username": "ローカルアカウント",
+			"initialPassword": "初期パスワード",
+			"departmentPath": "部門パス（例：工学部/ソフトウェア）"
 		},
 		"placeholders": {
 			"rateLimitRpm": "空欄 = 無制限",
@@ -2906,6 +2910,38 @@
 			"amountInvalid": "有効な枠の数値を入力してください",
 			"metadataObject": "メタデータには有効な JSON オブジェクトを入力してください",
 			"invalid": "入力内容を確認してください"
+		},
+		"importUsers": "ユーザーをインポート",
+		"importHelp": "CSV を貼り付け（1 行目はヘッダー）。列：username,name,email,department_path,initial_password。",
+		"localAccount": "ローカルアカウント",
+		"department": "部門",
+		"saveDepartment": "部門を保存",
+		"resetPassword": "パスワード再設定",
+		"newPassword": "新しいパスワード",
+		"resetPasswordDone": "パスワードを再設定しました。次回ログイン時に変更が必要です",
+		"noDepartment": "未割り当て",
+		"departmentTree": {
+			"allUsers": "すべてのユーザー",
+			"newChild": "サブ部門を追加",
+			"search": "部門を検索",
+			"searchPlaceholder": "部門を検索",
+			"addUnder": "「{parent}」の下に追加",
+			"rootName": "ルート部門",
+			"renameTitle": "部門名を変更",
+			"rename": "名前を変更",
+			"move": "移動",
+			"moveTitle": "「{name}」の移動先",
+			"moveTarget": "移動先の部門",
+			"remove": "削除",
+			"confirmRemove": "削除を確定",
+			"collapse": "折りたたむ",
+			"expand": "展開",
+			"noMatch": "一致する部門がありません",
+			"cancel": "キャンセル",
+			"submit": "保存",
+			"loadFailed": "部門の読み込みに失敗しました",
+			"operationFailed": "操作に失敗しました",
+			"countWithDescendants": "サブ部門を含むユーザー数"
 		}
 	},
 	"oauthAccessTokensPage": {
@@ -3363,6 +3399,7 @@
 			"cacheTokens": "Cache read / cache write tokens",
 			"standardCatalogPrice": "カタログ金額（使用量 × リクエスト時点のカタログ単価）",
 			"chargedUserBudget": "請求額",
+			"chargedGrant": "付与プール充当",
 			"meteredSupplierCost": "原価額",
 			"unknown": "不明"
 		},
@@ -3539,7 +3576,11 @@
 			"key_deleted": "キー削除",
 			"user_created": "ユーザー作成",
 			"user_deleted": "ユーザー削除",
-			"wallet_credit": "ウォレット加算"
+			"wallet_credit": "ウォレット加算",
+			"local_account_created": "ローカルアカウント作成",
+			"local_password_reset": "パスワード再設定",
+			"local_password_changed": "パスワード変更",
+			"department_changed": "部門変更"
 		},
 		"sourceChannels": {
 			"gateway_usage": "ゲートウェイ利用",
@@ -3554,7 +3595,8 @@
 			"admin_user_key": "ユーザーキー",
 			"admin_wallet": "ウォレット加算",
 			"usage_charge": "旧利用課金",
-			"period_reset": "旧周期リセット"
+			"period_reset": "旧周期リセット",
+			"local_auth": "ポータルでのパスワード変更"
 		},
 		"actorTypes": {
 			"system": "システム",

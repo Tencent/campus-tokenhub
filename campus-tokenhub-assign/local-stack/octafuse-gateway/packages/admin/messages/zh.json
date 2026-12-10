@@ -191,7 +191,8 @@
 			"loginActivity": "登录数据",
 			"config": "配置",
 			"adminApiKeys": "集成密钥",
-			"maintenance": "维护模式"
+			"maintenance": "维护模式",
+			"departmentUsage": "部门用量"
 		},
 		"version": "v{version}"
 	},
@@ -2738,7 +2739,10 @@
 			"metadataJson": "元数据（JSON）",
 			"rateLimitRpm": "限流（RPM）",
 			"rateLimitTpm": "限流（TPM）",
-			"rateLimitMaxConcurrency": "限流（最大并发）"
+			"rateLimitMaxConcurrency": "限流（最大并发）",
+			"username": "本地账号",
+			"initialPassword": "初始口令",
+			"departmentPath": "部门路径（如 计算机学院/软件工程系）"
 		},
 		"placeholders": {
 			"rateLimitRpm": "留空表示不限",
@@ -2906,6 +2910,38 @@
 			"amountInvalid": "额度必须是有效数字",
 			"metadataObject": "元数据必须是有效的 JSON 对象",
 			"invalid": "请检查输入内容"
+		},
+		"importUsers": "导入用户",
+		"importHelp": "粘贴 CSV 文本，首行为列名；支持 username,name,email,department_path,initial_password。",
+		"localAccount": "本地账号",
+		"department": "部门",
+		"saveDepartment": "保存部门",
+		"resetPassword": "重置口令",
+		"newPassword": "新口令",
+		"resetPasswordDone": "口令已重置，首次登录需改密",
+		"noDepartment": "未分配",
+		"departmentTree": {
+			"allUsers": "全部用户",
+			"newChild": "新建子部门",
+			"search": "搜索部门",
+			"searchPlaceholder": "搜索部门",
+			"addUnder": "在「{parent}」下新建",
+			"rootName": "根部门",
+			"renameTitle": "重命名部门",
+			"rename": "改名",
+			"move": "移动到",
+			"moveTitle": "把「{name}」移动到",
+			"moveTarget": "目标部门",
+			"remove": "删除",
+			"confirmRemove": "确认删除",
+			"collapse": "收起",
+			"expand": "展开",
+			"noMatch": "没有匹配的部门",
+			"cancel": "取消",
+			"submit": "保存",
+			"loadFailed": "加载部门失败",
+			"operationFailed": "操作失败",
+			"countWithDescendants": "含子部门用户数"
 		}
 	},
 	"oauthAccessTokensPage": {
@@ -3363,6 +3399,7 @@
 			"cacheTokens": "Cache read / cache write Token",
 			"standardCatalogPrice": "目录金额（本次用量 × 当时目录单价）",
 			"chargedUserBudget": "计费金额",
+			"chargedGrant": "赠送额度抵扣",
 			"meteredSupplierCost": "成本金额",
 			"unknown": "未知"
 		},
@@ -3539,7 +3576,11 @@
 			"key_deleted": "删除密钥",
 			"user_created": "创建用户",
 			"user_deleted": "删除用户",
-			"wallet_credit": "永久额度加额"
+			"wallet_credit": "永久额度加额",
+			"local_account_created": "本地账号开通",
+			"local_password_reset": "重置口令",
+			"local_password_changed": "修改口令",
+			"department_changed": "部门变更"
 		},
 		"sourceChannels": {
 			"gateway_usage": "网关用量",
@@ -3554,7 +3595,8 @@
 			"admin_user_key": "用户密钥",
 			"admin_wallet": "永久额度加额",
 			"usage_charge": "历史用量扣费",
-			"period_reset": "历史周期重置"
+			"period_reset": "历史周期重置",
+			"local_auth": "门户改密"
 		},
 		"actorTypes": {
 			"system": "系统",

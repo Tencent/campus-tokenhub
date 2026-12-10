@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { requireCurrentSession } from '@/lib/auth/current';
-import { getUser } from '@/lib/gateway/users';
+import { getUser, listUserModelGrants, type GatewayModelGrant } from '@/lib/gateway/users';
 import { listKeys } from '@/lib/gateway/keys';
 import { budgetPeriodLabel, formatDateTime } from '@/lib/gateway/format';
 import { getUsageSummary, type UsageWindow } from '@/lib/gateway/usage-dashboard';
@@ -99,6 +99,7 @@ function AccountCard({
   failed,
   peakRpm,
   peakTpm,
+  grants,
 }: {
   user: GatewayUser | null;
   failed: boolean;
@@ -106,6 +107,8 @@ function AccountCard({
   peakRpm: number | null;
   /** 今日每分钟 token 吞吐峰值；读不到时为 null */
   peakTpm: number | null;
+  /** 当日按模型赠送池；null = 读取失败（隐藏区块） */
+  grants: GatewayModelGrant[] | null;
 }) {
   if (failed || !user) {
     return (
@@ -127,6 +130,15 @@ function AccountCard({
   const nearly = !exhausted && usedPercent >= 90;
   const bar = exhausted ? 'bg-danger' : nearly ? 'bg-brand-yellow' : 'bg-brand-orange';
   const wallet = user.wallet_balance ?? Math.max(0, (user.wallet_granted ?? 0) - (user.wallet_spent ?? 0));
+  const grantRemaining = (grants ?? []).reduce(
+    (sum, grant) => sum + Math.max(0, (grant.granted ?? 0) - (grant.spent ?? 0)),
+    0
+  );
+  const grantModels = [...new Set((grants ?? []).flatMap((grant) => grant.model_ids ?? []))];
+  const grantExpiresAt = (grants ?? [])
+    .map((grant) => grant.expires_at)
+    .filter((value): value is string => typeof value === 'string')
+    .sort()[0];
   const rateLimit = readRateLimit(user.rate_limit);
   /** 峰值与上限并列展示：上限来自用户级 `rate_limit`，峰值来自今日请求日志 */
   const rateMetrics = [
@@ -163,6 +175,19 @@ function AccountCard({
           suffix="算力值"
           meta="不限使用时间"
         />
+        {grantRemaining > 0 && (
+          <MetricCell
+            label="今日赠送额度"
+            title="运营活动领取的按模型额度，当天有效，次日 00:00 清零"
+            value={formatPointsFromYuan(grantRemaining)}
+            suffix="算力值"
+            meta={
+              grantModels.length > 0
+                ? `可用于 ${grantModels.slice(0, 2).join('、')}${grantModels.length > 2 ? ` 等 ${grantModels.length} 个模型` : ''} · ${formatDateTime(grantExpiresAt ?? null)} 清零`
+                : '今日有效'
+            }
+          />
+        )}
         {rateMetrics.map((metric) => (
           <MetricCell
             key={metric.key}
@@ -188,9 +213,11 @@ function AccountCard({
 
       <p className="flex items-center gap-1.5 text-xs leading-5 text-ink-500">
         <IconInfo />
-        {exhausted
-          ? '周期额度已用尽，后续调用将开始扣减永久额度'
-          : '算力值扣减顺序：先扣周期额度，再扣永久额度'}
+        {grantRemaining > 0
+          ? '算力值扣减顺序：先扣今日赠送额度，再扣周期额度，最后扣永久额度'
+          : exhausted
+            ? '周期额度已用尽，后续调用将开始扣减永久额度'
+            : '算力值扣减顺序：先扣周期额度，再扣永久额度'}
       </p>
     </section>
   );
@@ -307,16 +334,21 @@ function GettingStartedCard({ hasKey }: { hasKey: boolean }) {
 
 /** 数据区：只负责取数，外壳已经先渲染出去了 */
 async function OverviewData({ userId }: { userId: string }) {
-  const [userResult, keysResult, activityResult, usageResult, tpmResult] = await Promise.allSettled([
+  const [userResult, keysResult, activityResult, usageResult, tpmResult, grantsResult] =
+    await Promise.allSettled([
     getUser(userId),
     listKeys(userId),
     getActivityOverview(userId),
     getUsageSummary(userId, 30),
     // 今日的每分钟请求 / Token 峰值：与看板折线图同源，用于账号卡的 RPM / TPM
     getTpmSeries(userId, '24h'),
+    // 当日按模型赠送池（运营活动领取）：非 PG 部署返回空数组
+    listUserModelGrants(userId),
   ]);
 
   const user = userResult.status === 'fulfilled' ? userResult.value : null;
+  // 赠送池读取失败只是隐藏区块，不影响主额度与后续调用
+  const grants = grantsResult.status === 'fulfilled' ? grantsResult.value : null;
   const keys = keysResult.status === 'fulfilled' ? keysResult.value : [];
   const activities = activityResult.status === 'fulfilled' ? activityResult.value : null;
   const usage = usageResult.status === 'fulfilled' ? usageResult.value : null;
@@ -330,7 +362,13 @@ async function OverviewData({ userId }: { userId: string }) {
       {user && <StatusBanner status={user.status} />}
 
       <div className="space-y-4">
-        <AccountCard user={user} failed={userResult.status === 'rejected'} peakRpm={peakRpm} peakTpm={peakTpm} />
+        <AccountCard
+          user={user}
+          failed={userResult.status === 'rejected'}
+          peakRpm={peakRpm}
+          peakTpm={peakTpm}
+          grants={grants}
+        />
         <UsageOverviewCard usage={usage} />
         {activities && activities.activities.length > 0 ? (
           <ActivityRewards overview={activities} />

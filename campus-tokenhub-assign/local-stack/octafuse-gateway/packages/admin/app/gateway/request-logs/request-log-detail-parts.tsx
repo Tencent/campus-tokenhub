@@ -112,6 +112,10 @@ export function CostCards({ log, currency }: { log: GatewayRequestLog; currency:
 		[t('titles.chargedUserBudget'), log.charged_cost],
 		[t('titles.meteredSupplierCost'), log.metered_cost],
 		[f('catalogAmount'), log.standard_cost],
+		// 只有真的从赠送池扣过才展示，避免老日志上多一个恒为 0 的卡片
+		...(Number(log.charged_grant_cost ?? 0) > 0
+			? ([[t('titles.chargedGrant'), Number(log.charged_grant_cost)]] as [string, number][])
+			: []),
 	];
 	return (
 		<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

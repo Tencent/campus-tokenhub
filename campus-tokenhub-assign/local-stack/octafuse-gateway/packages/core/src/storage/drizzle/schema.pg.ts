@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, timestamp, integer, numeric, real, boolean, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, numeric, real, boolean, jsonb, uniqueIndex, check } from 'drizzle-orm/pg-core';
 
 export const usersTable = pgTable(
 	'users',
@@ -201,6 +201,7 @@ export const apiKeyRequestLogsTable = pgTable('api_key_request_logs', {
 	standardCost: numeric('standard_cost', { precision: 18, scale: 6 }).notNull().default('0'),
 	chargedCost: numeric('charged_cost', { precision: 18, scale: 6 }).notNull().default('0'),
 	chargedWalletCost: numeric('charged_wallet_cost', { precision: 18, scale: 6 }).notNull().default('0'),
+	chargedGrantCost: numeric('charged_grant_cost', { precision: 18, scale: 6 }).notNull().default('0'),
 	routeGroup: text('route_group').notNull().default('default'),
 	status: text('status').notNull().default('success'),
 	latencyMs: integer('latency_ms'),
@@ -280,6 +281,29 @@ export const adminSessionsTable = pgTable('admin_sessions', {
 	expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),
 });
 
+/**
+ * 按模型每日赠送池（Postgres-only，见 `migrations-postgres/0041_model_daily_grants.sql`）。
+ *
+ * 一条记录 = 用户 × 业务日 × 一组模型 × 一笔金额；`expires_at` 为业务日次日 00:00，
+ * 扣减必须走条件更新（`spent + x <= granted`），并发下不允许透支。
+ */
+export const userModelDailyGrantsTable = pgTable(
+	'user_model_daily_grants',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id').notNull(),
+		businessDay: text('business_day').notNull(),
+		modelIds: jsonb('model_ids').$type<string[]>().notNull(),
+		granted: numeric('granted', { precision: 18, scale: 6 }).notNull().default('0'),
+		spent: numeric('spent', { precision: 18, scale: 6 }).notNull().default('0'),
+		expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),
+		externalRef: text('external_ref').notNull(),
+		reason: text('reason'),
+		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+	},
+	(table) => [uniqueIndex('uq_model_daily_grants_user_ref').on(table.userId, table.externalRef)]
+);
+
 export const pgCoreSchema = {
 	usersTable,
 	apiKeysTable,
@@ -293,4 +317,5 @@ export const pgCoreSchema = {
 	userAuditLogsTable,
 	adminApiKeysTable,
 	adminSessionsTable,
+	userModelDailyGrantsTable,
 };

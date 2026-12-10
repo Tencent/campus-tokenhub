@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { appPath } from '@/lib/paths';
-import { formatPoints, activityWindowLabel } from '@/lib/activities/rules';
+import { formatPoints, activityButtonLabel, activityStatusLabel, activityWindowLabel } from '@/lib/activities/rules';
 import type { ActivityOverview, ActivityView } from '@/lib/activities/types';
 
 type ClaimResponse = {
@@ -98,7 +98,13 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
       setViews((prev) =>
         prev.map((item) =>
           item.id === view.id
-            ? { ...item, state: 'claimed', disabled: true, buttonLabel: '已领取', statusLabel: '已叠加到永久额度' }
+            ? {
+                ...item,
+                state: 'claimed',
+                disabled: true,
+                buttonLabel: activityButtonLabel(item, 'claimed'),
+                statusLabel: activityStatusLabel(item, 'claimed'),
+              }
             : item
         )
       );
@@ -170,6 +176,14 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
                 </span>
                 <span className="text-xs leading-5 text-ink-700">算力值</span>
               </p>
+
+              {view.grantMode === 'modelDaily' && view.modelIds.length > 0 && (
+                <p className="rounded-control bg-cream-100 px-2 py-1.5 text-[11px] leading-4 text-ink-700">
+                  当天有效，未用完次日 00:00 作废；可用于
+                  <span className="font-mono"> {view.modelIds.slice(0, 3).join('、')}</span>
+                  {view.modelIds.length > 3 ? ` 等 ${view.modelIds.length} 个模型` : ''}
+                </p>
+              )}
 
               {view.summary.length > 0 && (
                 <ul className="flex flex-col gap-1.5">

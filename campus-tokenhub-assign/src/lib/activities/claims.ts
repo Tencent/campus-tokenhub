@@ -87,6 +87,17 @@ export type ActivityCreditResult = {
   balanceYuan: number | null;
 };
 
+type ModelGrantResponse = {
+  success?: boolean;
+  status?: string;
+  message?: string;
+  code?: string;
+  data?: {
+    status?: string;
+    grant?: { id?: string; expires_at?: string | null };
+  };
+};
+
 type WalletCreditResponse = {
   success?: boolean;
   status?: string;
@@ -134,4 +145,52 @@ export async function creditActivityReward(
     status,
     balanceYuan: typeof balance === 'number' && Number.isFinite(balance) ? balance : null,
   };
+}
+
+/**
+ * 把活动算力值发到「按模型每日赠送池」。
+ *
+ * 与钱包加额同样的幂等键，服务端按 `(user_id, external_ref)` 判重；
+ * 非 Postgres 部署返回 501（`model_grant_unsupported`），这里转成可读错误。
+ */
+export async function creditModelDailyGrant(
+  userId: string,
+  activity: TokenActivityConfig,
+  now: number = Date.now(),
+  client: GatewayClient = getGatewayClient()
+): Promise<ActivityCreditResult> {
+  const modelIds = activity.modelIds ?? [];
+  if (modelIds.length === 0) {
+    throw new GatewayError('活动未配置适用模型', 500, 'activity_model_missing');
+  }
+
+  let response: ModelGrantResponse;
+  try {
+    response = await client.admin<ModelGrantResponse>(
+      `/api/admin/users/${encodeURIComponent(userId)}/model-grants`,
+      {
+        method: 'POST',
+        body: {
+          amount: pointsToYuan(activity.points),
+          model_ids: modelIds,
+          external_ref: claimExternalRef(activity.id, userId, activity.period, now),
+          reason: `算力加油包：${activity.title}`,
+        },
+      }
+    );
+  } catch (error) {
+    if (error instanceof GatewayError && (error.status === 501 || error.code === 'model_grant_unsupported')) {
+      throw new GatewayError('当前部署不支持每日赠送', 501, 'model_grant_unsupported');
+    }
+    throw error;
+  }
+
+  if (response?.success === false && response.code === 'model_grant_unsupported') {
+    throw new GatewayError('当前部署不支持每日赠送', 501, 'model_grant_unsupported');
+  }
+  const status = response?.data?.status ?? response?.status;
+  if (status !== 'applied' && status !== 'duplicate') {
+    throw new GatewayError(`赠送返回未知状态：${String(status ?? '')}`, 502, 'model_grant_failed');
+  }
+  return { status, balanceYuan: null };
 }

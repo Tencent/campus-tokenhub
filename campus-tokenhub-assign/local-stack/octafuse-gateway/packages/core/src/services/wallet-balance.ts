@@ -32,11 +32,15 @@ export function computeTotalRemaining(
 	budgetMax: number | null,
 	budgetSpent: number,
 	walletGranted: number,
-	walletSpent: number
+	walletSpent: number,
+	/** 当日按模型赠送剩余；不传等价于 0（保持旧行为） */
+	grantRemaining: number = 0
 ): number | null {
 	if (budgetMax == null) return null;
 	return roundGatewayMoney(
-		computePeriodRemaining(budgetMax, budgetSpent)! + computeWalletBalance(walletGranted, walletSpent)
+		computePeriodRemaining(budgetMax, budgetSpent)! +
+			computeWalletBalance(walletGranted, walletSpent) +
+			roundGatewayMoney(Math.max(0, grantRemaining))
 	);
 }
 
@@ -45,9 +49,10 @@ export function hasPositiveTotalBalance(
 	budgetMax: number | null,
 	budgetSpent: number,
 	walletGranted: number,
-	walletSpent: number
+	walletSpent: number,
+	grantRemaining: number = 0
 ): boolean {
-	const total = computeTotalRemaining(budgetMax, budgetSpent, walletGranted, walletSpent);
+	const total = computeTotalRemaining(budgetMax, budgetSpent, walletGranted, walletSpent, grantRemaining);
 	return total == null || total > 0;
 }
 
@@ -57,9 +62,10 @@ export function canAffordTotalCost(
 	budgetSpent: number,
 	walletGranted: number,
 	walletSpent: number,
-	cost: number
+	cost: number,
+	grantRemaining: number = 0
 ): boolean {
-	const total = computeTotalRemaining(budgetMax, budgetSpent, walletGranted, walletSpent);
+	const total = computeTotalRemaining(budgetMax, budgetSpent, walletGranted, walletSpent, grantRemaining);
 	if (total == null) return true;
 	return total >= roundGatewayMoney(cost);
 }

@@ -30,16 +30,154 @@ import {
   type ConfigField,
   type ProbeGroup,
 } from '@/lib/config/fields';
-import { ACTIVITY_OBSOLETE_INDEX_STATEMENTS } from '@campus/portal-activity';
-import { SHARED_SCHEMA_STATEMENTS } from './shared-schema';
+import { ACTIVITY_OBSOLETE_INDEX_STATEMENTS, ACTIVITY_SCHEMA_STATEMENTS } from '@campus/portal-activity';
 import { withTransaction, type Db } from './portal-db';
+import { migrateLegacySchemas } from './schema-migration';
 
 /** 建表锁：多个门户副本同时启动时，只有拿到锁的那个真正建表 */
 const SCHEMA_LOCK_KEY = 'campus_tokenhub_schema_v1';
 
+/**
+ * 共享表 DDL（管理员/配置/审计/会话吊销/标记/埋点）。
+ * 合并前抽在 `shared-schema.ts`，单 schema 后直接内联，避免再出现「两份必须逐字相同」的副本。
+ */
+const SHARED_TABLE_STATEMENTS: readonly string[] = [
+  `CREATE SCHEMA IF NOT EXISTS ${SHARED_SCHEMA}`,
+  `CREATE TABLE IF NOT EXISTS ${SHARED_SCHEMA}.admins (
+     sub        text PRIMARY KEY,
+     role       text NOT NULL DEFAULT 'portal_admin',
+     created_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `ALTER TABLE ${SHARED_SCHEMA}.admins ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT \'portal_admin\'`,
+  // role 是历史列：早期按「审核管理员 / 门户管理员」分权，现在名单里的人一律是全局管理员
+  // （代码不再读它）。这里把默认值与历史行都归并成 portal_admin，免得库里的数据与页面文案打架。
+  `ALTER TABLE ${SHARED_SCHEMA}.admins ALTER COLUMN role SET DEFAULT \'portal_admin\'`,
+  `UPDATE ${SHARED_SCHEMA}.admins SET role = 'portal_admin' WHERE role <> 'portal_admin'`,
+  `CREATE TABLE IF NOT EXISTS ${SHARED_SCHEMA}.settings (
+     key        text PRIMARY KEY,
+     value      text NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  // 会话吊销：无状态 JWT 记不下「已登出」，这里按用户存一个时间点，
+  // 签发时间早于该点的会话一律失效（登出即吊销该用户所有设备上的会话）。
+  `CREATE TABLE IF NOT EXISTS ${SHARED_SCHEMA}.session_revocations (
+     sub            text PRIMARY KEY,
+     revoked_before timestamptz NOT NULL,
+     updated_at     timestamptz NOT NULL DEFAULT now()
+   )`,
+  // 运行期配置：单行结构化表，一个字段一列；NULL 表示未配置（读取时回落到有效默认值）。
+  // 密钥只写 *_enc（AES-256-GCM 密文），数组用 Postgres 原生数组类型。
+  `CREATE TABLE IF NOT EXISTS ${APP_CONFIG_TABLE} (
+     singleton              boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+     school_name            text,
+     login_title            text,
+     login_subtitle         text,
+     footer_contact         text,
+     brand_color            text,
+     logo                   text,
+     default_budget_max     integer,
+     default_budget_period  text,
+     default_rate_limit_rpm integer,
+     default_rate_limit_tpm integer,
+     -- 登录数据统计总开关：NULL = 关闭（缺省关闭）
+     activity_enabled       boolean,
+     mode_assign_enabled    boolean,
+     mode_member_enabled    boolean,
+     mode_default           text,
+     tencent_secret_id_enc  bytea,
+     tencent_secret_key_enc bytea,
+     tencent_permission_ids integer[],
+     tencent_verify_status  text NOT NULL DEFAULT 'unverified',
+     tencent_verify_message text,
+     tencent_verified_at    timestamptz,
+     currency_verify_status  text NOT NULL DEFAULT 'unverified',
+     currency_verify_message text,
+     currency_verified_at    timestamptz,
+     updated_by  text,
+     updated_at  timestamptz NOT NULL DEFAULT now()
+   )`,
+  // 登录认证配置单独一张单行结构化表：敏感度、备份口径与排查入口都能单独处理。
+  `CREATE TABLE IF NOT EXISTS ${LOGIN_CONFIG_TABLE} (
+     singleton                       boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+     provider                        text,
+     oauth2_authorization_endpoint   text,
+     oauth2_token_endpoint           text,
+     oauth2_user_info_endpoint       text,
+     oauth2_client_id                text,
+     oauth2_client_secret_enc        bytea,
+     oauth2_scopes                   text,
+     oauth2_token_auth_method        text,
+     oauth2_user_info_token_carrier  text,
+     oauth2_field_map_subject        text,
+     oauth2_field_map_email          text,
+     oauth2_field_map_name           text,
+     oauth2_field_map_school_code    text,
+     oauth2_field_map_school_name    text,
+     oauth2_field_map_department     text,
+     oauth2_field_map_roles          text,
+     admin_roles                     text[],
+     cas_login_url                   text,
+     cas_ticket_validate_url         text,
+     restrict_enabled                boolean,
+     restrict_conditions             jsonb,
+     updated_by  text,
+     updated_at  timestamptz NOT NULL DEFAULT now(),
+     local_admin_mode                text,
+     local_admin_username            text,
+     local_admin_password_enc        bytea,
+     wecom_corp_id                   text,
+     wecom_agent_id                  text,
+     wecom_client_secret_enc         bytea,
+     wecom_scope                     text
+   )`,
+  // 默认限流（开户时写入网关 users.rate_limit；NULL = 不限）
+  // 给「表已存在但缺这两列」的老库补列；新建表已在 DDL 里带这两列，这里是空操作
+  //
+  // ⚠ 顺序要求：这些 ALTER 必须排在 app_config / login_config 的 CREATE TABLE **之后**。
+  // `ADD COLUMN IF NOT EXISTS` 只对列判存，表本身不存在时整条语句会报错；
+  // 一旦排在建表之前，全新库（没有任何 portal 表）会在事务里失败并整体回滚，
+  // 表现是「门户起来了但读不到配置：relation portal.app_config does not exist」。
+  `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_rpm integer`,
+  `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_tpm integer`,
+  // 登录数据统计总开关：缺省 NULL（= 关闭）。关闭后两站不采集、网关不出接口、菜单不展示。
+  `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS activity_enabled boolean`,
+  // 部署管理员（引导期账号密码登录）从「只能环境变量」改为「可界面配置」。
+  // 归属 login 分区，所以加在 login_config 上，不是 app_config。
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_mode text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_username text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_password_enc bytea`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_salt text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_iterations integer`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_stored_key text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_server_key text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_verifier_updated_at timestamptz`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS oauth2_field_map_department text`,
+  // 角色自动同步管理员：登录用户角色命中配置值时加入管理员名单（只增不删）
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS admin_roles text[]`,
+  // 企业微信（自建应用）登录：Secret 只存 AES-GCM 密文；scope 默认 snsapi_base 由代码层提供，
+  // 列留空表示未配置，便于部署种子按「只补空值」写入。
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS wecom_corp_id text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS wecom_agent_id text`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS wecom_client_secret_enc bytea`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS wecom_scope text`,
+  // 配置变更审计：只存键名、动作与脱敏提示，永不存明文/密文
+  `CREATE TABLE IF NOT EXISTS ${SHARED_SCHEMA}.config_audit (
+     id         bigserial PRIMARY KEY,
+     key        text NOT NULL,
+     action     text NOT NULL,
+     value_hint text,
+     actor_sub  text,
+     actor_ip   text,
+     created_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  // 登录事件与页面访问表：由共享包 `packages/portal-activity` 单一维护，
+  // 两站展开同一份语句，避免手写两份 DDL 时漏改一侧。
+  ...ACTIVITY_SCHEMA_STATEMENTS,
+];
+
+
 export const PORTAL_SCHEMA_STATEMENTS: readonly string[] = [
-  // 共享层（portal_shared）的 DDL 抽在 shared-schema.ts：两侧逐字相同，改一处必须同步另一处
-  ...SHARED_SCHEMA_STATEMENTS,
+  ...SHARED_TABLE_STATEMENTS,
   `CREATE SCHEMA IF NOT EXISTS ${OWN_SCHEMA}`,
   `CREATE TABLE IF NOT EXISTS ${OWN_SCHEMA}.activity_configs (
      id          text PRIMARY KEY,
@@ -47,6 +185,8 @@ export const PORTAL_SCHEMA_STATEMENTS: readonly string[] = [
      points      integer NOT NULL,
      period      text NOT NULL,
      summary     jsonb NOT NULL DEFAULT '[]'::jsonb,
+     grant_mode  text,
+     model_ids   jsonb NOT NULL DEFAULT '[]'::jsonb,
      badge       text,
      cta_label   text,
      starts_on   text,
@@ -59,6 +199,57 @@ export const PORTAL_SCHEMA_STATEMENTS: readonly string[] = [
      created_at  timestamptz NOT NULL DEFAULT now(),
      updated_at  timestamptz NOT NULL DEFAULT now()
    )`,
+  `ALTER TABLE ${OWN_SCHEMA}.activity_configs ADD COLUMN IF NOT EXISTS grant_mode text`,
+  `ALTER TABLE ${OWN_SCHEMA}.activity_configs ADD COLUMN IF NOT EXISTS model_ids jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  // 成员账号申请单（原成员站 `portal_member.member_applications`，一行一张单）
+  `CREATE TABLE IF NOT EXISTS ${OWN_SCHEMA}.member_applications (
+     id                      text PRIMARY KEY,
+     applicant_sub           text NOT NULL,
+     applicant_name          text NOT NULL,
+     user_id                 integer NOT NULL,
+     member_name             text NOT NULL,
+     email                   text NOT NULL,
+     country_code            text NOT NULL,
+     phone                   text NOT NULL,
+     department_path         text NOT NULL DEFAULT '',
+     resolved_node_id        integer,
+     resolved_node_path      text,
+     remark                  text NOT NULL DEFAULT '',
+     status                  text NOT NULL,
+     uin                     text,
+     error_code              text,
+     error_message           text,
+     tencent_request_id      text,
+     review_note             text,
+     reviewed_by             text,
+     reviewed_at             text,
+     provisioning_started_at text,
+     removing_started_at     text,
+     deleted_at              text,
+     delete_request_id       text,
+     delete_error            text,
+     last_attempt_at         text,
+     revision                integer NOT NULL DEFAULT 0,
+     events                  jsonb NOT NULL DEFAULT '[]'::jsonb,
+     created_at              text NOT NULL,
+     updated_at              text NOT NULL
+   )`,
+  // 已存在的旧表不会随 CREATE TABLE IF NOT EXISTS 补列，这里幂等补上 revision
+  `ALTER TABLE ${OWN_SCHEMA}.member_applications ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0`,
+  // 删除成员账号（active → removing → deleted）
+  `ALTER TABLE ${OWN_SCHEMA}.member_applications ADD COLUMN IF NOT EXISTS removing_started_at text`,
+  `ALTER TABLE ${OWN_SCHEMA}.member_applications ADD COLUMN IF NOT EXISTS deleted_at text`,
+  `ALTER TABLE ${OWN_SCHEMA}.member_applications ADD COLUMN IF NOT EXISTS delete_request_id text`,
+  `ALTER TABLE ${OWN_SCHEMA}.member_applications ADD COLUMN IF NOT EXISTS delete_error text`,
+  `CREATE INDEX IF NOT EXISTS idx_portal_member_applications_sub ON ${OWN_SCHEMA}.member_applications (applicant_sub)`,
+  // 一人一单：业务上必然唯一（提交前按 applicant_sub 查重 + advisory lock），
+  // 这里补数据库兜底，避免并发/历史数据出现同一人多行导致 findBySub 只取第一条。
+  // 先清理重复行（保留最近更新的一条），否则唯一索引会建失败并让进程启动即崩。
+  `DELETE FROM ${OWN_SCHEMA}.member_applications a
+     USING ${OWN_SCHEMA}.member_applications b
+     WHERE a.applicant_sub = b.applicant_sub
+       AND (a.updated_at < b.updated_at OR (a.updated_at = b.updated_at AND a.id < b.id))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uk_portal_member_applications_sub ON ${OWN_SCHEMA}.member_applications (applicant_sub)`,
 ];
 
 /**
@@ -204,7 +395,7 @@ export function buildStructuredConfigMigrationSql(): { app: string; login: strin
       APP_CONFIG_TABLE,
       LEGACY_APP_CONFIG_TABLE,
       APP_FIELD_NAMES,
-      ['currency']
+      ['tencent', 'currency']
     ),
     login: legacyInsertSql(
       LOGIN_CONFIG_TABLE,
@@ -255,6 +446,9 @@ async function createSchema(): Promise<void> {
     // 废弃索引清理必须放在迁移标记的提前返回之前：老库早已打过标记，
     // 放到后面就永远跑不到，那个索引会一直留着继续吃写入。
     for (const sql of ACTIVITY_OBSOLETE_INDEX_STATEMENTS) await db.query(sql);
+    // 三 schema → portal 的一次性合并。必须放在结构化迁移标记的提前返回之前：
+    // 老库早就打过那个标记，放后面会让合并永远跑不到。
+    await migrateLegacySchemas(db, { log: (message) => console.info(message) });
     if (await readSetting(db, STRUCTURED_MIGRATION_MARKER)) return;
 
     const [appEav, loginEav] = await Promise.all([

@@ -191,7 +191,8 @@
 			"loginActivity": "로그인 현황",
 			"config": "설정",
 			"adminApiKeys": "통합 키",
-			"maintenance": "점검 모드"
+			"maintenance": "점검 모드",
+			"departmentUsage": "부서별 사용량"
 		},
 		"version": "v{version}"
 	},
@@ -2738,7 +2739,10 @@
 			"metadataJson": "Metadata JSON",
 			"rateLimitRpm": "속도 제한 (RPM)",
 			"rateLimitTpm": "제한(TPM)",
-			"rateLimitMaxConcurrency": "속도 제한(최대 동시 실행 수)"
+			"rateLimitMaxConcurrency": "속도 제한(최대 동시 실행 수)",
+			"username": "로컬 계정",
+			"initialPassword": "초기 비밀번호",
+			"departmentPath": "부서 경로 (예: 공과대학/소프트웨어)"
 		},
 		"placeholders": {
 			"rateLimitRpm": "비우면 무제한",
@@ -2906,6 +2910,38 @@
 			"amountInvalid": "유효한 할당량 숫자를 입력하세요",
 			"metadataObject": "메타데이터는 올바른 JSON 객체여야 합니다",
 			"invalid": "입력 내용을 확인하세요"
+		},
+		"importUsers": "사용자 가져오기",
+		"importHelp": "CSV를 붙여넣으세요. 첫 줄은 헤더입니다. 열: username,name,email,department_path,initial_password.",
+		"localAccount": "로컬 계정",
+		"department": "부서",
+		"saveDepartment": "부서 저장",
+		"resetPassword": "비밀번호 재설정",
+		"newPassword": "새 비밀번호",
+		"resetPasswordDone": "비밀번호를 재설정했습니다. 다음 로그인 시 변경이 필요합니다",
+		"noDepartment": "미지정",
+		"departmentTree": {
+			"allUsers": "전체 사용자",
+			"newChild": "하위 부서 추가",
+			"search": "부서 검색",
+			"searchPlaceholder": "부서 검색",
+			"addUnder": "‘{parent}’ 아래에 추가",
+			"rootName": "루트 부서",
+			"renameTitle": "부서 이름 변경",
+			"rename": "이름 변경",
+			"move": "이동",
+			"moveTitle": "‘{name}’ 이동 위치",
+			"moveTarget": "대상 부서",
+			"remove": "삭제",
+			"confirmRemove": "삭제 확인",
+			"collapse": "접기",
+			"expand": "펼치기",
+			"noMatch": "일치하는 부서가 없습니다",
+			"cancel": "취소",
+			"submit": "저장",
+			"loadFailed": "부서를 불러오지 못했습니다",
+			"operationFailed": "작업에 실패했습니다",
+			"countWithDescendants": "하위 부서 포함 사용자 수"
 		}
 	},
 	"oauthAccessTokensPage": {
@@ -3363,6 +3399,7 @@
 			"cacheTokens": "Cache read / cache write Tokens",
 			"standardCatalogPrice": "카탈로그 금액(사용량 × 요청 시점의 카탈로그 단가)",
 			"chargedUserBudget": "청구 금액",
+			"chargedGrant": "지급 풀 차감",
 			"meteredSupplierCost": "원가 금액",
 			"unknown": "알 수 없음"
 		},
@@ -3539,7 +3576,11 @@
 			"key_deleted": "키 삭제",
 			"user_created": "사용자 생성",
 			"user_deleted": "사용자 삭제",
-			"wallet_credit": "월렛 적립"
+			"wallet_credit": "월렛 적립",
+			"local_account_created": "로컬 계정 생성",
+			"local_password_reset": "비밀번호 재설정",
+			"local_password_changed": "비밀번호 변경",
+			"department_changed": "부서 변경"
 		},
 		"sourceChannels": {
 			"gateway_usage": "게이트웨이 사용량",
@@ -3554,7 +3595,8 @@
 			"admin_user_key": "사용자 키",
 			"admin_wallet": "월렛 적립",
 			"usage_charge": "레거시 사용량 과금",
-			"period_reset": "레거시 주기 재설정"
+			"period_reset": "레거시 주기 재설정",
+			"local_auth": "포털 비밀번호 변경"
 		},
 		"actorTypes": {
 			"system": "시스템",

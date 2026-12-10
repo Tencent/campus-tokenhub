@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { appPath } from '@/lib/paths';
-import type { ClaimPeriod, TokenActivityConfig } from '@/lib/activities/types';
+import type { ClaimPeriod, GrantMode, TokenActivityConfig } from '@/lib/activities/types';
 import { ActivityPreview } from './ActivityPreview';
 
 type Draft = {
@@ -20,6 +20,11 @@ type SaveResponse = {
   degraded?: boolean;
   error?: string;
 };
+
+const GRANT_MODE_OPTIONS: { value: GrantMode; label: string }[] = [
+  { value: 'wallet', label: '到账永久额度（不过期）' },
+  { value: 'modelDaily', label: '按模型每日赠送（当天有效，次日 00:00 清零）' },
+];
 
 const PERIOD_OPTIONS: { value: ClaimPeriod; label: string }[] = [
   { value: 'once', label: '活动期内一次' },
@@ -73,10 +78,13 @@ export function ActivityConfigEditor({
   initial,
   managed,
   degraded,
+  modelOptions = [],
 }: {
   initial: TokenActivityConfig[];
   managed: boolean;
   degraded: boolean;
+  /** 可选模型（网关目录）；读不到时为空数组，页面会提示先维护模型 */
+  modelOptions?: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [items, setItems] = useState<Draft[]>(() => initial.map((item) => toDraft(item, true)));
@@ -283,6 +291,64 @@ export function ActivityConfigEditor({
                       ))}
                     </select>
                   </Field>
+
+                  <Field label="发放方式" hint="按模型赠送的额度只在当天有效，未用完次日 00:00 作废">
+                    <select
+                      className={INPUT_CLASS}
+                      value={value.grantMode ?? 'wallet'}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const next = event.target.value as GrantMode;
+                        patch(item.key, {
+                          grantMode: next,
+                          modelIds: next === 'modelDaily' ? value.modelIds ?? [] : undefined,
+                        });
+                      }}
+                    >
+                      {GRANT_MODE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  {(value.grantMode ?? 'wallet') === 'modelDaily' && (
+                    <Field label="适用模型" hint="勾选的模型共享这一笔额度，其它模型不消耗">
+                      <div className="max-h-44 overflow-auto rounded-control border border-line bg-white p-2">
+                        {modelOptions.length === 0 ? (
+                          <p className="px-1 py-2 text-[11px] leading-4 text-ink-500">
+                            读不到模型列表，请确认网关已配置模型与对话路由
+                          </p>
+                        ) : (
+                          modelOptions.map((option) => {
+                            const checked = (value.modelIds ?? []).includes(option.id);
+                            return (
+                              <label
+                                key={option.id}
+                                className="flex items-center gap-2 rounded px-1 py-1 text-[12px] leading-5 text-ink-700 hover:bg-cream-100"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={busy}
+                                  onChange={() => {
+                                    const current = value.modelIds ?? [];
+                                    const next = checked
+                                      ? current.filter((id) => id !== option.id)
+                                      : [...current, option.id];
+                                    patch(item.key, { modelIds: next });
+                                  }}
+                                />
+                                <span className="font-mono">{option.id}</span>
+                                <span className="truncate text-ink-500">{option.name}</span>
+                              </label>
+                            );
+                          })
+                        )}
+                      </div>
+                    </Field>
+                  )}
 
                   <Field label="开始日期（含当天）" hint="留空表示不限">
                     <input

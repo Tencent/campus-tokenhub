@@ -5,6 +5,7 @@
  * 最终扣费禁止用字节估算冒充 token；缺上游 token usage 时计 0 并审计。
  */
 import type { GatewayRepositories, UpstreamProtocol } from '@octafuse/core';
+import { EMPTY_GRANT_PLAN, planModelGrantCharge } from './model-grant-charge';
 import {
 	buildAudioTokenPrecheckUsage,
 	buildSpeechTokenPrecheckUsage,
@@ -38,7 +39,7 @@ import {
 	getUserChargedCostFactorMode,
 	snapshotToJson,
 	snapshotWithOverrides,
-	splitChargeFromBudgetSnapshot,
+	splitChargeFromGrantSnapshot,
 	userRowToSnapshot,
 	type AudioTokenUsage,
 	type AudioPerSecondPricingConfig,
@@ -717,7 +718,11 @@ export async function recordAudioUsage(params: RecordAudioUsageParams): Promise<
 		? await getUserBudgetSnapshot(params.repos, params.userId)
 		: null;
 	const beforeSpent = userSnapshot?.budgetSpent ?? 0;
-	const split = splitChargeFromBudgetSnapshot(userSnapshot, chargedCost);
+	// 赠送池优先（媒体路径拿不到请求开始时刻，按记账时刻定业务日，跨 00:00 属已知边界）
+	const grantPlan = shouldChargeBudget
+		? await planModelGrantCharge(params.repos, params.userId, params.modelId, chargedCost, new Date())
+		: EMPTY_GRANT_PLAN;
+	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromGrant);
 	const userRow = shouldChargeBudget ? await params.repos.users.getById(params.userId) : null;
 	const afterSpentVal = split.afterPeriodSpent;
 	let usageSnaps: { before: string; after: string; changed: string | null } | null = null;
@@ -837,6 +842,7 @@ export async function recordAudioUsage(params: RecordAudioUsageParams): Promise<
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		grantAllocations: grantPlan.allocations,
 		audit: {
 			apiKeyId: params.apiKeyId,
 			eventType: 'usage_charge',

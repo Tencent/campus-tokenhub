@@ -1,5 +1,5 @@
 /**
- * 运营活动配置的持久化：门户自己的 `portal_assign.activity_configs` 表（一行一个活动）。
+ * 运营活动配置的持久化：门户自己的 `portal.activity_configs` 表（一行一个活动）。
  *
  * 背景：早期版本把整份活动列表塞进网关 `system_config` 的 `ACTIVITY_CONFIG` 键，
  * 一份 JSON 字符串既不好查也不好改。现在改为独立表，并通过网关 Admin API
@@ -15,7 +15,7 @@ import { readSystemConfig } from '@/lib/onboarding/gateway-state';
 import { getDb, withTransaction, type Db } from '@/lib/db/portal-db';
 import { ensurePortalSchema, readSetting, writeSetting } from '@/lib/db/portal-schema';
 import { ACTIVITY_CONFIG } from './config';
-import type { ClaimPeriod, TokenActivityConfig } from './types';
+import type { ClaimPeriod, GrantMode, TokenActivityConfig } from './types';
 
 /** 迁移用：旧配置在网关 `system_config` 里的键名 */
 export const ACTIVITY_CONFIG_KEY = 'ACTIVITY_CONFIG';
@@ -30,6 +30,9 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const CLAIM_PERIODS: readonly ClaimPeriod[] = ['once', 'daily', 'weekly', 'monthly'];
+
+/** 发放方式白名单；缺省按永久额度（老配置保存一次不会被改成按模型发放） */
+export const GRANT_MODES: readonly GrantMode[] = ['wallet', 'modelDaily'];
 
 /** 配置校验失败：消息是给管理员看的，直接透到页面提示 */
 export class ActivityConfigError extends Error {
@@ -105,6 +108,19 @@ function readWeekdays(value: unknown): number[] | undefined {
   return unique.length > 0 ? unique : undefined;
 }
 
+/** 适用模型：非空字符串数组，去重后返回 */
+function readModelIds(value: unknown, title: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new ActivityConfigError(`「${title}」选择「按模型每日赠送」时必须指定适用模型`);
+  }
+  const ids = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) {
+    throw new ActivityConfigError(`「${title}」选择「按模型每日赠送」时必须指定适用模型`);
+  }
+  return unique;
+}
+
 /** 单个活动：校验 + 归一化（去掉未知字段、裁剪空白） */
 export function normalizeActivity(value: unknown): TokenActivityConfig {
   const record = asRecord(value);
@@ -133,7 +149,23 @@ export function normalizeActivity(value: unknown): TokenActivityConfig {
     throw new ActivityConfigError(`「${title}」的结束日期不能早于开始日期`);
   }
 
+  const grantModeRaw = record.grantMode === undefined ? 'wallet' : String(record.grantMode).trim();
+  const grantMode = grantModeRaw as GrantMode;
+  if (!GRANT_MODES.includes(grantMode)) {
+    throw new ActivityConfigError(`「${title}」的发放方式不合法`);
+  }
+
   const activity: TokenActivityConfig = { id, title, points, period, summary: readSummary(record.summary) };
+  // 缺省的「永久额度」不落字段，保持与历史配置逐字段一致（老配置保存一次不会被改写）
+  if (grantMode === 'modelDaily') activity.grantMode = grantMode;
+
+  if (grantMode === 'modelDaily') {
+    const modelIds = readModelIds(record.modelIds, title);
+    activity.modelIds = modelIds;
+  } else if (Array.isArray(record.modelIds) && record.modelIds.length > 0) {
+    // 永久额度模式不保留模型范围，避免旧值误导管理员
+    throw new ActivityConfigError(`「${title}」使用永久额度发放时不应配置适用模型`);
+  }
 
   const badge = readOptionalText(record.badge, '角标', 12);
   if (badge) activity.badge = badge;
@@ -191,6 +223,8 @@ type ActivityRow = {
   points: number;
   period: string;
   summary: string[] | null;
+  grant_mode: string | null;
+  model_ids: string[] | null;
   badge: string | null;
   cta_label: string | null;
   starts_on: string | null;
@@ -209,6 +243,11 @@ function rowToActivity(row: ActivityRow): TokenActivityConfig {
     period: row.period as ClaimPeriod,
     summary: Array.isArray(row.summary) ? row.summary.map((line) => String(line)) : [],
   };
+  activity.grantMode = row.grant_mode === 'modelDaily' ? 'modelDaily' : 'wallet';
+  activity.modelIds =
+    activity.grantMode === 'modelDaily' && Array.isArray(row.model_ids)
+      ? row.model_ids.map((item) => String(item))
+      : [];
   if (row.badge) activity.badge = row.badge;
   if (row.cta_label) activity.ctaLabel = row.cta_label;
   if (row.closed_hint) activity.closedHint = row.closed_hint;
@@ -223,10 +262,10 @@ function rowToActivity(row: ActivityRow): TokenActivityConfig {
 }
 
 const INSERT_ACTIVITY = `
-  INSERT INTO portal_assign.activity_configs (
-    id, title, points, period, summary, badge, cta_label,
+  INSERT INTO portal.activity_configs (
+    id, title, points, period, summary, grant_mode, model_ids, badge, cta_label,
     starts_on, ends_on, weekdays, closed_hint, featured, enabled, sort_order
-  ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10::smallint[], $11, $12, $13, $14)`;
+  ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10, $11, $12::smallint[], $13, $14, $15, $16)`;
 
 const INSERT_ACTIVITY_IGNORE = `${INSERT_ACTIVITY} ON CONFLICT (id) DO NOTHING`;
 
@@ -237,6 +276,8 @@ function insertParams(activity: TokenActivityConfig, sortOrder: number): unknown
     activity.points,
     activity.period,
     JSON.stringify(activity.summary),
+    activity.grantMode ?? 'wallet',
+    JSON.stringify(activity.grantMode === 'modelDaily' ? activity.modelIds ?? [] : []),
     activity.badge ?? null,
     activity.ctaLabel ?? null,
     activity.startsOn ?? null,
@@ -305,7 +346,7 @@ async function seedFromLegacy(): Promise<void> {
   await withTransaction(async (tx) => {
     if (await readSetting(tx, ACTIVITY_SEEDED_KEY)) return;
     const { rows } = await tx.query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM portal_assign.activity_configs'
+      'SELECT count(*)::int AS count FROM portal.activity_configs'
     );
     if ((rows[0]?.count ?? 0) === 0) {
       for (const [index, activity] of imported.entries()) {
@@ -325,9 +366,9 @@ const pgRepo: ActivityConfigRepo = {
   async list(): Promise<TokenActivityConfig[]> {
     const db = await readyDb();
     const { rows } = await db.query<ActivityRow>(
-      `SELECT id, title, points, period, summary, badge, cta_label,
+      `SELECT id, title, points, period, summary, grant_mode, model_ids, badge, cta_label,
               starts_on, ends_on, weekdays, closed_hint, featured, enabled
-         FROM portal_assign.activity_configs
+         FROM portal.activity_configs
         ORDER BY sort_order, created_at, id`
     );
     return rows.map(rowToActivity);
@@ -336,7 +377,7 @@ const pgRepo: ActivityConfigRepo = {
   async replaceAll(activities: TokenActivityConfig[]): Promise<void> {
     await readyDb();
     await withTransaction(async (tx) => {
-      await tx.query('DELETE FROM portal_assign.activity_configs');
+      await tx.query('DELETE FROM portal.activity_configs');
       for (const [index, activity] of activities.entries()) {
         // 覆盖写：先删后插，等价于整份替换；ID 仍按主键约束保证唯一
         await tx.query(INSERT_ACTIVITY, insertParams(activity, index));

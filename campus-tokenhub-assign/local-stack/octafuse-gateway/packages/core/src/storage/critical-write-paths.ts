@@ -140,19 +140,33 @@ export async function insertRequestUsageAndChargeTx(
 		chargedCost: number;
 		/** 本次从永久池扣掉的部分；缺省 0（整笔走周期） */
 		chargedFromWallet?: number;
+		/**
+		 * 本次计划从「按模型每日赠送池」扣掉的部分，按顺序逐笔条件扣减。
+		 * 只有 Postgres 驱动会真正扣；其余驱动在下方统一并入永久池，保证总额不变。
+		 */
+		grantAllocations?: readonly { grantId: string; amount: number }[];
 		audit: Omit<InsertUserBudgetAuditLogParams, 'id' | 'afterSpent' | 'deltaSpent'>;
 	}
 ): Promise<void> {
 	const client = resolveDatabaseClient(storage);
+	const grantTotal = (params.grantAllocations ?? []).reduce((sum, item) => sum + item.amount, 0);
+	const effective =
+		client.driver === 'postgres' || grantTotal <= 0
+			? params
+			: {
+					...params,
+					grantAllocations: [],
+					chargedFromWallet: (params.chargedFromWallet ?? 0) + grantTotal,
+				};
 	if (client.driver === 'd1') {
-		await insertRequestUsageAndChargeTxD1(client, params);
+		await insertRequestUsageAndChargeTxD1(client, effective);
 		return;
 	}
 	if (client.driver === 'mysql') {
-		await insertRequestUsageAndChargeTxMy(client, params);
+		await insertRequestUsageAndChargeTxMy(client, effective);
 		return;
 	}
-	await insertRequestUsageAndChargeTxPg(client, params);
+	await insertRequestUsageAndChargeTxPg(client, effective);
 }
 
 /** 原子写入预算转换结果并插入审计（Admin budget transition）。 */

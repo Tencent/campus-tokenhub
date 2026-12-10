@@ -3,6 +3,7 @@ import { requireCurrentSession } from '@/lib/auth/current';
 import { canManageActivities } from '@/lib/activities/access';
 import { readActivityConfig } from '@/lib/activities/store';
 import { ActivityConfigEditor } from '@/components/activities/ActivityConfigEditor';
+import { listChatModels } from '@/lib/gateway/catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,10 @@ export default async function ActivitiesPage() {
   if (!(await canManageActivities(session))) redirect('/overview');
 
   const { activities, managed, degraded } = await readActivityConfig();
+  // 模型列表只用于「按模型每日赠送」的勾选；读不到不阻断配置页
+  const modelOptions = await listChatModels()
+    .then((models) => models.map((model) => ({ id: model.id, name: model.name })))
+    .catch(() => []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -23,7 +28,12 @@ export default async function ActivitiesPage() {
         </p>
       </header>
 
-      <ActivityConfigEditor initial={activities} managed={managed} degraded={degraded} />
+      <ActivityConfigEditor
+        initial={activities}
+        managed={managed}
+        degraded={degraded}
+        modelOptions={modelOptions}
+      />
     </div>
   );
 }

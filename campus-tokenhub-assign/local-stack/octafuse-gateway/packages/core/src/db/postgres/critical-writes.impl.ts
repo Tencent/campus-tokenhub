@@ -28,6 +28,7 @@ import { toUserAuditLogDrizzleInsert } from '../user-audit-drizzle-insert';
 import { roundGatewayMoney } from '../../lib/money-precision';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import { nowIso, parseMoney } from '../../storage/critical-write-paths-utils';
+import { consumeModelGrant } from './model-grants.impl';
 import {
 	apiKeysTable as pgApiKeysTable,
 	apiKeyRequestLogsTable as pgRequestLogsTable,
@@ -196,18 +197,37 @@ export async function insertRequestUsageAndChargeTxPg(
 		beforeSpent: number;
 		chargedCost: number;
 		chargedFromWallet?: number;
+		grantAllocations?: readonly { grantId: string; amount: number }[];
 		audit: Omit<InsertUserBudgetAuditLogParams, 'id' | 'afterSpent' | 'deltaSpent'>;
 	}
 ): Promise<void> {
 	const charged = roundGatewayMoney(params.chargedCost);
-	const fromWallet = roundGatewayMoney(params.chargedFromWallet ?? params.requestLog.chargedWalletCost ?? 0);
-	const fromBudget = roundGatewayMoney(charged - fromWallet);
-	const afterSpent = roundGatewayMoney(params.beforeSpent + fromBudget);
-	// 日志行的 created_at 允许调用方显式指定（与正文表共用同一时间戳，保证点查命中同一分区）；
-	// last_used_at / users.updated_at / 审计时间仍取当前时刻，避免调用方传入旧时间导致时间倒流。
 	const createdAt = params.requestLog.createdAt ?? nowIso();
 	const now = nowIso();
 	await client.drizzle.transaction(async (tx) => {
+		// 赠送池先扣：条件更新失败（并发被吃掉）的部分回落到永久池，保证「总额 = charged」
+		const plannedGrant = params.shouldChargeBudget
+			? roundGatewayMoney((params.grantAllocations ?? []).reduce((sum, item) => sum + item.amount, 0))
+			: 0;
+		let fromGrant = 0;
+		if (params.shouldChargeBudget) {
+			for (const allocation of params.grantAllocations ?? []) {
+				const consumed = await consumeModelGrant(tx, allocation.grantId, allocation.amount);
+				if (consumed) {
+					fromGrant = roundGatewayMoney(fromGrant + allocation.amount);
+				}
+			}
+		}
+		const plannedWallet = params.shouldChargeBudget
+			? roundGatewayMoney(params.chargedFromWallet ?? params.requestLog.chargedWalletCost ?? 0)
+			: 0;
+		const grantFallback = roundGatewayMoney(plannedGrant - fromGrant);
+		const fromWallet = roundGatewayMoney(
+			Math.min(plannedWallet + grantFallback, Math.max(0, charged - fromGrant))
+		);
+		const fromBudget = roundGatewayMoney(charged - fromGrant - fromWallet);
+		const afterSpent = roundGatewayMoney(params.beforeSpent + fromBudget);
+
 		await tx.insert(pgRequestLogsTable).values({
 			id: params.requestLog.id,
 			userId: params.requestLog.userId,
@@ -239,6 +259,7 @@ export async function insertRequestUsageAndChargeTxPg(
 			standardCost: String(roundGatewayMoney(params.requestLog.standardCost)),
 			chargedCost: String(roundGatewayMoney(params.requestLog.chargedCost)),
 			chargedWalletCost: String(fromWallet),
+			chargedGrantCost: String(fromGrant),
 			routeGroup: params.requestLog.routeGroup,
 			status: params.requestLog.status,
 			latencyMs: params.requestLog.latencyMs ?? null,

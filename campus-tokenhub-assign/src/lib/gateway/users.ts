@@ -87,6 +87,7 @@ export async function provisionUser(
         budget_max: cfg.defaults.budgetMax,
         budget_period: cfg.defaults.budgetPeriod,
         // 只在网关「真正建号」时生效；已存在用户原样返回，不会覆盖管理员后来调过的限流
+        ...(identity.department ? { department_path: identity.department, department_match_only: true } : {}),
         ...(rateLimit ? { rate_limit: rateLimit } : {}),
       },
     });
@@ -225,4 +226,30 @@ export async function searchGatewayUsers(
   const total = users.length;
 
   return { users: users.slice(0, limit), total };
+}
+
+/** 当日按模型赠送池（`GET /api/admin/users/:id/model-grants`，时间字段为 ISO 串） */
+export type GatewayModelGrant = {
+  id: string;
+  business_day: string;
+  model_ids: string[];
+  granted: number;
+  spent: number;
+  expires_at: string;
+};
+
+/**
+ * 读用户当前有效的按模型赠送池。
+ *
+ * 只在 Postgres 部署有数据；其它驱动网关返回空数组。
+ * 读取失败由调用方降级（概览隐藏赠送区块，不影响主额度展示）。
+ */
+export async function listUserModelGrants(
+  userId: string,
+  client: GatewayClient = getGatewayClient()
+): Promise<GatewayModelGrant[]> {
+  const response = await client.admin<{ data?: GatewayModelGrant[] }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/model-grants`
+  );
+  return Array.isArray(response?.data) ? response.data : [];
 }

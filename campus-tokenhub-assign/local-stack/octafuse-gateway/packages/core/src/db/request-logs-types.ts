@@ -50,6 +50,8 @@ export type InsertRequestLogParams = {
 	chargedCost: number;
 	/** 本次从永久池扣掉的部分；缺省 0 */
 	chargedWalletCost?: number;
+	/** 本次从按模型每日赠送池扣掉的部分；缺省 0（仅 Postgres 会写） */
+	chargedGrantCost?: number;
 	routeGroup: string;
 	status: 'success' | 'error' | 'incomplete' | 'cancelled';
 	latencyMs: number | null;

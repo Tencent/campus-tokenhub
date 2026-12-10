@@ -191,7 +191,8 @@
 			"loginActivity": "Sign-in activity",
 			"config": "Config",
 			"adminApiKeys": "Integration Keys",
-			"maintenance": "Maintenance"
+			"maintenance": "Maintenance",
+			"departmentUsage": "Department usage"
 		},
 		"version": "v{version}"
 	},
@@ -2738,7 +2739,10 @@
 			"metadataJson": "Metadata JSON",
 			"rateLimitRpm": "Rate limit (RPM)",
 			"rateLimitTpm": "Rate limit (TPM)",
-			"rateLimitMaxConcurrency": "Rate limit (max concurrency)"
+			"rateLimitMaxConcurrency": "Rate limit (max concurrency)",
+			"username": "Username",
+			"initialPassword": "Initial password",
+			"departmentPath": "Department path (e.g. Engineering/Software)"
 		},
 		"placeholders": {
 			"rateLimitRpm": "Empty = unlimited",
@@ -2906,6 +2910,38 @@
 			"amountInvalid": "Enter a valid quota amount",
 			"metadataObject": "Metadata must be a valid JSON object",
 			"invalid": "Check the form values"
+		},
+		"importUsers": "Import users",
+		"importHelp": "Paste CSV rows with a header line; columns: username,name,email,department_path,initial_password.",
+		"localAccount": "Local account",
+		"department": "Department",
+		"saveDepartment": "Save department",
+		"resetPassword": "Reset password",
+		"newPassword": "New password",
+		"resetPasswordDone": "Password reset; a password change is required at next sign-in",
+		"noDepartment": "Unassigned",
+		"departmentTree": {
+			"allUsers": "All users",
+			"newChild": "New sub-department",
+			"search": "Search departments",
+			"searchPlaceholder": "Search departments",
+			"addUnder": "New under “{parent}”",
+			"rootName": "Root department",
+			"renameTitle": "Rename department",
+			"rename": "Rename",
+			"move": "Move to",
+			"moveTitle": "Move “{name}” to",
+			"moveTarget": "Target department",
+			"remove": "Delete",
+			"confirmRemove": "Confirm delete",
+			"collapse": "Collapse",
+			"expand": "Expand",
+			"noMatch": "No matching department",
+			"cancel": "Cancel",
+			"submit": "Save",
+			"loadFailed": "Failed to load departments",
+			"operationFailed": "Operation failed",
+			"countWithDescendants": "Users including sub-departments"
 		}
 	},
 	"oauthAccessTokensPage": {
@@ -3363,6 +3399,7 @@
 			"cacheTokens": "Cache read / cache write tokens",
 			"standardCatalogPrice": "Catalog amount (usage × catalog unit prices at request time)",
 			"chargedUserBudget": "Billing amount",
+			"chargedGrant": "Grant pool charged",
 			"meteredSupplierCost": "Cost amount",
 			"unknown": "Unknown"
 		},
@@ -3539,7 +3576,11 @@
 			"key_deleted": "Key deleted",
 			"user_created": "User created",
 			"user_deleted": "User deleted",
-			"wallet_credit": "Wallet credit"
+			"wallet_credit": "Wallet credit",
+			"local_account_created": "Local account created",
+			"local_password_reset": "Password reset",
+			"local_password_changed": "Password changed",
+			"department_changed": "Department changed"
 		},
 		"sourceChannels": {
 			"gateway_usage": "Gateway usage",
@@ -3554,7 +3595,8 @@
 			"admin_user_key": "Admin user key",
 			"admin_wallet": "Admin wallet",
 			"usage_charge": "Legacy usage charge",
-			"period_reset": "Legacy period reset"
+			"period_reset": "Legacy period reset",
+			"local_auth": "Portal password change"
 		},
 		"actorTypes": {
 			"system": "System",
