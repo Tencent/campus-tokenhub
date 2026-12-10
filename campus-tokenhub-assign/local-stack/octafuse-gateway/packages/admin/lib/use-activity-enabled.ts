@@ -3,7 +3,7 @@
 /**
  * 「登录数据统计」功能开关（前端侧）。
  *
- * 开关存在门户库（`portal_shared.app_config.activity_enabled`），后台通过
+ * 开关存在门户库（`portal.app_config.activity_enabled`），后台通过
  * `/api/admin/portal-activity/enabled` 读取。**缺省关闭**：请求失败、超时、
  * 返回体不合预期，一律按关闭处理——否则一次接口抖动就会把「默认不展示」的入口漏出来。
  *

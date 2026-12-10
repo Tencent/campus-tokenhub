@@ -68,7 +68,7 @@ describe('排行身份关联（G4）', () => {
 
 		assert.match(sql, /ORDER BY le\.occurred_at DESC LIMIT 1/);
 		assert.ok(
-			sql.includes('(SELECT le.name FROM portal_shared.login_events le'),
+			sql.includes('(SELECT le.name FROM portal.login_events le'),
 			'姓名应来自 login_events 的最近一条'
 		);
 	});

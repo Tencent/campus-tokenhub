@@ -6,7 +6,7 @@
 /**
  * 门户活跃度看板的数据层（只读）。
  *
- * 读 `portal_shared.login_events` / `portal_shared.page_views`：
+ * 读 `portal.login_events` / `portal.page_views`（表名走 `portalTable()`，见 `lib/portal-tables.ts`）：
  * - 时间区间按业务时区的自然日对齐，与 `portal-usage` 同一套口径；
  * - `site` 支持 all / assign / member；
  * - 排行的排序与搜索在 SQL 侧执行，返回前 N 条（默认 100，CSV 导出可到 5000）；
@@ -17,6 +17,7 @@
  */
 
 import type { GatewayRepositories } from '@octafuse/core';
+import { portalTable } from '@/lib/portal-tables';
 import {
 	getBusinessTimezone,
 	zonedDatetimeLocalInputToInstant,
@@ -225,22 +226,22 @@ export function assertParamArity(sql: string, values: unknown[], label: string):
 export const KPI_SQL = (site: string) => `
 	WITH l AS (
 		SELECT COUNT(*)::bigint AS logins, COUNT(DISTINCT sub)::bigint AS login_users
-		  FROM portal_shared.login_events
+		  FROM ${portalTable('login_events')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz
 		   AND ${site}
 	), p AS (
 		SELECT COUNT(*)::bigint AS page_views
-		  FROM portal_shared.page_views
+		  FROM ${portalTable('page_views')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz
 		   AND ${site}
 	), act AS (
 		-- 活跃人数 = 两表并集去重后的 sub 数。这里必须用 UNION ALL + COUNT(DISTINCT)：
 		-- 单独的 UNION 会强制 Sort + Unique 去重，30 天窗口 20 万事件时排序溢出磁盘，
 		-- 实测比本写法慢约 20%（431ms → 356ms，500k 登录 / 2M PV）。
-		SELECT sub FROM portal_shared.login_events
+		SELECT sub FROM ${portalTable('login_events')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz AND ${site}
 		UNION ALL
-		SELECT sub FROM portal_shared.page_views
+		SELECT sub FROM ${portalTable('page_views')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz AND ${site}
 	)
 	SELECT l.logins, l.login_users, p.page_views, (SELECT COUNT(DISTINCT sub)::bigint FROM act) AS active_users
@@ -252,13 +253,13 @@ export const TREND_SQL = (site: string) => `
 		SELECT generate_series($1::date, $2::date, interval '1 day')::date AS day
 	), l AS (
 		SELECT (occurred_at AT TIME ZONE $3)::date AS day, COUNT(*)::bigint AS c
-		  FROM portal_shared.login_events
+		  FROM ${portalTable('login_events')}
 		 WHERE occurred_at >= $4::timestamptz AND occurred_at < $5::timestamptz
 		   AND ${site}
 		 GROUP BY 1
 	), p AS (
 		SELECT (occurred_at AT TIME ZONE $3)::date AS day, COUNT(*)::bigint AS c
-		  FROM portal_shared.page_views
+		  FROM ${portalTable('page_views')}
 		 WHERE occurred_at >= $4::timestamptz AND occurred_at < $5::timestamptz
 		   AND ${site}
 		 GROUP BY 1
@@ -286,7 +287,7 @@ export const USERS_SQL = (site: string, sortClause: string) => `
 		       site,
 		       (occurred_at AT TIME ZONE $3)::date AS day,
 		       true AS is_login
-		  FROM portal_shared.login_events
+		  FROM ${portalTable('login_events')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz
 		   AND ${site}
 		UNION ALL
@@ -295,7 +296,7 @@ export const USERS_SQL = (site: string, sortClause: string) => `
 		       site,
 		       (occurred_at AT TIME ZONE $3)::date AS day,
 		       false AS is_login
-		  FROM portal_shared.page_views
+		  FROM ${portalTable('page_views')}
 		 WHERE occurred_at >= $1::timestamptz AND occurred_at < $2::timestamptz
 		   AND ${site}
 	), agg AS (
@@ -309,9 +310,9 @@ export const USERS_SQL = (site: string, sortClause: string) => `
 		 GROUP BY sub
 	), ident AS (
 		SELECT agg.*,
-		       (SELECT le.name FROM portal_shared.login_events le
+		       (SELECT le.name FROM ${portalTable('login_events')} le
 		         WHERE le.sub = agg.sub ORDER BY le.occurred_at DESC LIMIT 1) AS name,
-		       (SELECT le.email FROM portal_shared.login_events le
+		       (SELECT le.email FROM ${portalTable('login_events')} le
 		         WHERE le.sub = agg.sub ORDER BY le.occurred_at DESC LIMIT 1) AS email
 		  FROM agg
 	)
@@ -342,7 +343,7 @@ export async function isPortalActivityEnabled(
 	try {
 		const sql = pgSql(repositories);
 		const rows = (await sql.unsafe(
-			'SELECT activity_enabled FROM portal_shared.app_config LIMIT 1'
+			`SELECT activity_enabled FROM ${portalTable('app_config')} LIMIT 1`
 		)) as { activity_enabled: boolean | null }[];
 		return rows[0]?.activity_enabled === true;
 	} catch {
