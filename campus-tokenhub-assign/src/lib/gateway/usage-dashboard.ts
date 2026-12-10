@@ -1,6 +1,7 @@
 import { getGatewayClient, type GatewayClient } from './client';
 import { getUser } from './users';
 import { getUserLogs, listKeys } from './keys';
+import { keyDisplayName } from '@/lib/portal/key-label';
 import type { GatewayKey, GatewayRequestLog, GatewayUser } from './types';
 
 /** 看板区间：与网关 `/admin/portal-usage/summary` 的白名单一致 */
@@ -348,7 +349,9 @@ export async function getUsageDashboard(
 		seriesByKey: summary?.series_by_key ?? [],
 		keys: keys.map((key) => ({
 			id: key.id,
-			name: key.name ?? key.id,
+			// 展示口径与「我的 API Key」一致：`student-<账号>` 这类内部名换成脱敏 Key，
+			// 用户按 Key 才能把看板与概览对上号。
+			name: keyDisplayName({ id: key.id, name: key.name, key: key.key }),
 			status: key.status,
 			lastUsedAt: key.last_used_at ?? null,
 		})),

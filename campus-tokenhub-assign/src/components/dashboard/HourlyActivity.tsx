@@ -186,13 +186,21 @@ export function HourlyActivity({ points }: { points: HourlyPoint[] }) {
         </div>
       )}
 
+      {total === 0 && (
+        // 空态保留与图表一致的高度：否则整张卡塌成一条标题，看起来像没加载出来
+        <div className="flex h-[132px] flex-col items-center justify-center gap-1 rounded-control bg-cream/50">
+          <p className="text-xs font-medium text-ink-700">这段时间没有调用记录</p>
+          <p className="text-[11px] leading-4 text-ink-500">去「接入指南」发一条测试请求，这里就会出现分布。</p>
+        </div>
+      )}
+
       {total > 0 && (
         <div className="flex justify-between text-[11px] leading-4 text-ink-400">
           <span>00:00</span>
           <span>06:00</span>
           <span>12:00</span>
           <span>18:00</span>
-          <span>23:00</span>
+          <span>24:00</span>
         </div>
       )}
     </section>

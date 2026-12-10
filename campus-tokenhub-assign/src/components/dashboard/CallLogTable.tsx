@@ -192,17 +192,12 @@ export function CallLogTable({
         >
           调用明细暂时读取失败，可以稍后刷新本页；上面的汇总与图表不受影响。
         </div>
-      ) : rows.length === 0 ? (
-        <div className={`${bodyClass} rounded-control bg-cream/50 px-4 py-12 text-center`}>
-          <p className="text-sm font-medium text-ink-900">这段时间没有调用记录</p>
-          <p className="mt-1 text-xs text-ink-500">换个时间区间，或先在「接入指南」里发一条测试请求。</p>
-        </div>
       ) : (
         <div className={`${bodyClass} scroll-x overflow-x-auto`}>
           <table className="w-full min-w-[860px] border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
-                {['时间', '模型', '使用的 Key', '输入 Token', '输出 Token', '消耗算力值', '耗时', '状态', '操作'].map(
+                {['时间', '模型', '使用的 API Key', '输入 Token', '输出 Token', '消耗算力值', '耗时', '状态', '操作'].map(
                   (title) => (
                     <th
                       key={title}
@@ -216,31 +211,49 @@ export function CallLogTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-cream-200 last:border-0">
-                  <td className="whitespace-nowrap px-2 py-3 text-xs leading-5 text-ink-700 first:pl-0">{row.time}</td>
-                  <td className="max-w-[180px] truncate px-2 py-3 text-xs leading-5 text-ink-900">{row.model}</td>
-                  <td className="max-w-[160px] truncate px-2 py-3 text-xs leading-5 text-ink-700">{row.keyName}</td>
-                  <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.inputTokens}</td>
-                  <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.outputTokens}</td>
-                  <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-900">{row.points}</td>
-                  <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.latency}</td>
-                  <td className="px-2 py-3">
-                    <StatusBadge status={row.status} />
-                  </td>
-                  <td className="px-2 py-3 text-right last:pr-0">
-                    <button
-                      type="button"
-                      onClick={() => setOpenId((prev) => (prev === row.id ? null : row.id))}
-                      aria-haspopup="dialog"
-                      aria-expanded={openId === row.id}
-                      className="text-xs leading-5 text-brand-orange transition hover:underline"
-                    >
-                      查看详情
-                    </button>
+              {rows.length === 0 ? (
+                // 空态放在 tbody 里：表头必须保留，否则用户不知道这张表能查哪些字段
+                <tr>
+                  <td colSpan={9} className="px-4 py-12 text-center">
+                    <p className="text-sm font-medium text-ink-900">这段时间没有调用记录</p>
+                    <p className="mt-1 text-xs leading-5 text-ink-500">
+                      换个时间区间，或先在
+                      <Link href="/guide" className="mx-0.5 font-medium text-brand-orange hover:underline">
+                        接入指南
+                      </Link>
+                      里发一条测试请求。
+                    </p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id} className="border-b border-cream-200 last:border-0">
+                    <td className="whitespace-nowrap px-2 py-3 text-xs leading-5 text-ink-700 first:pl-0">{row.time}</td>
+                    <td className="max-w-[180px] truncate px-2 py-3 text-xs leading-5 text-ink-900">{row.model}</td>
+                    <td className="max-w-[180px] truncate px-2 py-3 text-xs leading-5 text-ink-700" title={row.keyName}>
+                      {row.keyName}
+                    </td>
+                    <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.inputTokens}</td>
+                    <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.outputTokens}</td>
+                    <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-900">{row.points}</td>
+                    <td className="px-2 py-3 text-xs leading-5 tabular-nums text-ink-700">{row.latency}</td>
+                    <td className="px-2 py-3">
+                      <StatusBadge status={row.status} />
+                    </td>
+                    <td className="px-2 py-3 text-right last:pr-0">
+                      <button
+                        type="button"
+                        onClick={() => setOpenId((prev) => (prev === row.id ? null : row.id))}
+                        aria-haspopup="dialog"
+                        aria-expanded={openId === row.id}
+                        className="text-xs leading-5 text-brand-orange transition hover:underline"
+                      >
+                        查看详情
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -18,6 +18,7 @@ export type AuditEvent =
   | 'provision.success'
   | 'provision.fail'
   | 'key.create'
+  | 'key.reveal'
   | 'key.revoke'
   | 'activity.claim'
   | 'activity.config'

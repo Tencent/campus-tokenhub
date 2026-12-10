@@ -273,11 +273,11 @@ export default async function LoginPage({
             MaaS工作台 · {branding.schoolName}
           </p>
           <h1 className="mt-5 text-[26px] font-semibold leading-9 tracking-tight text-ink-900 lg:text-[44px] lg:leading-[60px]">
-            <span className="block">一个校内账号，</span>
+            <span className="block">一个学校账号，</span>
             <span className="block">接入学校已开通的全部 AI 模型</span>
           </h1>
           <p className="mt-5 max-w-[520px] text-[15px] leading-[26px] text-ink-700">
-            密钥、模型目录、调用用量都在同一个门户里。老师备课、同学做课题，用熟悉的校内账号登录一次就能开始。
+            密钥、模型目录、调用用量都在同一个门户里。老师备课、同学做课题，用学校账号登录一次就能开始。
           </p>
 
           <ul className="mt-8 space-y-5">
@@ -300,7 +300,7 @@ export default async function LoginPage({
 
         <div className="relative flex items-center justify-between border-t border-line pt-6">
           <span className="text-xs text-ink-500">MaaS工作台 · 2026</span>
-          <span className="text-xs text-ink-500">校内统一部署 · 支持 SSO 单点登录</span>
+          <span className="text-xs text-ink-500">校内统一部署 · 支持统一身份登录</span>
         </div>
       </section>
 
@@ -313,7 +313,7 @@ export default async function LoginPage({
           <div className="mb-8 lg:hidden">
             <BrandMark size="sm" logoUrl={branding.logoUrl} brandColor={branding.brandColor} />
             <h1 className="mt-6 text-[26px] font-semibold leading-9 tracking-tight text-ink-900">
-              <span className="block">一个校内账号，</span>
+              <span className="block">一个学校账号，</span>
               <span className="block">用好学校全部的 AI 模型</span>
             </h1>
             <p className="mt-3 text-[13px] leading-[22px] text-ink-700">
@@ -347,7 +347,7 @@ export default async function LoginPage({
                   ? passwordState === 'disabled_by_switch'
                     ? '账号密码登录已被部署人员关闭，学校统一认证也还没对接完成。'
                     : '当前没有可用的登录方式，需要部署人员先完成配置。'
-                  : branding.loginSubtitle || '用校内账号直接登录，不用再注册一个新账号'}
+                  : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
             </p>
 
             {message && (
@@ -498,7 +498,7 @@ export default async function LoginPage({
                   </span>
                 </a>
                 <p className="mt-2.5 text-center text-[11.5px] text-ink-500">
-                  将跳转至学校统一身份认证页面，无需在此输入密码
+                  将跳转到学校配置的登录服务，按页面提示完成身份验证
                 </p>
               </>
             )}

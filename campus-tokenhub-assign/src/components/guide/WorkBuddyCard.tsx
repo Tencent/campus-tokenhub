@@ -275,15 +275,17 @@ export function WorkBuddyCard({
 
         <ol className="mt-4 space-y-2 text-xs leading-relaxed text-ink-600">
           <li>
-            <span className="font-medium text-ink-900">1. 退出 WorkBuddy：</span>macOS 请使用 ⌘Q 完全退出，Windows 请连同托盘图标一并退出。
+            <span className="font-medium text-ink-900">1. 等待约 1 分钟：</span>
+            WorkBuddy 会监听配置文件并自动加载，通常不需要重启；若「设置 → 模型」里仍未出现，
+            macOS 用 ⌘Q、Windows 连同托盘图标完全退出后重新打开。
           </li>
           <li>
             <span className="font-medium text-ink-900">2. 执行上方任一方式：</span>
             方式一在终端粘贴命令；方式二下载后按对应说明双击运行并解除安全拦截。
           </li>
           <li>
-            <span className="font-medium text-ink-900">3. 重新打开 WorkBuddy，进入「设置 → 模型」：</span>
-            脚本写入的模型会直接出现在列表中，选中后发送一条消息，收到回复即表示接入成功。
+            <span className="font-medium text-ink-900">3. 在「设置 → 模型」里选中新模型：</span>
+            脚本写入的模型会出现在列表中，发送一条消息，收到回复即表示接入成功。
           </li>
         </ol>
       </section>

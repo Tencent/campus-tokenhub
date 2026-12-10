@@ -5,10 +5,15 @@
  * - macOS / Linux：`~/.workbuddy/models.json`
  * - Windows：`%USERPROFILE%\.workbuddy\models.json`
  *
- * 所以「一键接入」本质是往这个数组里合并模型记录，而不是调接口：
+ * 所以「一键接入」本质是往这个文件里合并模型记录，而不是调接口：
  * 同 id 覆盖；**门户自己写过（接口地址一致）但这次没勾选的模型会被移除**，
  * 其它来源的模型保留；写前备份，一次可以带任意多个模型。
  * 脚本在浏览器里生成（值就是页面上的地址与 Key），不经过服务端，也不回传任何数据。
+ *
+ * **落盘必须是对象 `{ "models": [...], "availableModels": [...] }`，不能是裸数组。**
+ * WorkBuddy 运行时读配置用 `parseModelsJson`，它只接受对象，遇到数组直接返回空列表
+ * （界面上的模型列表走另一条兼容数组的读取路径，所以写成数组时「列表里有、请求不走学校网关」，
+ * 极难发现）。旧版本脚本写过数组，这里读的时候兼容并顺势迁移成对象。
  *
  * 运行时依赖刻意压到最低：
  * - macOS / Linux：有 node 用 node，没有就退到 python3；两者都没有则打印 JSON 让人手动加；
@@ -214,18 +219,24 @@ const payload = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const endpoint = process.argv[4] || '';
 
 let existing = [];
+let doc = {};
 if (fs.existsSync(configFile)) {
   const raw = fs.readFileSync(configFile, 'utf8').trim();
   if (raw) {
     try {
-      existing = JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        // 旧版脚本写过裸数组：读出来继续用，写回时升成对象格式
+        existing = parsed;
+      } else if (parsed && typeof parsed === 'object') {
+        doc = parsed;
+        existing = Array.isArray(parsed.models) ? parsed.models : [];
+      } else {
+        throw new Error('顶层既不是对象也不是数组');
+      }
     } catch (error) {
       console.error('现有 models.json 解析失败（' + error.message + '）：' + configFile);
       console.error('已停止写入。请先手动检查该文件，或备份后删除再重跑。');
-      process.exit(1);
-    }
-    if (!Array.isArray(existing)) {
-      console.error('现有 models.json 不是数组，已停止写入：' + configFile);
       process.exit(1);
     }
   }
@@ -245,8 +256,14 @@ if (existing.length) {
   fs.copyFileSync(configFile, configFile + '.bak-' + stamp);
 }
 
-fs.writeFileSync(configFile, JSON.stringify(kept.concat(payload), null, 2) + '\\n', 'utf8');
-console.log('已写入 ' + configFile + '，共 ' + (kept.length + payload.length) + ' 个模型。');
+const models = kept.concat(payload);
+// 只写必需的两个键，其它顶层设置原样保留
+fs.writeFileSync(
+  configFile,
+  JSON.stringify({ ...doc, models, availableModels: models.map((item) => item.id) }, null, 2) + '\\n',
+  'utf8'
+);
+console.log('已写入 ' + configFile + '，共 ' + models.length + ' 个模型。');
 WORKBUDDY_MERGE_JS
 }
 
@@ -264,16 +281,24 @@ with open(payload_file, encoding='utf-8') as fh:
     payload = json.load(fh)
 
 existing = []
+doc = {}
 if os.path.exists(config_file):
     with open(config_file, encoding='utf-8') as fh:
         raw = fh.read().strip()
     if raw:
         try:
-            existing = json.loads(raw)
+            parsed = json.loads(raw)
         except Exception as exc:
             sys.exit('现有 models.json 解析失败（%s）：%s\\n已停止写入，请先手动检查该文件。' % (exc, config_file))
-        if not isinstance(existing, list):
-            sys.exit('现有 models.json 不是数组，已停止写入：%s' % config_file)
+        if isinstance(parsed, list):
+            # 旧版脚本写过裸数组：读出来继续用，写回时升成对象格式
+            existing = parsed
+        elif isinstance(parsed, dict):
+            doc = parsed
+            models_value = parsed.get('models')
+            existing = models_value if isinstance(models_value, list) else []
+        else:
+            sys.exit('现有 models.json 顶层既不是对象也不是数组，已停止写入：%s' % config_file)
 
 incoming_ids = {item.get('id') for item in payload if isinstance(item, dict)}
 kept = [
@@ -288,9 +313,13 @@ kept = [
 if existing:
     shutil.copyfile(config_file, '%s.bak-%s' % (config_file, time.strftime('%Y%m%d-%H%M%S')))
 
+models = kept + payload
+output = dict(doc)
+output['models'] = models
+output['availableModels'] = [item.get('id') for item in models if isinstance(item, dict)]
 with open(config_file, 'w', encoding='utf-8') as fh:
-    fh.write(json.dumps(kept + payload, ensure_ascii=False, indent=2) + '\\n')
-print('已写入 %s，共 %d 个模型。' % (config_file, len(kept) + len(payload)))
+    fh.write(json.dumps(output, ensure_ascii=False, indent=2) + '\\n')
+print('已写入 %s，共 %d 个模型。' % (config_file, len(models)))
 WORKBUDDY_MERGE_PY
 }
 
@@ -300,15 +329,16 @@ elif command -v python3 >/dev/null 2>&1; then
   merge_with_python
 else
   echo "没有找到 node 或 python3，无法自动合并配置。" >&2
-  echo "请打开 $CONFIG_FILE（不存在就新建），把下面这段 JSON 加进数组里：" >&2
+  echo "请打开 $CONFIG_FILE（不存在就新建），把下面这段 JSON 数组放进对象的 models 字段：" >&2
+  echo '{"models": <下面的数组>, "availableModels": [<每个模型的 id>]}' >&2
   cat "$PAYLOAD_FILE" >&2
   exit 1
 fi
 
 cat <<'WORKBUDDY_TIP'
 
-下一步：完全退出 WorkBuddy（macOS 用 ⌘Q，只关窗口不算退出）后重新打开，
-在「设置 → 模型」里选择刚写入的模型即可开始对话。
+下一步：保存后约 1 分钟内会自动生效（客户端会监听该文件）；
+若「设置 → 模型」里仍未出现，再完全退出 WorkBuddy（macOS 用 ⌘Q，只关窗口不算退出）后重新打开。
 WORKBUDDY_TIP
 
 # 双击运行结束时 Terminal 会直接关窗口，看不到上面这些结果；等一次回车让用户看完。
@@ -346,14 +376,25 @@ if ($payload.Count -eq 0) {
 }
 
 $existing = @()
+$doc = $null
 if (Test-Path $configFile) {
   $raw = Get-Content -Raw -Encoding UTF8 $configFile
   if ($raw -and $raw.Trim().Length -gt 0) {
     try {
-      $existing = @($raw | ConvertFrom-Json | Where-Object { $_ -and $_.id })
+      $parsed = $raw | ConvertFrom-Json
     } catch {
       Write-Host "现有 models.json 解析失败，已停止写入：$configFile" -ForegroundColor Red
       Write-Host '请先手动检查该文件，或备份后删除再重跑。' -ForegroundColor Red
+      exit 1
+    }
+    if ($parsed -is [System.Array]) {
+      # 旧版脚本写过裸数组：读出来继续用，写回时升成对象格式
+      $existing = @($parsed | Where-Object { $_ -and $_.id })
+    } elseif ($parsed -and ($parsed.PSObject.Properties.Name -contains 'models')) {
+      $doc = $parsed
+      $existing = @($parsed.models | Where-Object { $_ -and $_.id })
+    } else {
+      Write-Host "现有 models.json 结构不正确（应为对象或数组），已停止写入：$configFile" -ForegroundColor Red
       exit 1
     }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -368,12 +409,18 @@ $kept = @($existing | Where-Object {
 })
 $merged = @($kept) + @($payload)
 
-$json = ConvertTo-Json -InputObject $merged -Depth 10
-# Windows PowerShell 5.1 的单元素数组会被序列化成对象，这里补回数组外层
-$trimmed = $json.TrimStart()
-if ($trimmed.Length -gt 0 -and $trimmed[0] -ne '[') {
-  $json = '[' + [Environment]::NewLine + $json + [Environment]::NewLine + ']'
+# 必须是对象 { models, availableModels }：WorkBuddy 运行时只认这个形状，
+# 写成裸数组时模型列表看得见但请求不走学校网关。
+$out = [ordered]@{}
+if ($doc) {
+  foreach ($prop in $doc.PSObject.Properties) {
+    if ($prop.Name -ne 'models' -and $prop.Name -ne 'availableModels') { $out[$prop.Name] = $prop.Value }
+  }
 }
+$out['models'] = $merged
+$out['availableModels'] = @($merged | ForEach-Object { $_.id })
+
+$json = ConvertTo-Json -InputObject ([pscustomobject]$out) -Depth 10
 
 # 不写 BOM：WorkBuddy 用 JSON.parse 读这个文件，带 BOM 会直接解析失败
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -381,8 +428,8 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 Write-Host "已写入 $configFile，共 $($merged.Count) 个模型。" -ForegroundColor Green
 Write-Host ''
-Write-Host '下一步：完全退出 WorkBuddy（任务栏托盘图标也要退出）后重新打开，'
-Write-Host '在「设置 → 模型」里选择刚写入的模型即可开始对话。'
+Write-Host '下一步：保存后约 1 分钟内会自动生效（客户端会监听该文件）；'
+Write-Host '若「设置 → 模型」里仍未出现，再完全退出 WorkBuddy（任务栏托盘图标也要退出）后重新打开。'
 `;
 }
 

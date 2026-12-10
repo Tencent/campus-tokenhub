@@ -184,7 +184,7 @@ export function CallDetailDrawer({ row, onClose }: { row: CallLogRow | null; onC
           <dl className="flex flex-col gap-2">
             <MetaRow label="时间" value={`${row.time} · ${STATUS_LABEL[row.status]}`} />
             <MetaRow label="模型" value={row.model} />
-            <MetaRow label="使用的 Key" value={row.keyName} />
+            <MetaRow label="使用的 API Key" value={row.keyName} />
             <MetaRow
               label="Token 与消耗"
               value={`输入 ${row.inputTokens} · 输出 ${row.outputTokens} · ${row.points} 算力值 · ${row.latency}`}

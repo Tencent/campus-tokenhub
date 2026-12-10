@@ -384,8 +384,13 @@ export function Sidebar({
               {userName.trim().charAt(0).toUpperCase() || '?'}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium leading-tight text-ink-900">{userName}</div>
-              <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500">{userSub}</div>
+              <div className="truncate text-[13px] font-medium leading-tight text-ink-900" title={userName}>
+                {userName}
+              </div>
+              {/* 邮箱/账号在 232px 侧栏里必然被截断：补 title，悬停能看到完整值 */}
+              <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500" title={userSub}>
+                {userSub}
+              </div>
             </div>
             <form action={appPath('/api/auth/logout')} method="post">
               <button

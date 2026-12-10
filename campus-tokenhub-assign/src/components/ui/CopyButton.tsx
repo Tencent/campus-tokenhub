@@ -93,14 +93,23 @@ export function CopyButton({
       title={iconOnly ? text : undefined}
       aria-live="polite"
       className={
-        className ||
-        `rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-          state === 'copied'
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-            : state === 'error'
-              ? 'border-rose-200 bg-rose-50 text-rose-700'
-              : 'border-line bg-white text-ink-700 hover:border-ink-300 hover:text-ink-900'
-        }`
+        className
+          ? // 自定义样式（如卡片上的图标按钮）也要能看出结果：失败/成功时补一层状态色，
+            // 否则图标虽然换成了对钩，用户在浅色边框上几乎看不出来。
+            `${className} ${
+              state === 'copied'
+                ? 'border-emerald-300 text-emerald-600'
+                : state === 'error'
+                  ? 'border-rose-300 text-rose-600'
+                  : ''
+            }`
+          : `rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              state === 'copied'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : state === 'error'
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-line bg-white text-ink-700 hover:border-ink-300 hover:text-ink-900'
+            }`
       }
     >
       {iconOnly ? (

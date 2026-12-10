@@ -101,7 +101,7 @@ describe('buildWorkBuddyScript', () => {
       const payload = platform === 'mac' ? extractMacPayload(script) : extractWindowsPayload(script);
       expect(payload).toEqual([tricky]);
       // 这里若被截断，说明 heredoc 被内容提前闭合了
-      expect(script).toContain('下一步：完全退出 WorkBuddy');
+      expect(script).toContain('下一步：保存后约 1 分钟内会自动生效');
     }
   });
 
@@ -246,18 +246,26 @@ describe.skipIf(process.platform === 'win32')('mac 脚本实跑', () => {
     });
 
     const configFile = join(home, '.workbuddy/models.json');
+    const parsed = JSON.parse(readFileSync(configFile, 'utf8')) as
+      | Record<string, unknown>[]
+      | { models: Record<string, unknown>[]; availableModels: string[] };
     return {
       output,
       home,
       configFile,
-      models: JSON.parse(readFileSync(configFile, 'utf8')) as Record<string, unknown>[],
+      doc: parsed,
+      models: Array.isArray(parsed) ? parsed : parsed.models,
     };
   }
 
   it('目录不存在时自动创建并写入', () => {
     const entry = buildWorkBuddyEntry(BASE_INPUT);
-    const { models, output } = runInSandbox(buildWorkBuddyScript('mac', [entry]));
+    const { models, doc, output } = runInSandbox(buildWorkBuddyScript('mac', [entry]));
 
+    // WorkBuddy 运行时只认对象格式，裸数组会被判成空列表
+    expect(Array.isArray(doc)).toBe(false);
+    expect((doc as { models: unknown[] }).models).toEqual([entry]);
+    expect((doc as { availableModels: string[] }).availableModels).toEqual([entry.id]);
     expect(models).toEqual([entry]);
     expect(output).toContain('共 1 个模型');
   });
@@ -299,6 +307,17 @@ describe.skipIf(process.platform === 'win32')('mac 脚本实跑', () => {
 
     expect(models.map((model) => model.id)).toEqual(['another-model', keptEntry.id]);
     expect(output).toContain('共 2 个模型');
+  });
+
+  it('旧版脚本留下的裸数组会被迁移成对象格式', () => {
+    const entry = buildWorkBuddyEntry(BASE_INPUT);
+    const legacy = [{ ...entry, apiKey: 'sk-old' }];
+
+    const { doc, models } = runInSandbox(buildWorkBuddyScript('mac', [entry]), legacy);
+
+    expect(Array.isArray(doc)).toBe(false);
+    expect(models.map((model) => model.id)).toEqual([entry.id]);
+    expect((doc as { availableModels: string[] }).availableModels).toEqual([entry.id]);
   });
 
   it('现有文件损坏时停止写入，不覆盖原内容', () => {
