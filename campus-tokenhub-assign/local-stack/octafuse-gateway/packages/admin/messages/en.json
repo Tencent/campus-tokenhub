@@ -190,6 +190,7 @@
 			"reliability": "Reliability",
 			"loginActivity": "Sign-in activity",
 			"config": "Config",
+			"security": "Access Control",
 			"adminApiKeys": "Integration Keys",
 			"maintenance": "Maintenance",
 			"departmentUsage": "Department usage"

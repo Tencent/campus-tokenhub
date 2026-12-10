@@ -19,6 +19,7 @@ import {
 	PauseCircleIcon,
 	WrenchScrewdriverIcon,
 	Squares2X2Icon,
+	BuildingOffice2Icon,
 } from "@heroicons/react/24/outline";
 
 export const ADMIN_NAV_ICONS: Record<
@@ -40,9 +41,11 @@ export const ADMIN_NAV_ICONS: Record<
 	modelUsage: ChartBarIcon,
 	providerUsage: ServerStackIcon,
 	userUsage: UsersIcon,
+	departmentUsage: BuildingOffice2Icon,
 	reliability: ShieldCheckIcon,
 	loginActivity: ArrowTrendingUpIcon,
 	adminApiKeys: KeyIcon,
 	config: Cog6ToothIcon,
+	security: ShieldCheckIcon,
 	maintenance: PauseCircleIcon,
 };

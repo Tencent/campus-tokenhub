@@ -23,10 +23,12 @@ export type AdminNavNameKey =
 	| 'modelUsage'
 	| 'providerUsage'
 	| 'userUsage'
+	| 'departmentUsage'
 	| 'reliability'
 	| 'loginActivity'
 	| 'adminApiKeys'
 	| 'config'
+	| 'security'
 	| 'maintenance';
 
 export type AdminNavGroupKey = 'overview' | 'models' | 'testing' | 'user' | 'tools' | 'logs' | 'analytics' | 'system';
@@ -83,6 +85,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 			{ nameKey: 'modelUsage', href: '/gateway/analytics/models' },
 			{ nameKey: 'providerUsage', href: '/gateway/analytics/providers' },
 			{ nameKey: 'userUsage', href: '/gateway/analytics/users' },
+			{ nameKey: 'departmentUsage', href: '/gateway/analytics/departments' },
 			{ nameKey: 'reliability', href: '/gateway/analytics/reliability' },
 			{ nameKey: 'loginActivity', href: '/gateway/analytics/activity' },
 		],
@@ -91,6 +94,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 		groupKey: 'system',
 		items: [
 			{ nameKey: 'config', href: '/gateway/config' },
+			{ nameKey: 'security', href: '/gateway/security' },
 			{ nameKey: 'adminApiKeys', href: '/gateway/admin-api-keys' },
 		],
 	},

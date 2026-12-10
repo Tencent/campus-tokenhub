@@ -190,6 +190,7 @@
 			"reliability": "可靠性",
 			"loginActivity": "登录数据",
 			"config": "配置",
+			"security": "访问来源",
 			"adminApiKeys": "集成密钥",
 			"maintenance": "维护模式",
 			"departmentUsage": "部门用量"

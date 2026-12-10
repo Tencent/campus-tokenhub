@@ -81,10 +81,12 @@ describe('admin UI route manifest', () => {
 			'analytics-models',
 			'analytics-providers',
 			'analytics-users',
+			'analytics-departments',
 			'analytics-reliability',
 			'analytics-activity',
 			'admin-api-keys',
 			'config',
+			'security',
 		]);
 		const rootRoute = ADMIN_UI_ROUTES.find((route) => route.id === 'root');
 		assert.equal(rootRoute?.kind, 'redirect');

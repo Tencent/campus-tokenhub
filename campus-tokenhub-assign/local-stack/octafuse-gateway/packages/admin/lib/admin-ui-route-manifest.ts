@@ -56,12 +56,14 @@ export const ADMIN_UI_ROUTES: readonly AdminUiRouteDefinition[] = [
 	{ id: 'analytics-models', pattern: '/gateway/analytics/models', kind: 'page' },
 	{ id: 'analytics-providers', pattern: '/gateway/analytics/providers', kind: 'page' },
 	{ id: 'analytics-users', pattern: '/gateway/analytics/users', kind: 'page' },
+	{ id: 'analytics-departments', pattern: '/gateway/analytics/departments', kind: 'page' },
 	{ id: 'analytics-reliability', pattern: '/gateway/analytics/reliability', kind: 'page' },
 	{ id: 'analytics-activity', pattern: '/gateway/analytics/activity', kind: 'page' },
 
 	// 集成与系统
 	{ id: 'admin-api-keys', pattern: '/gateway/admin-api-keys', kind: 'page' },
 	{ id: 'config', pattern: '/gateway/config', kind: 'page' },
+	{ id: 'security', pattern: '/gateway/security', kind: 'page' },
 
 	// 旧地址：维护模式已并入配置页，保留书签兼容（与 `app/gateway/maintenance/page.tsx`、
 	// `lib/admin-nav.ts` 的旧路径归一化同一目标）。

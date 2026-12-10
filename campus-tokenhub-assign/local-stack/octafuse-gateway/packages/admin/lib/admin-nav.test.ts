@@ -44,8 +44,9 @@ describe('matchAdminNavRoute', () => {
 		const system = ADMIN_NAV_GROUPS.find((group) => group.groupKey === 'system');
 		assert.deepEqual(
 			system?.items.map((item) => item.nameKey),
-			['config', 'adminApiKeys'],
+			['config', 'security', 'adminApiKeys'],
 		);
+		assert.equal(matchAdminNavRoute('/gateway/security')?.nameKey, 'security');
 		assert.equal(matchAdminNavRoute('/gateway/maintenance')?.nameKey, 'config');
 		assert.equal(matchAdminNavRoute('/gateway/config')?.nameKey, 'config');
 		assert.equal(matchAdminNavRoute('/gateway/config#config-panel-maintenance')?.nameKey, 'config');
@@ -65,8 +66,12 @@ describe('matchAdminNavRoute', () => {
 		assert.equal(matchAdminNavRoute('/gateway/analytics/activity')?.nameKey, 'loginActivity');
 		assert.deepEqual(
 			ADMIN_NAV_GROUPS.find((group) => group.groupKey === 'analytics')?.items.map((item) => item.nameKey),
-			['modelUsage', 'providerUsage', 'userUsage', 'reliability', 'loginActivity'],
+			['modelUsage', 'providerUsage', 'userUsage', 'departmentUsage', 'reliability', 'loginActivity'],
 		);
+	});
+
+	it('matches department usage under analytics', () => {
+		assert.equal(matchAdminNavRoute('/gateway/analytics/departments')?.nameKey, 'departmentUsage');
 	});
 
 	it('returns null for unknown paths', () => {

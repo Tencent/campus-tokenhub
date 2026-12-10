@@ -190,6 +190,7 @@
 			"reliability": "信頼性",
 			"loginActivity": "ログイン状況",
 			"config": "設定",
+			"security": "アクセス制御",
 			"adminApiKeys": "連携キー",
 			"maintenance": "メンテナンス",
 			"departmentUsage": "部門別使用量"

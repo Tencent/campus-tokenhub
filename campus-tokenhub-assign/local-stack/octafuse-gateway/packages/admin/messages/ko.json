@@ -190,6 +190,7 @@
 			"reliability": "신뢰성",
 			"loginActivity": "로그인 현황",
 			"config": "설정",
+			"security": "액세스 제어",
 			"adminApiKeys": "통합 키",
 			"maintenance": "점검 모드",
 			"departmentUsage": "부서별 사용량"
