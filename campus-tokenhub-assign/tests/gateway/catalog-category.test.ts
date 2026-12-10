@@ -78,29 +78,45 @@ describe('resolveCatalogCategories', () => {
 });
 
 describe('describeModelCapabilities', () => {
-  it('纯文本对话只显示「纯文本」', () => {
-    expect(describeModelCapabilities(fixture(['text'], ['text']))).toEqual(['纯文本']);
+  it('纯文本对话显示「文本生成」', () => {
+    expect(describeModelCapabilities(fixture(['text'], ['text']))).toEqual(['文本生成']);
   });
 
-  it('图片理解不再被 input 只有 text 的历史数据影响时按实际模态展示', () => {
-    expect(describeModelCapabilities(fixture(['text', 'image'], ['text']))).toEqual(['图片理解']);
+  it('图片 / 视频输入合并成一个「视觉理解」（对齐腾讯云模型广场）', () => {
+    expect(describeModelCapabilities(fixture(['text', 'image'], ['text']))).toEqual(['文本生成', '视觉理解']);
     expect(describeModelCapabilities(fixture(['text', 'image', 'video'], ['text']))).toEqual([
-      '图片理解',
-      '视频理解',
+      '文本生成',
+      '视觉理解',
     ]);
+    expect(describeModelCapabilities(fixture(['text', 'video'], ['text']))).toEqual(['文本生成', '视觉理解']);
   });
 
-  it('全模态输入按图片、视频、语音、文件顺序排列', () => {
-    expect(describeModelCapabilities(fixture(['audio', 'image', 'text', 'video'], ['text']))).toEqual([
-      '图片理解',
-      '视频理解',
+  it('支持深度思考时排在「视觉理解」之前', () => {
+    expect(describeModelCapabilities(fixture(['text', 'image'], ['text']), true)).toEqual([
+      '文本生成',
+      '深度思考',
+      '视觉理解',
+    ]);
+    expect(describeModelCapabilities(fixture(['text'], ['text']), true)).toEqual(['文本生成', '深度思考']);
+  });
+
+  it('全模态输入按文本、深度思考、视觉、语音的顺序排列', () => {
+    expect(describeModelCapabilities(fixture(['audio', 'image', 'text', 'video'], ['text']), true)).toEqual([
+      '文本生成',
+      '深度思考',
+      '视觉理解',
       '语音理解',
     ]);
   });
 
-  it('图像生成显示「文生图」，有 image 输入再加「参考图」', () => {
-    expect(describeModelCapabilities(fixture(['text'], ['image']))).toEqual(['文生图']);
-    expect(describeModelCapabilities(fixture(['image', 'text'], ['image']))).toEqual(['文生图', '参考图']);
+  it('图像生成显示「图片生成」，有参考图再加「参考生成」（腾讯云叫法）', () => {
+    expect(describeModelCapabilities(fixture(['text'], ['image']))).toEqual(['图片生成']);
+    expect(describeModelCapabilities(fixture(['image', 'text'], ['image']))).toEqual(['图片生成', '参考生成']);
+  });
+
+  it('视频生成显示「视频生成」，有参考图再加「参考生成」', () => {
+    expect(describeModelCapabilities(fixture(['text'], ['video']))).toEqual(['视频生成']);
+    expect(describeModelCapabilities(fixture(['image', 'text'], ['video']))).toEqual(['视频生成', '参考生成']);
   });
 
   it('向量模型固定「文本向量化」', () => {
@@ -109,7 +125,26 @@ describe('describeModelCapabilities', () => {
 
   it('语音合成与纯语音转写各自有固定标签', () => {
     expect(describeModelCapabilities(fixture(['text'], ['audio']))).toEqual(['语音合成']);
-    expect(describeModelCapabilities(fixture(['audio'], ['text']))).toEqual(['语音转写']);
+    expect(describeModelCapabilities(fixture(['audio'], ['text']))).toEqual(['语音识别']);
+  });
+
+  it('语音进语音出是「语音同传」，不是语音合成', () => {
+    expect(describeModelCapabilities(fixture(['audio'], ['audio', 'text']))).toEqual(['语音同传']);
+  });
+
+  it('音乐模型按名称识别成「音乐生成」', () => {
+    const music: Fixture = { ...fixture(['text'], ['audio']), id: 'mureka-music-v9.5' };
+    expect(describeModelCapabilities(music)).toEqual(['音乐生成']);
+  });
+
+  it('3D 模型不会被当成对话模型标「文本生成」', () => {
+    expect(describeModelCapabilities(fixture(['text', 'image'], ['model']))).toEqual(['3D生成']);
+  });
+
+  it('非对话类别不会被标上「文本生成 / 深度思考」', () => {
+    expect(describeModelCapabilities(fixture(['text'], ['embedding']), true)).toEqual(['文本向量化']);
+    expect(describeModelCapabilities(fixture(['text'], ['image']), true)).toEqual(['图片生成']);
+    expect(describeModelCapabilities(fixture(['text'], ['video']), true)).toEqual(['视频生成']);
   });
 });
 

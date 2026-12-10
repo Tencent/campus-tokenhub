@@ -1,7 +1,7 @@
 /**
  * 腾讯云 TokenHub 模型目录（静态配置）：模型参数 + 官方价格。
  *
- * 数据来源（腾讯云官方文档，最近核对 2026-11-09）：
+ * 数据来源（腾讯云官方文档，最近核对 2026-12-10）：
  * - 模型列表（上下文 / 最大输入输出 / 能力）：https://cloud.tencent.com/document/product/1823/130051
  * - 模型价格（token / 按张 / 按秒 / 按积分）：https://cloud.tencent.com/document/product/1823/130055
  *
@@ -27,9 +27,9 @@ import type { ModelCategoryKey } from './model-category';
 import { formatPointsPrice, formatPointsUnitPrice } from '@/lib/portal/points';
 
 /** 文档版本（模型列表 / 价格页的「最近更新」日期） */
-export const MODEL_CATALOG_VERSION = '2026-11-17';
-/** 本文件最后一次人工核对日期（2026-11-27 复核「能力支持」列的深度思考标注） */
-export const MODEL_CATALOG_UPDATED_AT = '2026-11-27';
+export const MODEL_CATALOG_VERSION = '2026-12-09';
+/** 本文件最后一次人工核对日期（2026-12-10 按官方 12-09 价格页、12-10 模型列表补全） */
+export const MODEL_CATALOG_UPDATED_AT = '2026-12-10';
 export const MODEL_CATALOG_SOURCE = 'https://cloud.tencent.com/document/product/1823/130055';
 export const MODEL_CATALOG_SOURCES = [
   'https://cloud.tencent.com/document/product/1823/130051',
@@ -113,11 +113,16 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'deepseek-v4.1-flash': { name: 'DeepSeek-V4.1-Flash', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
   'deepseek-v4.1-flash-1017': { name: 'DeepSeek-V4.1-Flash-1017', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
   'deepseek/deepseek-flash': { name: 'DeepSeek-V4.1-Flash-1017', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
+  'deepseek-v4.1-flash-economy': { name: 'DeepSeek V4.1 Flash 经济版', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'none', note: '官方价格页暂未给出该模型价格，以控制台计费为准' } },
   'glm-5.2': { name: 'GLM-5.2', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
+  'glm-5.4': { name: 'GLM-5.4', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
   'glm-5.3': { name: 'GLM-5.3', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
   'glm-5.3-flash': { name: 'GLM-5.3-Flash', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video', 'file'], output: ['text'], pricing: { mode: 'token', input: 0.8, output: 2.8, cacheRead: 0.23 } },
   'glm-5.3-flashx': { name: 'GLM-5.3-FlashX', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video', 'file'], output: ['text'], pricing: { mode: 'token', input: 2, output: 7, cacheRead: 0.57 } },
   'glm-5v-turbo': { name: 'GLM-5V-Turbo', vendor: 'zhipu', category: 'chat', contextWindow: 200000, maxInput: 200000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 5, output: 22, cacheRead: 1.2, tiers: [{ upto: 32768, label: '输入长度（0, 32k]', input: 5, output: 22, cacheRead: 1.2 }, { upto: null, label: '输入长度 32k+', input: 7, output: 26, cacheRead: 1.8 }] }, status: 'offline', note: '已于 2026-10-30 下线' },
+  'hy-mt3-lite': { name: 'Hy-MT3-Lite', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.3, output: 1.2 } },
+  'hy-mt3-plus': { name: 'Hy-MT3-Plus', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.5, output: 2 } },
+  'hy-mt3-pro': { name: 'Hy-MT3-Pro', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.5, output: 2 } },
   'hy-mt2-lite': { name: 'Hy-MT2-Lite', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.3, output: 1.2 } },
   'hy-mt2-plus': { name: 'Hy-MT2-Plus', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.5, output: 2 } },
   'hy-mt2-pro': { name: 'Hy-MT2-Pro', vendor: 'tencent', category: 'chat', contextWindow: 8000, maxInput: 4000, maxOutput: 4000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 0.5, output: 2 } },
@@ -128,7 +133,8 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'hunyuan-turbos-vision-video-20250728': { name: 'HY-Vision-Video', vendor: 'tencent', category: 'chat', contextWindow: 32000, maxInput: 24000, maxOutput: 8000, input: ['text', 'video'], output: ['text'], pricing: { mode: 'token', input: 3, output: 9 } },
   'hy3': { name: 'Hy3', vendor: 'tencent', category: 'chat', contextWindow: 256000, maxInput: 192000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 1, output: 4, cacheRead: 0.25 } },
   'hy4': { name: 'Hy4', vendor: 'tencent', category: 'chat', contextWindow: 1024000, maxInput: 960000, maxOutput: 64000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 6, output: 18, cacheRead: 0.3 } },
-  'hy4-preview': { name: 'Hy4 preview', vendor: 'tencent', category: 'chat', contextWindow: 1024000, maxInput: 960000, maxOutput: 64000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 6, output: 18, cacheRead: 0.3 } },
+  'hy4-flash': { name: 'Hy4 flash', vendor: 'tencent', category: 'chat', contextWindow: 1024000, maxInput: 960000, maxOutput: 64000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 0.5, output: 2, cacheRead: 0.02, note: '限时 5 折已于 2026-11-30 结束，表内为目录价' } },
+  'hy4-preview': { name: 'Hy4 preview', vendor: 'tencent', category: 'chat', contextWindow: 1024000, maxInput: 960000, maxOutput: 64000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 6, output: 18, cacheRead: 0.3 }, status: 'offline', note: '已于 2026-12-07 下线' },
   'kimi-k2.7-code': { name: 'Kimi K2.7 Code', vendor: 'moonshot', category: 'chat', contextWindow: 256000, maxInput: 256000, maxOutput: 256000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 6.5, output: 27, cacheRead: 1.3 } },
   'kimi-k2.7-code-highspeed': { name: 'Kimi K2.7 Code HighSpeed', vendor: 'moonshot', category: 'chat', contextWindow: 256000, maxInput: 256000, maxOutput: 256000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 13, output: 54, cacheRead: 2.6 } },
   'kimi-k2.8-preview': { name: 'Kimi K2.8 Preview', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 6.5, output: 27, cacheRead: 1.7 } },
@@ -141,7 +147,9 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'mimo-v2.6-pro': { name: 'MiMo-V2.6-Pro', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 3, output: 6, cacheRead: 0.025 } },
   'minimax-m2.7': { name: 'MiniMax-M2.7', vendor: 'minimax', category: 'chat', contextWindow: 200000, maxInput: 200000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 2.1, output: 8.4, cacheRead: 0.42 }, status: 'pre-offline', note: '2026-11-17 下线' },
   'minimax-m3': { name: 'MiniMax-M3', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 2.1, output: 8.4, cacheRead: 0.42, tiers: [{ upto: 524288, label: '输入长度（0, 512k]', input: 2.1, output: 8.4, cacheRead: 0.42 }, { upto: null, label: '输入长度 512k+', input: 4.2, output: 16.8, cacheRead: 0.84 }] } },
+  'minimax-m4': { name: 'MiniMax-M4', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 256000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 5, output: 20, cacheRead: 0.3 } },
   'minimax-m3.1-flash': { name: 'MiniMax-M3.1-Flash', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 512000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 1, output: 4, cacheRead: 0.1 } },
+  'step-5': { name: 'Step 5', vendor: 'stepfun', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 64000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 7, output: 20, cacheRead: 0.7 } },
   'step-5-preview': { name: 'Step 5 Preview', vendor: 'stepfun', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 64000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 7, output: 20, cacheRead: 0.35 } },
   'youtu-vita': { name: 'YT-VITA', vendor: 'tencent', category: 'chat', contextWindow: 128000, maxInput: 100000, maxOutput: 15000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 1.2, output: 3.5 } },
 
@@ -163,6 +171,11 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'wand-vega-image-lite': { name: 'WAND-Vega-Image-1.0-Lite', vendor: 'tencent', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'per_image', price: 0.135, note: '1K 0.135 元/张；2K 0.135 元/张；4K 0.18 元/张' } },
   'wand-vega-image-pro': { name: 'WAND-Vega-Image-1.0-Pro', vendor: 'tencent', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'per_image', price: 0.95, note: '1K 0.95 元/张；2K 0.95 元/张；4K 1.71 元/张' } },
   'wand-vega-image-1.5-pro': { name: 'WAND-Vega-Image-1.5-Pro', vendor: 'tencent', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'none', note: '腾讯云文档暂未提供该模型的价格，以控制台计费为准' } },
+  'kling-image-v4': { name: 'Kling-Image-v4', vendor: 'kuaishou', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'per_image', price: 0.4, note: '2K 0.4 元/张；4K 0.6 元/张；8K 1.0 元/张；参考图 0.02 元/张' } },
+  'kling-image-v4-long': { name: 'Kling-Image-v4-long', vendor: 'kuaishou', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'per_image', price: 3.5, note: '长图·网页设计 1K 3.5 元/张；2K 3.8 元/张；电商详情页 1.5~3 元/张；参考图 0.02 元/张' } },
+  'minimax-image-h3': { name: 'MiniMax H3-Image', vendor: 'minimax', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'none', note: '官方价格页暂未给出该模型价格，以控制台计费为准' } },
+  'minimax-image-h3-highspeed': { name: 'MiniMax H3-Image Highspeed', vendor: 'minimax', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'none', note: '官方价格页暂未给出该模型价格，以控制台计费为准' } },
+  'seedream-image-v5.5': { name: 'Seedream-Image-v5.5', vendor: 'bytedance', category: 'image', input: ['text', 'image'], output: ['image'], pricing: { mode: 'per_image', price: 0.13, note: '输出图 ≤261 万像素 0.13 元/张；261~463 万像素 0.23 元/张；输入图 0.05 元/张' } },
 
   // ---------------------------------------------------------------- 向量（按 token 计价）
   'kinfra-text-embedding-0.6b': { name: 'Kinfra-Text-Embedding-0.6b', vendor: 'kinfra', category: 'embedding', contextWindow: 32000, input: ['text'], output: ['embedding'], pricing: { mode: 'token', input: 0.5, output: 0 }, note: '输出维度 1024' },
@@ -172,6 +185,9 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
 
   // ---------------------------------------------------------------- 语音合成 / 识别 / 配音（网关暂不可路由）
   'hy-asr-3.0-preview': { name: 'Hy-ASR-3.0-Preview', vendor: 'tencent', category: 'audio', input: ['audio'], output: ['text'], pricing: { mode: 'per_second', min: 0.00022, max: 0.00022, note: '0.00022 元/秒（22 tokens/秒）' } },
+  'hy-asr-3.0': { name: 'Hy-ASR-3.0', vendor: 'tencent', category: 'audio', input: ['audio'], output: ['text'], pricing: { mode: 'per_second', min: 0.00022, max: 0.00022, note: '0.00022 元/秒（22 tokens/秒）' } },
+  'hy-simulmt': { name: 'Hy-SimulMT', vendor: 'tencent', category: 'audio', input: ['audio'], output: ['audio', 'text'], pricing: { mode: 'per_second', min: 0.0066, max: 0.0066, note: '300 元/百万 tokens，0.0066 元/秒' } },
+  'tenlai-simulmt': { name: 'Tenlai-SimulMT', vendor: 'tencent', category: 'audio', input: ['audio'], output: ['audio', 'text'], pricing: { mode: 'per_second', min: 0.0066, max: 0.0066, note: '300 元/百万 tokens，0.0066 元/秒' } },
   'indextts-2': { name: 'IndexTTS-2', vendor: 'other', category: 'audio', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 3, max: 3, unit: '万字符', note: '3 元/每万字符（300,000 tokens/每万字符）' } },
   'minimax-speech-02-hd': { name: 'MiniMax-Speech-02-HD', vendor: 'minimax', category: 'audio', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 3.5, max: 3.5, unit: '万字符', note: '3.5 元/每万字符（350,000 tokens/每万字符）' } },
   'minimax-speech-02-turbo': { name: 'MiniMax-Speech-02-Turbo', vendor: 'minimax', category: 'audio', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 2, max: 2, unit: '万字符', note: '2 元/每万字符（200,000 tokens/每万字符）' } },
@@ -192,6 +208,8 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'minimax-music-v2.6': { name: 'MiniMax-Music-v2.6', vendor: 'minimax', category: 'music', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 1, max: 1, unit: '首', note: '1 元/首（100,000 tokens/首）' } },
   'minimax-music-v3.0': { name: 'MiniMax-Music-v3.0', vendor: 'minimax', category: 'music', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 1, max: 1, unit: '首', note: '100,000 tokens/首' } },
   'mureka-music-v9': { name: 'Mureka-Music-v9', vendor: 'mureka', category: 'music', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 0.33, max: 0.33, unit: '首', note: '0.33 元/首（33000 tokens/首）' } },
+  'mureka-music-v9.5': { name: 'Mureka-Music-v9.5', vendor: 'mureka', category: 'music', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 0.95, max: 3, unit: '首', note: '歌词 / 纯音乐 1 元/首；生成配乐 0.95 元/首；提示词生曲 / 歌曲混音 3 元/首' } },
+  'wand-vega-music-1.0': { name: 'WAND-Vega-Music-1.0', vendor: 'tencent', category: 'music', input: ['text'], output: ['audio'], pricing: { mode: 'per_call', min: 1, max: 3, unit: '首', note: '歌词 / 纯音乐 / 音效 / 视频配乐 1 元/首；提示词生曲 / 翻唱混音改编 3 元/首；定长配乐 0.1875 元/秒' } },
 
   // ---------------------------------------------------------------- 视频生成（网关暂不可路由）
   'hy-video-1.5': { name: 'HY-Video-1.5', vendor: 'tencent', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_second', min: 0.3, max: 0.3, note: '文 / 图生视频 / 720P 0.3 元/秒' } },
@@ -236,6 +254,14 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'vidu-video-q4-preview': { name: 'Vidu-Video-q4-preview', vendor: 'shengshu', category: 'video', input: ['text', 'image', 'video'], output: ['video'], pricing: { mode: 'per_second', min: 0.28125, max: 2.4375, note: '图生 / 参考生 / 音画同出 / 540P 0.28125 元/秒；720P 0.59375 元/秒；1080P 0.75 元/秒；2K 1.1875 元/秒；4K 2.4375 元/秒' } },
   'wand-vega-video-1.0-lite': { name: 'WAND-Vega-Video-1.0-Lite', vendor: 'tencent', category: 'video', input: ['text', 'image', 'video'], output: ['video'], pricing: { mode: 'per_second', min: 0.375, max: 0.75, note: '文 / 图生视频、参考生视频 / 768P 0.375 元/秒；1080P 0.5 元/秒；2K 0.625 元/秒；4K 0.75 元/秒' } },
   'wand-vega-video-1.5-lite': { name: 'WAND-Vega-Video-1.5-Lite', vendor: 'tencent', category: 'video', input: ['text', 'image', 'video'], output: ['video'], pricing: { mode: 'none', note: '腾讯云文档暂未提供该模型的价格，以控制台计费为准' } },
+  'kling-video-effects': { name: 'Kling-Video-effect', vendor: 'kuaishou', category: 'video', input: ['image'], output: ['video'], pricing: { mode: 'none', note: '按实际产生 tokens 计费（10 元/百万 tokens）；网关暂无视频生成接口' } },
+  'magi-video-v2': { name: 'MAGI-Video-v2', vendor: 'other', category: 'video', input: ['text', 'image', 'video', 'audio'], output: ['video'], pricing: { mode: 'per_second', min: 0.5, max: 0.5, note: '1080P 0.5 元/秒' } },
+  'minimax-video-h3-highspeed': { name: 'MiniMax-Video-H3-Highspeed', vendor: 'minimax', category: 'video', input: ['text', 'image', 'video'], output: ['video'], pricing: { mode: 'per_second', min: 0.26, max: 0.4, note: '480P 0.26 元/秒；768P 0.4 元/秒' } },
+  'minimax-video-h3-lite': { name: 'MiniMax-Video-H3-Lite', vendor: 'minimax', category: 'video', input: ['text', 'image', 'video'], output: ['video'], pricing: { mode: 'per_second', min: 0.16, max: 0.26, note: '480P 0.16 元/秒；768P 0.26 元/秒' } },
+  'pixverse-video-v6.0-max': { name: 'PixVerse-Video-v6-max', vendor: 'pixverse', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_second', min: 0.17598, max: 0.82124, note: '有声 360p 0.26397 / 540p 0.32263 / 720p 0.43995 / 1080p 0.82124 元/秒；无声 360p 0.17598 / 540p 0.26397 / 720p 0.32263 / 1080p 0.64526 元/秒' } },
+  'wand-vega-previs-1.0-pro': { name: 'WAND-Vega-Previs-1.0-Pro', vendor: 'tencent', category: 'video', input: ['text'], output: ['video'], pricing: { mode: 'none', note: '按 tokens 计费：输入 70 / 输出 350 元/百万 tokens，云端渲染 0.21 元/分钟；网关暂无视频生成接口' } },
+  'wand-vega-previs-1.0-flash': { name: 'WAND-Vega-Previs-1.0-Flash', vendor: 'tencent', category: 'video', input: ['text'], output: ['video'], pricing: { mode: 'none', note: '按 tokens 计费：输入 14 / 输出 70 元/百万 tokens，云端渲染 0.21 元/分钟；网关暂无视频生成接口' } },
+  'wand-vega-previs-1.0-lite': { name: 'WAND-Vega-Previs-1.0-Lite', vendor: 'tencent', category: 'video', input: ['text'], output: ['video'], pricing: { mode: 'none', note: '按 tokens 计费：输入 0.7 / 输出 3.5 元/百万 tokens，云端渲染 0.21 元/分钟；网关暂无视频生成接口' } },
   'yt-video-2.0': { name: 'YT-Video-2.0', vendor: 'tencent', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_call', min: 2, max: 5, unit: '次', note: '积分单价 1.0 元/积分；按次计算消耗。\n480p：2 积分/次\n720p/1080p：5 积分/次' } },
   'yt-video-fx': { name: 'YT-Video-FX', vendor: 'tencent', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_call', min: 0, max: 0, unit: '次', note: '积分单价 1.0 元/积分；按次计算消耗，根据模板消耗积分。\n消耗详情请参见 视频特效模板计费。' } },
   'yt-video-humanactor': { name: 'YT-Video-HumanActor', vendor: 'tencent', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_call', min: 1, max: 2, unit: '次', note: '积分单价 1.0 元/积分；按秒计算消耗\n720p：1 积分/秒\n1080p：2 积分/秒' } },
@@ -256,6 +282,7 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'hy-3d-texture': { name: 'HY-3D-Texture', vendor: 'tencent', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '30积分/次' } },
   'hy-3d-uv': { name: 'HY-3D-UV', vendor: 'tencent', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '10积分/次' } },
   'hy-world2-panorama': { name: 'Hy-World-2.1-panorama', vendor: 'tencent', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_call', min: 5, max: 5, unit: '个', note: '文 / 图生360° 全景图，500,000 tokens/个，5 元/个' } },
+  'hy-nomas-v1.0': { name: 'Hy-Nomas-v1.0', vendor: 'tencent', category: 'video', input: ['text', 'image'], output: ['video'], pricing: { mode: 'per_second', min: 0.35, max: 1.4, note: '世界创建 2 元/次；480P 0.35 / 720P 0.55 / 1080P 1.4 元/秒' } },
   'hy-world2-scene': { name: 'Hy-World-2.1-scene', vendor: 'tencent', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_call', min: 80, max: 80, unit: '个', note: '文 / 图生3D 场景，8,000,000 tokens/个，80 元/个' } },
   'rodin-gen-3d-2.5': { name: 'Rodin-Gen-3D-2.5', vendor: 'deemos', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'none', note: '腾讯云文档未给出单独价格，按控制台实际计费为准' } },
   'tripo-3d-3.1': { name: 'Tripo-3D-3.1', vendor: 'tripo', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '按积分计费，文生 3D 10~20 积分/次、图生 3D 20~30 积分/次（视档位与附加选项）' } },
@@ -264,7 +291,17 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'tripo-3d-p1': { name: 'Tripo-3D-P1', vendor: 'tripo', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '按积分计费，文生 3D 10~20 积分/次、图生 3D 20~30 积分/次（视档位与附加选项）' } },
   'tripo-3d-p2': { name: 'Tripo-3D-P2', vendor: 'tripo', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '按积分计费，文生 3D 10~20 积分/次、图生 3D 20~30 积分/次（视档位与附加选项）' } },
   'tripo-3d-rigging': { name: 'Tripo-3D-Rigging', vendor: 'tripo', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '自动绑骨 25 积分/次' } },
+  'tripo-3d-retopology': { name: 'Tripo-3D-Retopology', vendor: 'tripo', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '重拓扑 10～40积分/次（v3.0 三角面 35、四边面 40；v2.0 智能 30；v1.0 基础 10）' } },
+  'tripo-3d-texture': { name: 'Tripo-3D-Texture', vendor: 'tripo', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '贴图 10～30积分/次（快速 / 标准 10、高清 20、8K 超清 30）' } },
+  'tripo-3d-smartsegment': { name: 'Tripo-3D-SmartSegment', vendor: 'tripo', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '智能分割：图片 85 积分/次；模型 55 积分/次' } },
+  'tripo-3d-uv': { name: 'Tripo-3D-UV', vendor: 'tripo', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '智能 UV 20 积分/次' } },
   'tripo-3d-rigging-check': { name: 'Tripo-3D-Rigging-Check', vendor: 'tripo', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.07, note: '绑骨前检查免费' } },
+  'hy-3d-3.6': { name: 'HY-3D-3.6', vendor: 'tencent', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '按次计算消耗，25～65积分/次' } },
+  'hy-3d-texture-3.6': { name: 'HY-3D-Texture-3.6', vendor: 'tencent', category: '3d', input: ['text', 'image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '20～35积分/次' } },
+  'hy-3d-polygen-mesh-3.0': { name: 'HY-3d-polygen-mesh-3.0', vendor: 'tencent', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '10积分/次' } },
+  'hy-3d-polygen-image-3.0': { name: 'HY-3d-polygen-image-3.0', vendor: 'tencent', category: '3d', input: ['image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '10积分/次' } },
+  'hy-3d-polygen-flash-mesh-3.0': { name: 'HY-3d-polygen-flash-mesh-3.0', vendor: 'tencent', category: '3d', input: ['text'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '8积分/次' } },
+  'hy-3d-polygen-flash-image-3.0': { name: 'HY-3d-polygen-flash-image-3.0', vendor: 'tencent', category: '3d', input: ['image'], output: ['model'], pricing: { mode: 'per_credit', creditPrice: 0.12, note: '8积分/次' } },
 };
 
 export const MODEL_CATALOG: Record<string, ModelCatalogEntry> = Object.fromEntries(
@@ -309,16 +346,19 @@ const REASONING_MODEL_IDS = new Set<string>([
   'deepseek/deepseek-v4-pro-0813',
   'deepseek-v4.1-flash',
   'deepseek-v4.1-flash-1017',
+  'deepseek-v4.1-flash-economy',
   'deepseek/deepseek-flash',
   // GLM
   'glm-5.2',
   'glm-5.3',
   'glm-5.3-flash',
   'glm-5.3-flashx',
+  'glm-5.4',
   'glm-5v-turbo',
   // 混元
   'hy3',
   'hy4',
+  'hy4-flash',
   'hy4-preview',
   'hunyuan-t1-vision-20250916',
   // Kimi
@@ -333,10 +373,12 @@ const REASONING_MODEL_IDS = new Set<string>([
   'minimax-m2.7',
   'minimax-m3',
   'minimax-m3.1-flash',
+  'minimax-m4',
   // 小米 / 阶跃
   'mimo-v2.5-pro',
   'mimo-v2.6-flash',
   'mimo-v2.6-pro',
+  'step-5',
   'step-5-preview',
 ]);
 
@@ -351,6 +393,33 @@ export function catalogSupportsReasoning(id: string): boolean {
   return entry ? REASONING_MODEL_IDS.has(entry.id) : false;
 }
 
+/** 明确不做推理的模型命名：翻译 / 角色扮演 / 纯语音转写 */
+const NON_REASONING_ID = /(^|[-_/.])(mt\d*|translate|translation|role|roleplay|transcribe|transcription)([-_/.]|$)/i;
+const NON_REASONING_NAME = /翻译|角色扮演|语音转写/;
+
+type ReasoningInput = { id?: string | null; display_name?: string | null } | null | undefined;
+
+/**
+ * 模型集市卡片上要不要打「深度思考」——只影响展示，**不要**拿它当客户端思考开关。
+ *
+ * 网关不提供思考能力（实测 `/v1/models` 的 `model_info` 只有模态、定价、inbound、tags，
+ * 源码里也写明 `thinking_config` 由客户端维护），所以只能本地判定：
+ *
+ * 1. 腾讯云官方目录（本文件）收录了该模型 → 用官方「能力支持」列的标注，可信度最高；
+ * 2. 目录没收录（豆包这类非腾讯云上游、以及官方新上还没进目录的模型）→ 文本对话模型
+ *    默认按「支持深度思考」处理，因为官方目前对语言模型的标注几乎全是带深度思考，
+ *    只有翻译 / 角色扮演 / 纯转写例外，用名称模式排除。
+ *
+ * 需要给客户端下发思考开关时依旧用 `catalogSupportsReasoning`——它只信官方标注，
+ * 不会把未收录的模型当成支持，避免给不支持思考的模型传 thinking 参数。
+ */
+export function resolveReasoningSupport(model: ReasoningInput): boolean {
+  const id = model?.id ?? '';
+  if (getCatalogEntry(id)) return catalogSupportsReasoning(id);
+  if (NON_REASONING_ID.test(id)) return false;
+  if (NON_REASONING_NAME.test(model?.display_name ?? '')) return false;
+  return true;
+}
 
 /** 网关能否导入：离线、或计费方式无法落成 pricing_profile 的模型都不行。 */
 export function isCatalogImportable(entry: ModelCatalogEntry): boolean {
