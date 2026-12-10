@@ -1,6 +1,6 @@
 # 本地部署参考（命令与排障）
 
-主流程是 [`QUICKSTART.md`](QUICKSTART.md)（给 AI 执行的指引）。本页只放**它需要查的东西**：端口速查、安装失败处理、完整卡点表、上线前必改项。
+主流程：全栈部署看项目根 [`../../QUICKSTART.md`](../../QUICKSTART.md)，本地开发看 [`QUICKSTART.md`](QUICKSTART.md)。本页只放它们需要查的东西：端口速查、安装失败处理、完整卡点表、上线前必改项。
 
 正常部署不需要读本页。
 
@@ -51,7 +51,7 @@ docker compose version
 | 全栈 nginx 502 | `docker compose logs nginx` 有 `connect() failed` | 应用容器重建后 IP 变了，`docker compose restart nginx` |
 | health `gateway:false` | `logs gateway-admin` 有 401 或连接拒绝 | 检查 `OCTAFUSE_ADMIN_API_KEY` 是否有效且权限齐全、`OCTAFUSE_ADMIN_BASE`（容器内是服务名） |
 | 数据看板 KPI/趋势显示「用量汇总暂时读取失败」，或调用明细显示「调用明细暂时读取失败」 | 直连网关 `GET /api/admin/users/:id/logs`、`/api/admin/portal-usage/summary` 返回 `403 {"required_permission":"logs.read"|"analytics.read"}` | 集成密钥权限没勾全，不是超时也不是缓存：到「系统集成 → 集成密钥」补齐 `logs.read` + `analytics.read`（清单见 README「集成密钥必须勾齐下列权限」）。改完 60 秒内页面自动恢复，无需重启容器 |
-| 种子执行了但库是空的 | 查 `login_config` 全 NULL | SQL 顶部参数没填；或表名写错（必须是 `portal_shared.login_config`） |
+| 种子执行了但库是空的 | 查 `login_config` 全 NULL | SQL 顶部参数没填；或表名写错（必须是 `portal.login_config`） |
 | `migrate` 退出码 1 | `logs migrate` 显示认证失败 | `POSTGRES_PASSWORD` 与 compose 插值不一致；确认 `.env` 无多余空格 |
 | 登录成功又跳回登录页 | 浏览器有两个同名 `portal_session` | 清 Cookie；确认没有同时从 3000 和 8088 访问过 |
 | 点登录报 `redirect_uri` 不合法 | IdP 页面显示回调地址 | 把完整地址给学校登记白名单：`http://localhost:3000/tokenhub/portal/api/auth/callback` |
@@ -66,16 +66,16 @@ docker compose version
 
 ## 上线前必须改的五项
 
-本地验证通过后，`.env` 与 SQL 都要改，**不要直接拷到服务器**：
+本地验证通过后，全栈的 `.env.dual` 与 SQL 都要改，**不要直接拷到服务器**：
 
 | 位置 | 本地值 | 上线值 |
 | --- | --- | --- |
-| `.env` `PUBLIC_BASE_URL` | `http://localhost:3000/tokenhub/portal` | `https://<域名>/tokenhub/portal` |
-| `.env` `ADMIN_PUBLIC_BASE_URL` | `http://localhost:8088/tokenhub/admin` | `https://<域名>/tokenhub/admin` |
-| `.env` `COOKIE_SECURE` / `ADMIN_COOKIE_SECURE` | `false` / 空 | `true` / `1` |
-| `.env` `NGINX_PUBLIC_PROTO` | `http` | `https` |
+| `.env.dual` `PUBLIC_BASE_URL` | `http://localhost:8088` | `https://<域名>`（只到 origin） |
+| `.env.dual` `ADMIN_PUBLIC_BASE_URL` | `http://localhost:8088/tokenhub/admin` | `https://<域名>/tokenhub/admin` |
+| `.env.dual` `NEXT_PUBLIC_PROXY_BASE` | `http://localhost:8790` | `https://<域名>/tokenhub` |
+| `.env.dual` `COOKIE_SECURE` / `NGINX_PUBLIC_PROTO` | `false` / `http` | `true` / `https` |
 | `deploy/init/010-login-config.sql` | 若填了 localhost 相关地址 | 换成正式域名下的地址 |
 
 另外要把 `https://<域名>/tokenhub/portal/api/auth/callback` 重新登记到 IdP / CAS 白名单。
 
-完整上线流程见 [`campus-tokenhub-assign-使用教程.md`](campus-tokenhub-assign-使用教程.md) 第 1 章。
+完整上线流程见 [`campus-tokenhub-assign-部署教程.md`](campus-tokenhub-assign-部署教程.md) 第 1 章。

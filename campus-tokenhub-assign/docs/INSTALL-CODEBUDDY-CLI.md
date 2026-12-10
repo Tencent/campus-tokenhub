@@ -1,6 +1,6 @@
 # 在 Linux 服务器上安装 CodeBuddy CLI
 
-[`QUICKSTART.md`](QUICKSTART.md) 是给 CodeBuddy CLI 执行的部署指引。本文只做一件事：把 CLI 装上。三步，五分钟。
+[`QUICKSTART.md`](QUICKSTART.md) 是本地开发指引；**全栈部署**用项目根的 [`../../QUICKSTART.md`](../../QUICKSTART.md)。本文只做一件事：把 CLI 装上。三步，五分钟。
 
 支持 Ubuntu 和 CentOS。
 
@@ -43,10 +43,10 @@ codebuddy --version
 
 ## 3. 登录
 
-进交付包里要部署的目录，启动 CLI：
+进交付包里要部署的目录（仓库根，含 `docker-compose.yml`），启动 CLI：
 
 ```bash
-cd ~/campus-tokenhub-deliver-*/campus-tokenhub-assign   # 成员站换成 campus-tokenhub-member
+cd ~/campus-tokenhub-deliver-*/          # 仓库根：一个门户应用（双模式）+ 网关 + nginx
 codebuddy
 ```
 
@@ -54,10 +54,10 @@ codebuddy
 
 ## 4. 开始部署
 
-在交付包目录里对它说：
+在仓库根对它说：
 
 ```
-按 docs/QUICKSTART.md 帮我完成本地部署和调试
+按 QUICKSTART.md 帮我完成全栈部署
 ```
 
 ---

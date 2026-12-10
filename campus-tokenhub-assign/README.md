@@ -1,10 +1,10 @@
-# 学校 AI 模型门户（统一采买站）
+# 学校 AI 模型门户
 
-学校 AI 模型门户。学生使用学校账号登录后自助领取 API Key，查看可用模型、价格与用量，并可在浏览器中直接调试；管理员在后台完成模型供应商接入、登录方式配置、额度策略与运营活动管理。
+学校 AI 模型门户。学生使用学校账号登录后自助领取 API Key，查看可用模型、价格与用量，并可在浏览器中直接调试；管理员在后台完成模型供应商接入、登录方式配置、额度策略与运营活动管理。统一采买与成员自购是**同一应用的两种模式**，顶栏切换，共用一套登录、会话、管理员名单与数据库。
 
-Next.js 15（App Router）+ TypeScript + Tailwind + PostgreSQL。代码仓库：`campus-tokenhub-assign`。
+Next.js 16（App Router）+ TypeScript + Tailwind + PostgreSQL。代码仓库：`campus-tokenhub-assign`。
 
-> **第一次部署？** 把仓库交给 AI，说一句「按 docs/QUICKSTART.md 帮我完成本地部署和调试」。该文件是给 AI 的执行指引（安装、选型、写配置、验收），命令与排障参考 [RUNBOOK-local.md](docs/RUNBOOK-local.md)。
+> **第一次部署？** 部署教程在项目根 [`../QUICKSTART.md`](../QUICKSTART.md)：一份 compose 起门户 + 网关 + nginx，含配置说明与验收项。本地改代码见 [`docs/QUICKSTART.md`](docs/QUICKSTART.md)，排障见 [RUNBOOK-local.md](docs/RUNBOOK-local.md)。
 
 ![平台整体架构](docs/tokenhub-architecture-01-overview.png)
 
@@ -17,7 +17,7 @@ Next.js 15（App Router）+ TypeScript + Tailwind + PostgreSQL。代码仓库：
 - [功能概览](#功能概览)
 - [系统架构](#系统架构)
 - [部署要求](#部署要求)
-- [部署步骤](#部署步骤)
+- [部署](#部署)
 - [首次配置](#首次配置)
 - [配置参考](#配置参考)
 - [模型与供应商](#模型与供应商)
@@ -36,7 +36,7 @@ Next.js 15（App Router）+ TypeScript + Tailwind + PostgreSQL。代码仓库：
 
 | 能力 | 说明 |
 | --- | --- |
-| 统一身份登录 | 对接学校 OAuth2 或 CAS，无需额外账号 |
+| 统一身份登录 | 对接学校 OAuth2 / CAS / 企业微信，或使用本地账号，无需额外注册 |
 | 自助领取密钥 | 首次登录自动开户，按学校策略分配额度与限流 |
 | 模型集市 | 模型能力、上下文长度、模态与价格一目了然 |
 | 用量看板 | 调用趋势、模型分布、调用日志，支持导出 CSV |
@@ -50,7 +50,7 @@ Next.js 15（App Router）+ TypeScript + Tailwind + PostgreSQL。代码仓库：
 | 初始化向导 | 图形化接入腾讯云 TokenHub、阿里云百炼、火山方舟 |
 | 品牌配置 | 学校名称、登录页文案、主题色、Logo |
 | 额度与限流 | 开户默认额度、周期、RPM / TPM |
-| 登录认证 | OAuth2 / CAS 参数、字段映射、管理员角色同步、登录限制，界面维护无需重启 |
+| 登录认证 | OAuth2 / CAS / 企业微信 / 本地账号，含字段映射、管理员角色同步、登录限制，界面维护无需重启 |
 | 管理员名单 | 全局管理员统一维护，支持搜索与批量添加 |
 | 运营活动 | 活动标题、点数、周期与上下线 |
 | 网关后台 | 模型、路由、定价与全站用量的细粒度管理 |
@@ -96,14 +96,12 @@ nginx :8088
 
 | schema | 归属 | 主要表 |
 | --- | --- | --- |
-| `portal_shared` | 两站共用 | `admins`、`app_config`、`login_config`、`settings`、`session_revocations`、`config_audit` |
-| `portal_assign` | 本应用 | `activity_configs` |
-| `portal_member` | 成员自购站（可选部署） | `member_applications` |
+| `portal` | 门户（单一 schema，双模式共用） | `admins`、`app_config`、`login_config`、`settings`、`session_revocations`、`config_audit`、`activity_configs`、`member_applications` |
 | `octafuse_gateway` | 推理网关 | 用户、密钥、模型、路由、调用日志 |
 
 门户只持久化三类数据：运营活动、管理员名单、运行期配置。身份、额度、密钥与调用日志的权威来源均为网关，门户实时读取，不重复存储。
 
-表结构在应用首次启动时自动创建。历史数据迁移见 [`deploy/migrate/README.md`](deploy/migrate/README.md)。
+表结构在应用首次启动时自动创建；从旧版本升级时，历史三 schema（`portal_shared` / `portal_assign` / `portal_member`）会在启动时自动并入 `portal`（旧 schema 改名备份，不删除）。
 
 ---
 
@@ -119,7 +117,7 @@ nginx :8088
 | Docker | 24 及以上，含 Compose v2 | 使用 `docker compose` 命令 |
 | 网络 | 可访问模型供应商 API | 出网受限会导致调用失败 |
 
-内存分配、多副本、磁盘规划与数据库参数建议见[使用教程](docs/campus-tokenhub-assign-使用教程.md)第 1.1 节。
+内存分配、多副本、磁盘规划与数据库参数建议见[部署教程](docs/campus-tokenhub-assign-部署教程.md)第 1.1 节。
 
 ### 端口
 
@@ -139,61 +137,24 @@ nginx :8088
 
 ---
 
-## 部署步骤
+## 部署
 
-### 1. 获取代码
+完整步骤（准备 → 配置 → 启动 → 验收 → 排障）见项目根 [`../QUICKSTART.md`](../QUICKSTART.md)。本节只列门户侧的关键项。
 
-```bash
-git clone <仓库地址> campus-tokenhub-assign
-cd campus-tokenhub-assign
-```
+### 必填变量
 
-确认当前目录直接包含 `package.json`，不要出现同名嵌套目录。
+| 变量 | 说明 |
+| --- | --- |
+| `SESSION_SECRET` | 高熵随机串（`openssl rand -base64 48`），全站会话签名 |
+| `POSTGRES_PASSWORD` | 数据库口令，只用十六进制字符 |
+| `OCTAFUSE_ADMIN_API_KEY` | 网关后台「系统集成 → 集成密钥」签发的具名 Key（机器凭据，不是账号口令） |
+| `PUBLIC_BASE_URL` | 对外根地址，只到 origin（如 `https://ai.example.edu.cn`） |
 
-推理网关源码随仓库提供（`local-stack/octafuse-gateway`），首次 `docker compose up --build` 会一并构建三个网关镜像，无需额外拉取。若改为对接外部已有网关，修改 `.env` 中的 `OCTAFUSE_ADMIN_BASE` 与 `OCTAFUSE_PROXY_BASE`，并删除 compose 中的网关服务段。
+`PORTAL_ASSIGN_BASE_PATH`（门户前缀）与 `ADMIN_UI_PUBLIC_PATH` 是**构建期参数**，修改后必须 `--build` 重建；其余地址与会话项见[配置参考](#配置参考)。
 
-### 2. 生成配置
+学校名称、开户额度、限流、SSO 参数等**运行期配置不读环境变量**，全部在「设置」页维护，保存即生效；写进 `.env` 会被忽略，启动日志会列出被忽略的键。
 
-```bash
-cp .env.example .env
-```
-
-四个值必须重新生成：
-
-```bash
-openssl rand -base64 48   # SESSION_SECRET
-openssl rand -hex 24      # POSTGRES_PASSWORD
-openssl rand -hex 12      # PORTAL_ADMIN_PASSWORD（人登录用的部署管理员口令）
-# OCTAFUSE_ADMIN_API_KEY 在网关后台「系统集成 → 集成密钥」创建后填入 .env（集成密钥，不是口令）
-```
-
-必须写在 `.env` 的配置（基础设施与启动必需）：
-
-```bash
-# 会话与数据库
-SESSION_SECRET=<48 字符随机串>
-POSTGRES_PASSWORD=<24 位十六进制>
-
-# 网关
-OCTAFUSE_ADMIN_API_KEY=<网关后台「系统集成 → 集成密钥」签发>
-OCTAFUSE_EXTERNAL_SYSTEM=campus-tokenhub
-
-# 对外地址（均为浏览器访问地址，含前缀）
-PUBLIC_BASE_URL=https://ai.example.edu.cn/tokenhub/portal
-PORTAL_BASE_PATH=/tokenhub/portal
-NEXT_PUBLIC_PROXY_BASE=https://ai.example.edu.cn/tokenhub
-ADMIN_UI_PUBLIC_PATH=/tokenhub/admin
-ADMIN_PUBLIC_BASE_URL=https://ai.example.edu.cn/tokenhub/admin
-COOKIE_SECURE=true
-ADMIN_COOKIE_SECURE=1
-NGINX_PUBLIC_PROTO=https
-```
-
-`PORTAL_BASE_PATH` 与 `ADMIN_UI_PUBLIC_PATH` 为**构建期参数**，修改后必须重新构建镜像。
-
-学校名称、开户额度、限流、SSO 参数等运行期配置**不通过环境变量配置**，全部在「设置」页面维护，保存即生效。写在 `.env` 里不会生效，启动日志会提示哪些变量已被忽略。
-
-唯一保留的环境变量通道是引导账号，用于首次部署进入设置页：
+唯一保留的 env 业务配置是引导账号，用于首次部署进入设置页：
 
 ```bash
 PORTAL_ADMIN_USERNAME=ops-admin
@@ -201,13 +162,11 @@ PORTAL_ADMIN_PASSWORD=<12 字符以上随机串>
 PORTAL_ADMIN_LOGIN=auto
 ```
 
-这组账号是**唯一的部署管理员口令**，SSO 配齐后**不会自动关闭**——请确认学校账号能登录后，再把 `PORTAL_ADMIN_LOGIN` 置 `off`。也可以随时在「设置 → 登录认证 → 部署管理员」里维护。
+首次启动会把口令加密写进 `portal.login_config`，此后以库内为准（整站只有这一行配置，两种模式共用）。SSO 确认可用后把 `PORTAL_ADMIN_LOGIN` 置 `off` 并清空口令，也可随时在「设置 → 登录认证 → 部署管理员」维护。
 
-共享配置是唯一权威：**首次启动**若库里还没有口令，会把 `.env` 这两项加密写进 `portal_shared.login_config`（与设置页同一列），之后改 `.env` 不再生效（启动日志会提示被忽略）。同库双站部署因此读同一行、天然一致；分栈部署（两套 compose、两个库）没有共享行，必须把两处写成同一个值。
+### 集成密钥权限
 
-> `OCTAFUSE_ADMIN_API_KEY` 不是登录口令：它是门户服务端调用网关 `/api/admin/*` 的集成密钥（`Authorization: Bearer`），在网关后台「系统集成 → 集成密钥」创建。管理台（`ADMIN_AUTH_MODE=portal`）的人工登录走上面的 portal 会话；网关应急账密由 `ADMIN_PASSWORD_LOGIN` 控制，默认关闭，与门户凭据完全独立。
-
-这把集成密钥必须勾齐下列权限，少一项对应页签就会降级成「暂时读取失败」（刷新无效，因为是 403 不是超时）：
+`OCTAFUSE_ADMIN_API_KEY` 少勾一项，对应页签就会降级为「暂时读取失败」（403，不是超时，刷新无效）：
 
 | 权限 | 影响 |
 | --- | --- |
@@ -221,26 +180,19 @@ PORTAL_ADMIN_LOGIN=auto
 
 `mcp.*`、`oauth.*`、`maintenance.*`、`playground.execute`、`config.secrets.read` 门户用不到，不必勾。
 
-### 3. 启动
+### 启动与验收
+
+在项目根执行（全栈 compose）：
 
 ```bash
-docker compose up -d --build
+docker compose --env-file ./campus-tokenhub-assign/.env.dual up -d --build
 docker compose ps -a
+curl -s http://127.0.0.1:8088/tokenhub/portal/api/health   # {"status":"ok","gateway":true}
 ```
 
-期望状态：`postgres`、`gateway-proxy`、`gateway-admin`、`portal`、`nginx` 为 `healthy`；`migrate` 与 `portal-seed` 为 `Exited (0)`。`-a` 用于显示这两个一次性容器。
+期望 `postgres`、`gateway-admin`、`portal`、`nginx` 为 `healthy`，`gateway-proxy` 为 `Up`（该服务没有健康检查），`migrate` 与 `portal-seed` 为 `Exited (0)`（`-a` 才显示这两个一次性容器）。`gateway:false` 表示门户已起但网关侧不通：先看 `gateway-admin` 是否 healthy，再看 `docker compose logs portal`。
 
-### 4. 验收
-
-```bash
-curl -s http://127.0.0.1:8088/nginx-health
-curl -s http://127.0.0.1:8088/tokenhub/portal/api/health
-# {"status":"ok","gateway":true}
-```
-
-`gateway` 为 `true` 表示门户已连通网关管理端。若为 `false`，先检查 `gateway-admin` 是否就绪，再看 `docker compose logs portal`。
-
-### 5. 接入反向代理
+### 接入反向代理
 
 门户前面需要一层反向代理或负载均衡，仅做一级转发，**不改写路径**：
 
@@ -260,14 +212,18 @@ curl -s http://127.0.0.1:8088/tokenhub/portal/api/health
 
 ### 登录方式
 
-门户支持标准 OAuth2 授权码与标准 CAS 两种协议，参数保存在数据库，可在界面维护，修改后无需重启。
+门户支持四种登录协议，参数保存在数据库，可在界面维护，修改后无需重启：
 
-对接前需要准备：
+| 协议 | 适用 | 要准备什么 |
+| --- | --- | --- |
+| `oauth2` | 学校有标准 OAuth2 | 授权 / Token / UserInfo 三个端点，`client_id`、`client_secret` |
+| `cas` | 学校只有 CAS Server | 认证 URL 与 ticket 校验 URL（无需密钥） |
+| `wecom` | 学校用企业微信 | 企业 CorpID、自建应用 AgentID 与 Secret、网页授权范围 |
+| `local` | 暂无 IdP，先发账号 | 账号在网关管理台用户页维护（含初始口令），不跳外部登录 |
 
-1. 在 IdP 或 CAS Server 注册应用，取得 `client_id` / `client_secret`（CAS 无需密钥）；
-2. 将回调地址登记到白名单：`https://<门户域名>/tokenhub/portal/api/auth/callback`。
+对接 SSO 前需要把回调地址登记到白名单：`https://<门户域名>/tokenhub/portal/api/auth/callback`。回调地址由 `PUBLIC_BASE_URL` 自动推导，更换域名时只需更新白名单，不需要改配置。
 
-回调地址由 `PUBLIC_BASE_URL` 自动推导，更换域名时只需更新白名单，不需要改配置。
+选 `local` 时学生登录页是账号 + 口令（SCRAM，口令不明文传输），首次登录要求改密；账号、部门与部门用量的维护见「管理后台」一节。
 
 ### 配置登录
 
@@ -275,17 +231,10 @@ curl -s http://127.0.0.1:8088/tokenhub/portal/api/health
 
 **已有 SSO 参数。** 在 `deploy/init/010-login-config.sql` 顶部的「学校对接参数」里填 provider（`oauth2` / `cas`）、端点与 Client ID，`portal-seed` 会在建表后自动写入，部署完成后只需在「设置 → 登录认证」补一次 Client Secret。也可以全部留空，部署后手工在设置页填写。
 
-**尚无 SSO 参数。** 用引导账号进入设置页完成对接：
-
-```bash
-PORTAL_ADMIN_USERNAME=ops-admin
-PORTAL_ADMIN_PASSWORD=<12 字符以上随机串>
-PORTAL_ADMIN_LOGIN=auto
-docker compose up -d portal
-```
+**尚无 SSO 参数。** 在 `.env.dual` 配好引导账号（`PORTAL_ADMIN_USERNAME` / `_PASSWORD` / `_LOGIN=auto`）并启动全栈，然后：
 
 1. 打开 `/login`，页面显示账号密码入口；
-2. 登录后进入 `/settings` → 「登录认证」，填写 OAuth2 或 CAS 参数并保存；
+2. 登录后进入 `/settings` → 「登录认证」，按所选协议填写 OAuth2 / CAS / 企业微信参数并保存；
 3. 保存成功后当前会话立即失效并跳回登录页，页面只剩学校账号登录入口，表示对接完成；
 4. 用学校账号登录验证，随后将 `PORTAL_ADMIN_LOGIN` 改为 `off` 并清空口令。
 
@@ -311,7 +260,7 @@ docker compose up -d portal
 全局管理员依据以下顺序判定，任一命中即可：
 
 1. 引导期账号密码登录的本地身份；
-2. `portal_shared.admins` 管理员名单（设置页维护）；
+2. `portal.admins` 管理员名单（设置页维护）；
 3. 名单为空时，首个合法登录者自动认领。
 
 **上线前先把名单配好。** 名单为空时任何完成首次登录的人都可能被认领为管理员，这是全新部署的破局设计，不适合长期空置。名单为空且首个登录者身份非 `school_id:user_id` 格式时，可在能访问数据库的机器上执行（需已配置 `PORTAL_DATABASE_URL`）：
@@ -334,7 +283,7 @@ npm run bootstrap-admin -- "school_001:100234567"
 
 运行期配置**不读取环境变量**。写在 `.env` 里的同名变量会被忽略，启动日志会列出具体是哪些，便于清理旧配置。
 
-完整注释见仓库根目录 `.env.example`。
+完整注释见 [`.env.example`](.env.example)（单站 / 本地开发）与 [`.env.dual.example`](.env.dual.example)（全栈，门户 + 网关 + nginx）。
 
 ### 必填（仅环境变量）
 
@@ -344,26 +293,26 @@ npm run bootstrap-admin -- "school_001:100234567"
 | `POSTGRES_PASSWORD` | 数据库口令，建议只用十六进制字符 |
 | `OCTAFUSE_ADMIN_API_KEY` | 网关后台集成密钥，门户服务端调 `/api/admin/*` 用 Bearer |
 | `OCTAFUSE_EXTERNAL_SYSTEM` | 外部身份命名空间，如 `campus-tokenhub`，无默认值 |
-| `PUBLIC_BASE_URL` | 对外访问根地址，含路径前缀 |
+| `PUBLIC_BASE_URL` | 对外根地址：根 compose 全栈部署只填 origin；单应用部署含 `/tokenhub/portal` 前缀 |
 
 ### 地址与会话（仅环境变量）
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `PORTAL_BASE_PATH` | 空 | 门户前缀，构建期生效 |
-| `ADMIN_UI_PUBLIC_PATH` | 空 | 管理台前缀，构建期生效 |
+| `PORTAL_BASE_PATH` | 空（全栈 compose 注入 `/tokenhub/portal`） | 门户前缀，构建期生效 |
+| `ADMIN_UI_PUBLIC_PATH` | 空（全栈 compose 注入 `/tokenhub/admin`） | 管理台前缀，构建期生效 |
 | `ADMIN_PUBLIC_BASE_URL` | 空 | 侧边栏跳转管理台的公网地址 |
 | `NEXT_PUBLIC_PROXY_BASE` | 空 | 学生浏览器直连网关的地址 |
 | `COOKIE_SECURE` | `false` | 启用 TLS 后必须为 `true` |
 | `ADMIN_COOKIE_SECURE` | 空 | 管理台 Cookie 是否带 Secure，TLS 后置 `1` |
 | `SESSION_TTL_HOURS` | `8` | 会话有效期 |
-| `PORTAL_COOKIE_PATH` / `_DOMAIN` | 空 | 会话 Cookie 作用域，单站部署留空 |
+| `PORTAL_COOKIE_PATH` / `_DOMAIN` | 空（全栈由 compose 固定为 `/tokenhub`） | 会话 Cookie 作用域；模式切换与旧前缀映射依赖同一份 Cookie，单站部署可留空 |
 
 ### 登录认证
 
 | 变量 | 配置方式 | 说明 |
 | --- | --- | --- |
-| `AUTH_PROVIDER` | 设置页 | `oauth2`（默认）或 `cas`，由设置页选择 |
+| `AUTH_PROVIDER` | 设置页 | `oauth2`（默认）/ `cas` / `wecom` / `local`，由设置页选择 |
 | `OAUTH2_AUTHORIZATION_ENDPOINT` / `_TOKEN_ENDPOINT` / `_USERINFO_ENDPOINT` | 设置页 | OAuth2 三个端点 |
 | `OAUTH2_CLIENT_ID` | 设置页 | 应用标识 |
 | `OAUTH2_CLIENT_SECRET` | 设置页（加密） | 可留空，部署后填一次即可 |
@@ -371,6 +320,9 @@ npm run bootstrap-admin -- "school_001:100234567"
 | `OAUTH2_TOKEN_AUTH_METHOD` | 设置页 | `client_secret_basic` 或 `client_secret_post` |
 | `OAUTH2_USERINFO_TOKEN_CARRIER` | 设置页 | `header` 或 `query` |
 | `CAS_LOGIN_URL` / `CAS_TICKET_VALIDATE_URL` | 设置页 | CAS 认证地址与验票地址 |
+| `WECOM_CORP_ID` / `WECOM_AGENT_ID` | 设置页 | 企业微信 CorpID 与应用 AgentID（纯数字） |
+| `WECOM_CLIENT_SECRET` | 设置页（加密） | 企业微信应用 Secret |
+| `WECOM_SCOPE` | 设置页 | `snsapi_base`（默认）或 `snsapi_privateinfo` |
 | `PORTAL_ADMIN_USERNAME` / `_LOGIN` | 设置页 | 引导期账号，`auto` / `on` / `off` |
 | `PORTAL_ADMIN_PASSWORD` | 设置页（加密） | 引导期口令，12 字符以上 |
 | `CONFIG_ENCRYPTION_KEY` | 仅环境变量 | 加密配置项密钥；留空则从 `SESSION_SECRET` 派生 |
@@ -386,7 +338,7 @@ npm run bootstrap-admin -- "school_001:100234567"
 | `DEFAULT_RATE_LIMIT_RPM` | 不限 | 用户级每分钟请求上限，`0` 表示拒绝 |
 | `DEFAULT_RATE_LIMIT_TPM` | 不限 | 用户级每分钟 token 上限 |
 
-以上仅在网关创建新用户时写入，已存在用户不受影响。
+以上仅在网关创建新用户时写入，已存在用户不受影响。这些字段**只存数据库**（字段名沿用 `DEFAULT_*` 兼容旧配置），写在 env 里不生效，统一在「设置 → 额度与限流」维护。新增或调整默认值后，可在同页把默认限流一次性补写到存量用户。
 
 ### 网关与正文留存（仅环境变量）
 
@@ -403,7 +355,7 @@ npm run bootstrap-admin -- "school_001:100234567"
 
 正文留存开启后，调用详情可查看当次请求与响应内容。该能力只对部署之后发生的调用生效，历史记录不会补写。
 
-> 注意：正文分区会按保留天数自动清理，但调用日志明细表 `api_key_request_logs` 没有自动清理策略，需要纳入定期维护。1 万学生规模的容量估算与清理方式见[使用教程](docs/campus-tokenhub-assign-使用教程.md)第 1.1.4 节。
+> 注意：正文分区会按保留天数自动清理，但调用日志明细表 `api_key_request_logs` 没有自动清理策略，需要纳入定期维护。1 万学生规模的容量估算与清理方式见[部署教程](docs/campus-tokenhub-assign-部署教程.md)第 1.1.4 节。
 
 ---
 
@@ -450,7 +402,8 @@ npm run bootstrap-admin -- "school_001:100234567"
 
 管理后台复用门户会话，无需单独账号密码。浏览器访问 `/tokenhub/admin` 时，门户签发的 `portal_session` 会一并提交，管理台验签后放行。
 
-- **访问权限**：`portal_shared.admins` 名单内的用户。登录门户时门户会向会话写入管理员声明，管理台只认该声明。
+- **访问权限**：`portal.admins` 名单内的用户。登录门户时门户会向会话写入管理员声明，管理台只认该声明。
+- **用户与部门（本地账号模式）**：用户页支持 CSV 导入（`username,name,email,department_path,initial_password`）、部门树维护、本地口令设置与重置；部门用量在「分析 → 部门用量」。
 - **白名单为空**：无人可登录管理台，请先配置白名单。
 - **退出**：配置 `PORTAL_LOGOUT_URL` 后，退出管理台会同时清除门户会话。
 - **模式切换**：`ADMIN_AUTH_MODE` 可设为 `portal`（默认，仅认门户会话）、`password`（回到账号密码）、`both`。账密通道默认关闭，应急时除切换模式外还需设 `ADMIN_PASSWORD_LOGIN=on` 并配置独立的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`（与门户的 `OCTAFUSE_ADMIN_API_KEY` 无关），改完重启管理台，用完把开关改回空并清空口令。
@@ -516,7 +469,7 @@ docker compose restart nginx
 
 ### 运维手册
 
-故障排查、容量规划、并发评估、多机部署等专题见[使用教程](docs/campus-tokenhub-assign-使用教程.md)第 1 章与第 3 章。
+故障排查、容量规划、并发评估、多机部署等专题见[部署教程](docs/campus-tokenhub-assign-部署教程.md)第 1 章与第 2 章。
 
 ---
 
@@ -578,8 +531,6 @@ docker compose up -d postgres migrate gateway-proxy gateway-admin
 npm run typecheck        # 类型检查
 npm run lint             # 代码规范
 npm test                 # 单元测试
-npm run check:isolation  # 跨侧引用检查
-npm run check:shared-ddl # 共享层 DDL 一致性
 npm run build            # 生产构建
 ```
 
@@ -595,7 +546,7 @@ src/lib/gateway/  网关客户端
 src/lib/onboarding/ 初始化向导与模型目录
 ```
 
-二次开发的完整流程、常见改动示例与数据契约见[使用教程](docs/campus-tokenhub-assign-使用教程.md)第 4 章。
+二次开发的完整流程、常见改动示例与数据契约见[部署教程](docs/campus-tokenhub-assign-部署教程.md)第 3 章。
 
 ---
 
@@ -603,9 +554,11 @@ src/lib/onboarding/ 初始化向导与模型目录
 
 | 文档 | 内容 |
 | --- | --- |
-| [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | **本地部署与调试验证 · AI 执行指引**：六个阶段、提问规则、验收标准 |
-| [`docs/RUNBOOK-local.md`](docs/RUNBOOK-local.md) | 本地部署参考：端口速查、安装失败处理、卡点表、上线前必改项 |
-| [`docs/campus-tokenhub-assign-使用教程.md`](docs/campus-tokenhub-assign-使用教程.md) | 部署、使用、运维、二次开发完整手册 |
+| [`../QUICKSTART.md`](../QUICKSTART.md) | **部署教程**：一份 compose 起全栈，准备 → 配置 → 启动 → 验收 |
+| [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | 本地开发（混合模式，改代码热更新） |
+| [`docs/RUNBOOK-local.md`](docs/RUNBOOK-local.md) | 本地排障参考：端口速查、安装失败处理、卡点表、上线前必改项 |
+| [`docs/campus-tokenhub-assign-部署教程.md`](docs/campus-tokenhub-assign-部署教程.md) | 部署与运维手册：容量规划、上线、运维、二次开发 |
+| [`docs/campus-tokenhub-assign-使用教程.md`](docs/campus-tokenhub-assign-使用教程.md) | 使用手册：管理员与学生各模块操作（带标注截图） |
 | [`docs/tokenhub-architecture.html`](docs/tokenhub-architecture.html) | 架构与使用流程（4 张图，可直接分享） |
 | [`docs/tokenhub-architecture.png`](docs/tokenhub-architecture.png) | 上述页面的整页长图 |
 | [`docs/tokenhub-architecture-01-overview.png`](docs/tokenhub-architecture-01-overview.png) | 图 01 平台整体架构 |
@@ -613,7 +566,6 @@ src/lib/onboarding/ 初始化向导与模型目录
 | [`docs/tokenhub-architecture-03-call-flow.png`](docs/tokenhub-architecture-03-call-flow.png) | 图 03 一次模型调用的过程 |
 | [`docs/tokenhub-architecture-04-provider-onboarding.png`](docs/tokenhub-architecture-04-provider-onboarding.png) | 图 04 管理员接入一家模型服务 |
 | [`docs/model-catalog-alignment.md`](docs/model-catalog-alignment.md) | 模型目录与定价对齐 |
-| [`deploy/migrate/README.md`](deploy/migrate/README.md) | 历史数据迁移 |
 
 > 架构图由 `docs/tokenhub-architecture.html` 导出。修改图形后执行
 > `npm i -D playwright && npx playwright install chromium && node scripts/export-architecture-shots.mjs`
