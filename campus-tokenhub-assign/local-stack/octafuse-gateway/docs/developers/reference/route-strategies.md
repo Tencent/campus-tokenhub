@@ -10,8 +10,8 @@
 
 | 名称 | 行为 | 缓存亲和 | 负载均衡 |
 |------|------|----------|----------|
-| **`hash_affinity`**（默认） | 加权 Rendezvous hash：对 `(affinityKey, providerId)` 稳定打分，再按 `weight` 加权；同分按 `providerId` 升序 | **高**（同用户同模型同协议稳定首选） | 随 weight 倾斜，非均匀随机 |
-| **`weighted_random`** | 按 `weight` 无放回加权随机打散 | 低 | **高** |
+| **`hash_affinity`** | 加权 Rendezvous hash：对 `(affinityKey, providerId)` 稳定打分，再按 `weight` 加权；同分按 `providerId` 升序 | **高**（同用户同模型同协议稳定首选） | 随 weight 倾斜，非均匀随机 |
+| **`weighted_random`**（默认） | 按 `weight` 无放回加权随机打散 | 低 | **高** |
 | **`weight_priority`** | `weight` DESC，再 `providerId` ASC（确定性） | 无随机 | 固定优先高 weight |
 | **`weighted_round_robin`** | 按 weight 展开序列，进程内计数器轮转后去重 | 无 | 进程内轮转（Workers 多 isolate 各自计数） |
 
@@ -70,7 +70,7 @@ Affinity 分数：`score = max(1, weight) / -ln(u)`，`u` 来自 FNV-1a（`route
 3. **protocol × route_group** rule
 4. **model 顶层** `route_policy.strategy`
 5. **全局** `system_config.ROUTE_STRATEGY`（进程内缓存 **30s**；非法值回退代码默认）
-6. **代码默认** `hash_affinity`（`DEFAULT_ROUTE_STRATEGY`）
+6. **代码默认** `weighted_random`（`DEFAULT_ROUTE_STRATEGY`，本校定制；上游为 `hash_affinity`）
 
 `tier_strategies` 列存 JSON map，例如 `{ "10": "hash_affinity", "0": "weight_priority" }`。未配置的层使用 base。
 
@@ -95,7 +95,7 @@ Affinity 分数：`score = max(1, weight) / -ln(u)`，`u` 来自 FNV-1a（`route
 
 | 场景 | 建议 | 原因 |
 |------|------|------|
-| Chat / Messages / Gemini 文本 | **`hash_affinity`**（全局默认即可） | 提升 prompt cache 命中 |
+| Chat / Messages / Gemini 文本 | **`weighted_random`**（全局默认即可） | 按 weight 真分流，主线路承担大部分流量 |
 | Images / Audio（无强 cache 需求） | 对应路由池可设 **`weighted_random`** 或保持 `hash_affinity` | 更均匀分摊上游 |
 | 明确主备（同层） | **`weight_priority`** + 不同 `weight` | 确定性优先高 weight |
 | 单进程 Node、要轮转 | **`weighted_round_robin`** | 注意 CF Workers 多 isolate 不共享计数器 |

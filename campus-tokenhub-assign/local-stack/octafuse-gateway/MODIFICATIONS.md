@@ -24,10 +24,10 @@
 
 2. **无法写注释的文件**（`*.json`、`*.md`）：不在文件内加声明，逐个列在本文第五节。
 
-3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 235 个）：
+3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 254 个）：
 
    ```bash
-   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 235
+   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 254
    ```
 
 4. **变更摘要**：见同目录 `CHANGELOG.md`，其中标注「本校定制，与上游差异」的条目为本项目改动。
@@ -88,6 +88,8 @@
 
 ### 3.6 模型目录与界面
 
+- 新建路由池默认开启 Provider 粘性（2026-12-11）：`ensureModelSurfacePool` 建池时显式写 `sticky_enabled = 1`（MySQL / Postgres / D1 三个驱动），初始化向导建出来的路由池在管理台「路由 → Provider 粘性」里默认勾选，有效期仍是默认 1 小时；存量路由池不受影响
+  - `packages/core/src/db/mysql/model-routes.impl.ts`、`postgres/model-routes.impl.ts`、`d1/model-routes.impl.ts`
 - 模型目录按门户侧预置清单调整（腾讯云 TokenHub / 阿里云百炼 / 火山方舟三家，含价格与档位）
 - 模型列表的类型筛选改为页签（`app/gateway/models/components/model-kind-tabs.tsx`），计数随状态与厂商筛选实时更新
 - 模拟器支持并列查看输入 JSON 与发往网关的请求，并可查看脱敏上游快照
@@ -160,3 +162,9 @@ docs/users/features.md
 - 新增管理接口：`/admin/departments`、`/admin/local-auth/*`、`/admin/users/:id/credentials*`、`/admin/analytics/departments*`、`/admin/users/:id/department`。
 - 新增每日部门用量 worker：02:00 计算前一天，启动补算 7 天，今日异步刷新与历史重算均按天 advisory lock。
 - `scripts/db/drill-local-auth.ts` 覆盖真实 Postgres 下的 SCRAM 登录、改密、部门子树汇总与接口读取。
+
+## 2026-12 全局默认路由策略
+
+- 全局默认路由策略由上游的 `hash_affinity` 改为 `weighted_random`（2026-12-11）：`packages/core/src/db/model-route-policy.ts` 的 `DEFAULT_ROUTE_STRATEGY`，以及 `packages/proxy/src/services/route-attempt-planner.ts` 的兜底策略。
+- 新增 Postgres 迁移 `0043_default_route_strategy_weighted_random.sql`：只把「仍是上一版默认 `hash_affinity`」或缺失的 `system_config.ROUTE_STRATEGY` 改成 `weighted_random`，管理员显式选过其它策略的不动。
+- 同步更新文档中把 `hash_affinity` 写成默认值的描述：`README.md` / `README.en.md` / `README.ja.md` / `README.ko.md`、`docs/users/features.md`、`docs/users/configuration.md`、`docs/developers/reference/route-strategies.md`、`docs/developers/api/admin.md`、`docs/developers/api/user.md`、`docs/developers/architecture/route-topology.md`、`docs/developers/architecture/proxy-request-lifecycle.md`、`docs/developers/architecture/runtime-data.md`。

@@ -4,6 +4,10 @@
 
 ### Core
 
+- **按模型赠送补写审计流水（本校定制，与上游差异，2026-12-11）**：`POST /api/admin/users/:id/model-grants` 原先只写 `user_model_grants`，不写 `user_audit_logs`，导致门户「算力加油包」按模型赠送的活动（每日加油包、限定模型的永久赠送）领过之后，卡片仍显示可领、近一年累计仍是 0，再点只会被网关唯一键判重返回 `duplicate`。现在赠送行与一条 `model_grant` 审计在同一事务内写入：`dedup_key = external_ref`（与钱包加额同口径，重放不落第二条）、`source = admin_model_grant`、`correlation_id = 赠送行 ID`，`change_payload` 含 `amount / kind / model_ids / external_ref`；管理端路由把调用方 principal 透传为 `actor_id`。无数据库迁移（复用 `user_audit_logs`）。
+
+- **全局默认路由策略改为加权随机（本校定制，与上游差异，2026-12-11）**：`DEFAULT_ROUTE_STRATEGY` 由 `hash_affinity` 改为 `weighted_random`，`system_config.ROUTE_STRATEGY` 的缺省同步调整。原因是学校部署的路由池普遍是「同款模型跨多家厂商、按 8:1:1 加权」，上游默认的粘滞策略会把用户长期固定在腾讯云一条线上，阿里云 / 火山两家只在故障时兜底，`weight` 实际不生效。新增迁移 **`0043_default_route_strategy_weighted_random.sql`**：仅当全局值仍是上一版默认 `hash_affinity`（或该键缺失）时改写为 `weighted_random`，管理员显式选过其它策略（如 `weight_priority`）的不动；只改全局缺省，路由池 / 模型级 `route_policy` 覆盖不受影响。需要恢复上游行为时，在管理台「系统 → 配置 → 全局路由策略」选回 `hash_affinity` 即可。
+- **新建路由池默认开启 Provider 粘性（本校定制，与上游差异，2026-12-11）**：`ensureModelSurfacePool` 建池时直接写 `sticky_enabled = 1`（MySQL / Postgres / D1 三个驱动一致），不再依赖列默认值 0。初始化向导（以及管理台新建路由）建出来的路由池，在管理台「路由 → Provider 粘性」里默认勾选「启用 Provider 粘性」，有效期为默认 1 小时；管理员仍可随时关闭。只影响**新建**的路由池，存量池保持原状态，需要时可手动开启。无数据库迁移。
 - **预算周期边界统一到业务时区 0 点（本校定制，与上游差异，2026-11-30）**：`computeFirstReset` / `maybeResetBudget` 原先是「锚点 + 1 个周期」，时分秒原样继承——14:36 建号的用户就永远在每月（或每天）14:36 重置额度，门户「下次重置」显示成 `12/26 14:36` 这种非整点。现在周期推进改由 `business-timezone.ts` 的 `advanceByBudgetPeriod` 负责：取锚点所在业务日、按周期推进日期、再换成该日 0 点的 UTC instant，monthly 仍按目标月天数夹紧（1/31 → 2/28）。新增 `isBudgetResetDue` 做纯内存到期判断，懒重置热路径（API Key 鉴权）只在确实到期时才读一次 `BUSINESS_TIMEZONE`。存量数据用 `scripts/db/backfill-budget-reset-midnight.mjs` 一次性对齐（只改 `budget_reset_at`，不清零 `budget_spent`）。注意：`BUSINESS_TIMEZONE` 必须与门户展示口径一致（中国区 `Asia/Shanghai`），否则按 UTC 0 点重置、门户显示 08:00；该配置同时决定日界统计与分时时段窗口。
 
 ### Proxy

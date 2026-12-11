@@ -71,7 +71,7 @@ model + route_group + request protocol + operation
 3. `models.route_policy.rules[protocol:route_group]`
 4. `models.route_policy.strategy`
 5. `system_config.ROUTE_STRATEGY`
-6. 代码默认 `hash_affinity`
+6. 代码默认 `weighted_random`（本校定制；上游为 `hash_affinity`）
 
 路由池级策略只影响当前请求入口指向的路由池；`tier_strategies` 可在同一路由池内让高/低优先级层使用不同排序算法。完整算法见 [route-strategies.md](../reference/route-strategies.md)。
 

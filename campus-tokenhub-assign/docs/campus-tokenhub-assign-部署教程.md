@@ -687,7 +687,7 @@ docker compose logs --tail=50 nginx
 
 #### 路径 A：学校有统一认证（推荐）
 
-部署前把学校的参数填到 `deploy/init/010-login-config.sql` 顶部的「学校对接参数」：`school_auth_provider`（`oauth2` / `cas` / `wecom`）、OAuth2 三个端点与 `client_id`、或 CAS 两个地址、或企业微信 CorpID / AgentID / 授权范围。`portal-seed` 会在建表后写入 `portal.login_config`（只填空值，不覆盖设置页改过的值），页面上直接带出这些值，**只剩 Client Secret 需要手填**：用引导账号登录后进「设置 → 登录认证」填一次，加密落库。`local`（本地账号）不支持种子预填，直接在设置页选并到网关管理台建号。
+部署前把学校的参数填到 `deploy/init/010-login-config.sql` 顶部的「学校对接参数」：`school_auth_provider`（`oauth2` / `cas` / `wecom`）、OAuth2 三个端点与 `client_id`、或 CAS 两个地址、或企业微信 CorpID / AgentID / 授权范围。`portal-seed` 会在建表后写入 `portal.login_config`（只填空值，不覆盖设置页改过的值），页面上直接带出这些值，**只剩 Client Secret 需要手填**：用引导账号登录后进「设置 → 登录认证」填一次，加密落库。`local`（账号密码）不支持种子预填，直接在设置页选并到网关管理台建号。
 
 Client Secret 不再支持写在 `.env` 里——它只在数据库保存，且与部署机的 `SESSION_SECRET` 绑定，换机器需重填。
 
@@ -709,15 +709,15 @@ docker compose exec -T postgres psql -U octafuse -d octafuse -c \
 2. `docker compose up -d portal`——**首次启动会把这两项加密写进共享配置**（`portal.login_config`，与设置页同一列），此后以库内为准、改 `.env` 不再生效（启动日志会提示被忽略）；
 3. 打开 `/login`，此时页面是「部署管理员入口 · 引导配置」的账号密码表单；
 4. 登录后直接落在 `/settings`，切到「登录认证」，按所选协议把 OAuth2 / CAS / 企业微信参数填齐并保存；
-5. 保存成功后**账号密码登录仍然可用**：参数填齐不等于调得通（密钥错、回调没登记、字段映射不对都很常见），所以不再自动关闭。页面会同时给出 SSO 按钮和引导入口；
-6. 用学校账号真的登进去一次，确认没问题后，再去把「账号密码登录」改成 `off`——那一刻旧密码会话立即失效，引导入口一并消失。
+5. 保存成功后**部署管理员通道仍然可用**：参数填齐不等于调得通（密钥错、回调没登记、字段映射不对都很常见），所以不再自动关闭。页面会同时给出 SSO 按钮和引导入口；
+6. 用学校账号真的登进去一次，确认没问题后，再去「登录认证 → 部署管理员通道」把「通道状态」改成 `off`——那一刻旧密码会话立即失效，引导入口一并消失。
 
 两条判据互不影响，别混：
 
 | 判据 | 看什么 |
 | --- | --- |
 | SSO 按钮出不出来 | 当前协议的必填项是否全部非空（oauth2 五项 / cas 两项 / wecom 三项含 Secret）。只填一半仍算"未对接" |
-| 账号密码登录能不能用 | 只看 `PORTAL_ADMIN_LOGIN`：`off` 关闭；`auto` / `on` 可用 |
+| 部署管理员通道能不能用 | 只看 `PORTAL_ADMIN_LOGIN`：`off` 关闭；`auto` / `on` 可用 |
 
 把自己锁在外面时：把 `PORTAL_ADMIN_LOGIN` 改成 `on`，`docker compose up -d portal`，用引导账号进去修参数，再改回 `auto`。
 
@@ -735,7 +735,7 @@ docker compose exec -T postgres psql -U octafuse -d octafuse -c \
 2. 去对应控制台创建 API Key（页面第一步给了直达链接，模板里**不含任何 Key**）；
 3. 点「检测 Key」——门户会请求上游 `/models`，拿不到列表时退化为一次 8 token 的最小对话；
 4. 按模型类型勾选（默认只勾每个家族的主流模型）；
-5. 点「开始初始化」，门户按顺序创建供应商 → 模型 → 路由，并写入 `BILLING_CURRENCY=CNY`。
+5. 点「开始初始化」，门户按顺序创建供应商 → 模型 → 路由，并写入 `BILLING_CURRENCY=CNY` 与全局路由策略 `ROUTE_STRATEGY=weighted_random`（网关迁移 `0043` 也会把缺省值设为加权随机，两处口径一致）。
 
 几个要知道的行为：
 
@@ -1468,8 +1468,7 @@ codebuddy -p "跑 npm run typecheck 和 npm test，把失败项按文件归类�
 | `/api/portal/account/password` / `password/challenge` | PUT / POST    | 本地账号自助改密              |
 | `/api/portal/mode`                                  | POST            | 切换模式（写偏好 Cookie 后 303） |
 | `/api/portal/members` / `[id]` / `[id]/review` / `[id]/contact` | GET/POST/DELETE | 成员申请、删除、审核、联系 |
-| `/api/portal/settings` / `settings/probe` / `settings/logo` | GET/PUT/POST | 配置读写、凭据检测、Logo 上传 |
-| `/api/portal/settings/apply-default-rate-limit`      | POST            | 把默认限流补写到存量用户          |
+| `/api/portal/settings` / `settings/probe` / `settings/logo` | GET/PUT/POST | 配置读写（含按需刷新存量用户限流）、凭据检测、Logo 上传 |
 | `/api/portal/admins` / `admins/candidates`           | GET/POST/DELETE | 管理员名单与候选搜索            |
 | `/api/portal/activities` / `activities/config`       | GET / PUT       | 活动读取与配置               |
 | `/api/portal/activity/visit`                         | POST            | 页面访问上报（登录数据统计）        |
@@ -1485,7 +1484,7 @@ codebuddy -p "跑 npm run typecheck 和 npm test，把失败项按文件归类�
 | -------------------- | --------------------- | -------------------------------- |
 | `portal`             | `admins`              | 全局管理员名单（全站唯一）                    |
 |                      | `app_config`          | 单行结构化列：品牌、额度、限流、云凭据（加密）          |
-|                      | `login_config`        | 单行结构化列：SSO 协议与参数、字段映射、管理员角色同步、登录限制、部署管理员 |
+|                      | `login_config`        | 单行结构化列：登录方式与参数、字段映射、管理员角色同步、登录限制、部署管理员 |
 |                      | `settings`            | 键值杂项（含迁移标记 `migration.*`）        |
 |                      | `session_revocations` | 会话撤销                             |
 |                      | `config_audit`        | 配置变更审计                           |

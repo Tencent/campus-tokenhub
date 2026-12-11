@@ -73,7 +73,7 @@ flowchart TB
 | 鉴权 | `middleware/auth.ts` → `services/api-key-auth.ts` | 提取 sk、校验用户 API Key、懒重置预算周期 |
 | 文本入口流水线 | `services/proxy-pipeline.ts` | Chat / Messages / Responses / Gemini 共用：模型解析、预算、选路、策略、熔断、usage 兜底；记账为 `describeOutcome` → `buildAccountingEvent` → `sink.flush` |
 | 模型与请求入口路由 | `resolve-model-route-group.ts`、`model-router.ts` | 解析 `model` / `:route_group`，按 request protocol / operation 查精确或通配请求入口（Request Surface），再读取路由池（Route Pool）的上游目标（Upstream Target）、JOIN 供应商（单键 `api_key`） |
-| 策略解析 | `route-strategies/index.ts` → `resolveRouteStrategyPlan` | 先解析路由池 → capability rule → protocol rule → model → global → `hash_affinity` 的 base，再叠加 `tier_strategies[priority]` |
+| 策略解析 | `route-strategies/index.ts` → `resolveRouteStrategyPlan` | 先解析路由池 → capability rule → protocol rule → model → global → `weighted_random`（本校定制默认）的 base，再叠加 `tier_strategies[priority]` |
 | 代理入口 | `services/proxy.ts` | 三协议（及 Images / Audio）统一调用 `failoverDispatch` |
 | 故障转移 | `services/failover-dispatch.ts` | 编排 attempt、逐供应商打上游、熔断与 429 全忙 |
 | 调度计划 | `services/route-attempt-planner.ts` | `buildRouteAttemptPlan`：priority 硬序 + 层内策略排序 + 跳过熔断供应商 |
@@ -217,7 +217,7 @@ sequenceDiagram
 
 ### 3.3 粘性 / 限流说明
 
-- 默认策略 **`hash_affinity`**（加权 Rendezvous hash）在同用户 + 模型 + group + 协议下给出稳定首选供应商，以利于上游 prompt cache。
+- 默认策略 **`weighted_random`**（本校定制；上游默认 `hash_affinity` 加权 Rendezvous hash）按 `model_routes.weight` 加权随机分流；需要同用户稳定首选同一供应商时，可切回 `hash_affinity` 以利于上游 prompt cache。
 - 可选 **供应商粘性**（路由池级）：成功后跨请求绑定上游目标（共享 DB）；有效时可跨 priority 优先尝试；见 [route-strategies.md](../reference/route-strategies.md)「供应商粘性」。
 - **无**网关侧 TPM/并发软限流；旧 `limit_config` 已移除。Key / 用户 `rate_limit.rpm` 为鉴权后进程内存窗口（见 [user-keys-data-model.md](./user-keys-data-model.md)）。供应商限额仍由上游 429 与熔断间接体现。
 
@@ -289,7 +289,7 @@ sequenceDiagram
 | `model_routes.priority` / `weight` | 优先级层（DESC）+ 层内权重（默认 1） |
 | `model_routes.route_pool_id` / `upstream_operation` / `adapter` | 上游目标所属路由池、上游 operation 与转换方式 |
 | `models.route_policy` | 可选 per-model / per-capability 策略覆盖 |
-| `system_config.ROUTE_STRATEGY` | 全局缺省（默认 `hash_affinity`） |
+| `system_config.ROUTE_STRATEGY` | 全局缺省（默认 `weighted_random`，本校定制） |
 
 ---
 

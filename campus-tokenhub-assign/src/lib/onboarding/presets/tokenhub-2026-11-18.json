@@ -21,7 +21,8 @@
   },
   "systemConfig": {
     "BILLING_CURRENCY": "CNY",
-    "BUSINESS_TIMEZONE": "Asia/Shanghai"
+    "BUSINESS_TIMEZONE": "Asia/Shanghai",
+    "ROUTE_STRATEGY": "weighted_random"
   },
   "models": [
     {
