@@ -19,7 +19,7 @@ export type TokenActivityConfig = {
   points: number;
   /** 发放方式；缺省 `wallet`（兼容历史配置） */
   grantMode?: GrantMode;
-  /** `modelDaily` 时必填：这笔赠送可用于哪些模型，多个模型共享同一笔 */
+  /** 适用模型（两种发放方式都支持）；留空 = 不限模型 */
   modelIds?: string[];
   /** 卡片说明，一行一条 */
   summary: string[];
@@ -52,7 +52,7 @@ export type ActivityView = {
   /** 领取频次：决定「已领取」后的下次可领时间文案 */
   period: ClaimPeriod;
   grantMode: GrantMode;
-  /** 卡片上展示的可用模型（`modelDaily` 才有值） */
+  /** 卡片上展示的可用模型（留空 = 不限模型） */
   modelIds: string[];
   /** 换算后的到账金额（元），弹窗与副标题用 */
   amountYuan: number;

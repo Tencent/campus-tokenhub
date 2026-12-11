@@ -282,26 +282,30 @@ export const adminSessionsTable = pgTable('admin_sessions', {
 });
 
 /**
- * 按模型每日赠送池（Postgres-only，见 `migrations-postgres/0041_model_daily_grants.sql`）。
+ * 按模型赠送池（Postgres-only，见 `migrations-postgres/0041` + `0042`）。
  *
- * 一条记录 = 用户 × 业务日 × 一组模型 × 一笔金额；`expires_at` 为业务日次日 00:00，
- * 扣减必须走条件更新（`spent + x <= granted`），并发下不允许透支。
+ * 一条记录 = 用户 × 一组模型 × 一笔金额：`kind='daily'` 当天有效（`expires_at` 为次日 00:00），
+ * `kind='permanent'` 不过期（`expires_at IS NULL`）。扣减必须走条件更新
+ * （`spent + x <= granted`），并发下不允许透支。
  */
-export const userModelDailyGrantsTable = pgTable(
-	'user_model_daily_grants',
+export const userModelGrantsTable = pgTable(
+	'user_model_grants',
 	{
 		id: text('id').primaryKey(),
 		userId: text('user_id').notNull(),
+		/** daily | permanent */
+		kind: text('kind').notNull().default('daily'),
 		businessDay: text('business_day').notNull(),
 		modelIds: jsonb('model_ids').$type<string[]>().notNull(),
 		granted: numeric('granted', { precision: 18, scale: 6 }).notNull().default('0'),
 		spent: numeric('spent', { precision: 18, scale: 6 }).notNull().default('0'),
-		expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),
+		/** daily 为业务日次日 00:00；permanent 为 NULL */
+		expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }),
 		externalRef: text('external_ref').notNull(),
 		reason: text('reason'),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 	},
-	(table) => [uniqueIndex('uq_model_daily_grants_user_ref').on(table.userId, table.externalRef)]
+	(table) => [uniqueIndex('uq_model_grants_user_ref').on(table.userId, table.externalRef)]
 );
 
 export const pgCoreSchema = {
@@ -317,5 +321,5 @@ export const pgCoreSchema = {
 	userAuditLogsTable,
 	adminApiKeysTable,
 	adminSessionsTable,
-	userModelDailyGrantsTable,
+	userModelGrantsTable,
 };

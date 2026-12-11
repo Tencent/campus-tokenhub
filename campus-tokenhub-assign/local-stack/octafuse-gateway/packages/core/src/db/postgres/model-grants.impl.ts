@@ -9,21 +9,24 @@
  * 只在 Postgres 部署启用；MySQL / D1 的表不存在，调用方（`critical-write-paths`）
  * 会在非 PG 驱动上跳过赠送逻辑，因此这里不做多驱动抽象。
  */
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
-import { userModelDailyGrantsTable } from '../../storage/drizzle/schema.pg';
-import type { ModelDailyGrant } from '../../services/model-grant';
+import { userModelGrantsTable } from '../../storage/drizzle/schema.pg';
+import type { GrantKind, ModelDailyGrant } from '../../services/model-grant';
 import { roundGatewayMoney } from '../../lib/money-precision';
 
 export type ModelDailyGrantInsert = {
 	id: string;
 	userId: string;
+	/** daily = 当天有效；permanent = 不过期 */
+	kind: GrantKind;
 	businessDay: string;
+	/** 空数组 = 不限模型 */
 	modelIds: readonly string[];
 	/** 金额（计费币种），必须为正 */
 	granted: number;
-	/** 绝对时间（业务日次日 00:00），ISO 字符串 */
-	expiresAt: string;
+	/** daily：业务日次日 00:00（ISO）；permanent：null */
+	expiresAt: string | null;
 	/** 幂等键，与门户领取的 `external_ref` 一致 */
 	externalRef: string;
 	reason?: string | null;
@@ -40,48 +43,23 @@ export class ModelGrantUnsupportedError extends Error {
 	}
 }
 
-type GrantRow = typeof userModelDailyGrantsTable.$inferSelect;
+type GrantRow = typeof userModelGrantsTable.$inferSelect;
 
 export function toModelDailyGrant(row: GrantRow): ModelDailyGrant {
 	const modelIds = Array.isArray(row.modelIds) ? row.modelIds.map(String) : [];
 	return {
 		id: row.id,
+		kind: row.kind === 'permanent' ? 'permanent' : 'daily',
 		businessDay: row.businessDay,
 		modelIds,
 		granted: roundGatewayMoney(Number(row.granted)),
 		spent: roundGatewayMoney(Number(row.spent)),
-		expiresAt: row.expiresAt,
+		expiresAt: row.expiresAt ?? null,
 		createdAt: row.createdAt,
 	};
 }
 
-/**
- * 取某业务日仍有效的赠送。
- *
- * `expiresAt` 用调用方传入的**请求发起时刻**过滤，不用数据库 `NOW()`：
- * 23:59 发起、00:00 后记账的请求，仍然应该能吃到当天的赠送。
- */
-export async function listActiveModelGrants(
-	client: PostgresDatabaseClient,
-	userId: string,
-	businessDay: string,
-	at: Date
-): Promise<ModelDailyGrant[]> {
-	const rows = await client.drizzle
-		.select()
-		.from(userModelDailyGrantsTable)
-		.where(
-			and(
-				eq(userModelDailyGrantsTable.userId, userId),
-				eq(userModelDailyGrantsTable.businessDay, businessDay),
-				gt(userModelDailyGrantsTable.expiresAt, at.toISOString())
-			)
-		)
-		.orderBy(userModelDailyGrantsTable.createdAt);
-	return rows.map(toModelDailyGrant);
-}
-
-/** 该用户所有业务日的有效赠送（鉴权阶段还没有模型信息时统计总额用）。 */
+/** 该用户当前有效的全部赠送（每日 + 永久），按创建时间升序。 */
 export async function listActiveModelGrantsForUser(
 	client: PostgresDatabaseClient,
 	userId: string,
@@ -89,14 +67,17 @@ export async function listActiveModelGrantsForUser(
 ): Promise<ModelDailyGrant[]> {
 	const rows = await client.drizzle
 		.select()
-		.from(userModelDailyGrantsTable)
+		.from(userModelGrantsTable)
 		.where(
 			and(
-				eq(userModelDailyGrantsTable.userId, userId),
-				gt(userModelDailyGrantsTable.expiresAt, at.toISOString())
+				eq(userModelGrantsTable.userId, userId),
+				or(
+					isNull(userModelGrantsTable.expiresAt),
+					gt(userModelGrantsTable.expiresAt, at.toISOString())
+				)
 			)
 		)
-		.orderBy(userModelDailyGrantsTable.createdAt);
+		.orderBy(userModelGrantsTable.createdAt);
 	return rows.map(toModelDailyGrant);
 }
 
@@ -109,10 +90,11 @@ export async function insertModelDailyGrant(
 ): Promise<{ status: 'applied' | 'duplicate'; grant: ModelDailyGrant }> {
 	const createdAt = input.createdAt ?? new Date().toISOString();
 	const inserted = await client.drizzle
-		.insert(userModelDailyGrantsTable)
+		.insert(userModelGrantsTable)
 		.values({
 			id: input.id,
 			userId: input.userId,
+			kind: input.kind,
 			businessDay: input.businessDay,
 			modelIds: [...input.modelIds],
 			granted: String(roundGatewayMoney(input.granted)),
@@ -123,7 +105,7 @@ export async function insertModelDailyGrant(
 			createdAt,
 		})
 		.onConflictDoNothing({
-			target: [userModelDailyGrantsTable.userId, userModelDailyGrantsTable.externalRef],
+			target: [userModelGrantsTable.userId, userModelGrantsTable.externalRef],
 		})
 		.returning();
 
@@ -133,11 +115,11 @@ export async function insertModelDailyGrant(
 
 	const existing = await client.drizzle
 		.select()
-		.from(userModelDailyGrantsTable)
+		.from(userModelGrantsTable)
 		.where(
 			and(
-				eq(userModelDailyGrantsTable.userId, input.userId),
-				eq(userModelDailyGrantsTable.externalRef, input.externalRef)
+				eq(userModelGrantsTable.userId, input.userId),
+				eq(userModelGrantsTable.externalRef, input.externalRef)
 			)
 		)
 		.limit(1);
@@ -163,14 +145,14 @@ export async function consumeModelGrant(
 	const charged = roundGatewayMoney(amount);
 	if (charged <= 0) return true;
 	const rows = await tx
-		.update(userModelDailyGrantsTable)
-		.set({ spent: sql`${userModelDailyGrantsTable.spent} + ${String(charged)}` })
+		.update(userModelGrantsTable)
+		.set({ spent: sql`${userModelGrantsTable.spent} + ${String(charged)}` })
 		.where(
 			and(
-				eq(userModelDailyGrantsTable.id, grantId),
-				sql`${userModelDailyGrantsTable.spent} + ${String(charged)} <= ${userModelDailyGrantsTable.granted}`
+				eq(userModelGrantsTable.id, grantId),
+				sql`${userModelGrantsTable.spent} + ${String(charged)} <= ${userModelGrantsTable.granted}`
 			)
 		)
-		.returning({ id: userModelDailyGrantsTable.id });
+		.returning({ id: userModelGrantsTable.id });
 	return rows.length > 0;
 }

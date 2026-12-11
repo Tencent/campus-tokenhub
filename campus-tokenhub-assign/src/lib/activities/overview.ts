@@ -43,7 +43,7 @@ export function buildActivityViews(
       points: activity.points,
       period: activity.period,
       grantMode: activity.grantMode === 'modelDaily' ? 'modelDaily' : 'wallet',
-      modelIds: activity.grantMode === 'modelDaily' ? activity.modelIds ?? [] : [],
+      modelIds: activity.modelIds ?? [],
       amountYuan: Math.round((activity.points / POINTS_PER_YUAN) * 100) / 100,
       summary: activity.summary,
       badge: activity.badge,

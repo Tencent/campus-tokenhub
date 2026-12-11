@@ -1,32 +1,39 @@
 /**
- * 按模型每日赠送池的纯函数：有效期、模型范围、顺序消耗。
+ * 按模型赠送池的纯函数：有效期、模型范围、顺序消耗。
  *
- * 账本只在 Postgres 部署启用（`user_model_daily_grants`），这里不碰 IO，便于把
- * 「跨零点过期、模型不匹配、多笔顺序消耗」这类边界全部用单测锁住。
+ * 账本只在 Postgres 部署启用（`user_model_grants`，迁移 0041 + 0042），这里不碰 IO，
+ * 便于把「跨零点过期、模型不匹配、多笔顺序消耗」这类边界全部用单测锁住。
  *
  * 关键口径：
- * - 过期用**请求发起时刻**判定（`expiresAt > atMs`），不是记账时刻；
- * - 一笔赠送可覆盖多个模型（`modelIds` 数组），这些模型共享同一笔金额；
- * - 同一模型有多笔时按 `createdAt` 升序消耗（早领的先用）。
+ * - `kind='daily'` 用**请求发起时刻**判定过期（`expiresAt > atMs`），不是记账时刻；
+ * - `kind='permanent'` 不过期（`expiresAt` 为 null）；
+ * - `modelIds` 为空数组表示**不限模型**（等价于原来的钱包额度语义）；
+ * - 消耗顺序：先每日（按过期时间升序），再永久（按创建时间升序）。
  */
 import { roundGatewayMoney } from '../lib/money-precision';
-import { computePeriodRemaining, splitChargeAcrossPools } from './wallet-balance';
+import { computePeriodRemaining } from './wallet-balance';
+
+export type GrantKind = 'daily' | 'permanent';
 
 export type ModelDailyGrant = {
 	id: string;
+	/** 缺省按 daily 处理（兼容 0041 写入的行） */
+	kind?: GrantKind;
 	businessDay: string;
-	/** 这笔赠送可用于哪些模型 */
+	/** 这笔赠送可用于哪些模型；空数组 = 不限模型 */
 	modelIds: readonly string[];
 	granted: number;
 	spent: number;
-	/** 绝对时间（业务日次日 00:00） */
-	expiresAt: string | Date;
+	/** daily：业务日次日 00:00；permanent：null */
+	expiresAt: string | Date | null;
 	createdAt?: string | Date | null;
 };
 
 export type GrantAllocation = {
 	grantId: string;
 	amount: number;
+	/** 这笔分配来自每日池还是永久池 */
+	kind: GrantKind;
 };
 
 function toMs(value: string | Date | null | undefined): number | null {
@@ -50,16 +57,25 @@ export function isGrantActive(
 	modelId: string,
 	atMs: number
 ): boolean {
+	if (grant.modelIds.length > 0 && !grant.modelIds.includes(modelId)) return false;
 	const expiresAt = toMs(grant.expiresAt);
-	if (expiresAt == null || expiresAt <= atMs) return false;
-	return grant.modelIds.includes(modelId);
+	if (expiresAt != null && expiresAt <= atMs) return false;
+	return true;
 }
 
 function createdMs(grant: ModelDailyGrant): number {
 	return toMs(grant.createdAt) ?? 0;
 }
 
-/** 命中的赠送，按创建时间升序（同时间用 id 兜底保证稳定）。 */
+function expiresMs(grant: ModelDailyGrant): number {
+	return toMs(grant.expiresAt) ?? Number.POSITIVE_INFINITY;
+}
+
+function isPermanent(grant: ModelDailyGrant): boolean {
+	return grant.kind === 'permanent' || toMs(grant.expiresAt) == null;
+}
+
+/** 命中的赠送，按「先每日、后永久」排序；同组按过期时间 / 创建时间升序。 */
 export function listActiveGrantsForModel(
 	grants: readonly ModelDailyGrant[],
 	modelId: string,
@@ -68,7 +84,14 @@ export function listActiveGrantsForModel(
 	return grants
 		.filter((grant) => isGrantActive(grant, modelId, atMs) && grantRemaining(grant) > 0)
 		.slice()
-		.sort((a, b) => createdMs(a) - createdMs(b) || a.id.localeCompare(b.id));
+		.sort((a, b) => {
+			const group = Number(isPermanent(a)) - Number(isPermanent(b));
+			if (group !== 0) return group;
+			if (isPermanent(a)) {
+				return createdMs(a) - createdMs(b) || a.id.localeCompare(b.id);
+			}
+			return expiresMs(a) - expiresMs(b) || createdMs(a) - createdMs(b) || a.id.localeCompare(b.id);
+		});
 }
 
 /**
@@ -82,7 +105,8 @@ export function sumGrantRemaining(
 	const total = grants
 		.filter((grant) => {
 			const expiresAt = toMs(grant.expiresAt);
-			if (expiresAt == null || expiresAt <= atMs) return false;
+			if (expiresAt != null && expiresAt <= atMs) return false;
+			if (grant.modelIds.length === 0) return true;
 			return modelId ? grant.modelIds.includes(modelId) : true;
 		})
 		.reduce((sum, grant) => sum + grantRemaining(grant), 0);
@@ -109,45 +133,124 @@ export function allocateGrantCharge(
 		if (rest <= 0) break;
 		const take = roundGatewayMoney(Math.min(rest, grantRemaining(grant)));
 		if (take <= 0) continue;
-		out.push({ grantId: grant.id, amount: take });
+		out.push({ grantId: grant.id, amount: take, kind: isPermanent(grant) ? 'permanent' : 'daily' });
 		rest = roundGatewayMoney(rest - take);
 	}
 	return { allocations: out, fromGrant: roundGatewayMoney(charged - rest) };
 }
 
 /**
- * 三池拆分：先吃已经分配好的赠送金额，余下按「周期 → 永久」走原逻辑。
+ * 四段拆分：**每日赠送 → 周期额度 → 永久赠送 → 永久钱包**。
  *
- * 不直接改 `splitChargeAcrossPools` 的返回值，是为了让现有 100+ 条额度用例保持逐位不变。
+ * 每日赠送当天就过期，先吃；周期额度按月清零，排在永久赠送前面；
+ * 永久赠送与共享钱包都不过期，放最后。这样可以避免「学校发的月度额度过期浪费」。
  */
+export function splitChargeWithGrants(
+	cost: number,
+	dailyAllocated: number,
+	permanentAllocated: number,
+	periodRemaining: number | null
+): {
+	fromGrant: number;
+	fromDailyGrant: number;
+	fromPermanentGrant: number;
+	fromBudget: number;
+	fromWallet: number;
+} {
+	const charged = roundGatewayMoney(cost);
+	if (charged <= 0) {
+		return {
+			fromGrant: 0,
+			fromDailyGrant: 0,
+			fromPermanentGrant: 0,
+			fromBudget: 0,
+			fromWallet: 0,
+		};
+	}
+	const fromDailyGrant = Math.min(Math.max(0, roundGatewayMoney(dailyAllocated)), charged);
+	let rest = roundGatewayMoney(charged - fromDailyGrant);
+
+	let fromBudget = 0;
+	if (periodRemaining == null) {
+		fromBudget = rest;
+		rest = 0;
+	} else {
+		fromBudget = Math.min(rest, Math.max(0, roundGatewayMoney(periodRemaining)));
+		rest = roundGatewayMoney(rest - fromBudget);
+	}
+
+	const fromPermanentGrant = Math.min(Math.max(0, roundGatewayMoney(permanentAllocated)), rest);
+	rest = roundGatewayMoney(rest - fromPermanentGrant);
+
+	return {
+		fromGrant: roundGatewayMoney(fromDailyGrant + fromPermanentGrant),
+		fromDailyGrant,
+		fromPermanentGrant,
+		fromBudget,
+		fromWallet: rest,
+	};
+}
+
+/** 旧签名（单池）保留：等价于「全是每日池」。 */
 export function splitChargeWithGrant(
 	cost: number,
 	grantAllocated: number,
 	periodRemaining: number | null
 ): { fromGrant: number; fromBudget: number; fromWallet: number } {
-	const charged = roundGatewayMoney(cost);
-	if (charged <= 0) {
-		return { fromGrant: 0, fromBudget: 0, fromWallet: 0 };
-	}
-	const fromGrant = Math.min(Math.max(0, roundGatewayMoney(grantAllocated)), charged);
-	const rest = roundGatewayMoney(charged - fromGrant);
-	const { fromBudget, fromWallet } = splitChargeAcrossPools(rest, periodRemaining);
-	return { fromGrant, fromBudget, fromWallet };
+	const split = splitChargeWithGrants(cost, grantAllocated, 0, periodRemaining);
+	return { fromGrant: split.fromGrant, fromBudget: split.fromBudget, fromWallet: split.fromWallet };
 }
 
-/** 从预算快照做三池拆分；无快照时余下部分整笔走周期（与旧路径一致）。 */
+/** 从预算快照做四段拆分；无快照时余下部分整笔走周期（与旧路径一致）。 */
 export function splitChargeFromGrantSnapshot(
 	snapshot: { budgetMax: number | null; budgetSpent: number } | null,
 	chargedCost: number,
-	grantAllocated: number
-): { fromGrant: number; fromBudget: number; fromWallet: number; afterPeriodSpent: number } {
+	dailyAllocated: number,
+	permanentAllocated: number = 0
+): {
+	fromGrant: number;
+	fromDailyGrant: number;
+	fromPermanentGrant: number;
+	fromBudget: number;
+	fromWallet: number;
+	afterPeriodSpent: number;
+} {
 	const periodRemaining = snapshot
 		? computePeriodRemaining(snapshot.budgetMax, snapshot.budgetSpent)
 		: null;
-	const split = splitChargeWithGrant(chargedCost, grantAllocated, periodRemaining);
+	const split = splitChargeWithGrants(chargedCost, dailyAllocated, permanentAllocated, periodRemaining);
 	const beforeSpent = snapshot?.budgetSpent ?? 0;
 	return {
 		...split,
 		afterPeriodSpent: roundGatewayMoney(beforeSpent + split.fromBudget),
 	};
+}
+
+/**
+ * 按拆分结果裁剪分配：周期额度够用时不要把永久赠送也扣掉。
+ *
+ * 拆分决定「这一笔各池各出多少」，事务只应消费被允许的部分，
+ * 否则会出现「日志写周期、实际扣永久」的不一致。
+ */
+export function capGrantAllocations(
+	allocations: readonly GrantAllocation[],
+	fromDaily: number,
+	fromPermanent: number
+): GrantAllocation[] {
+	let dailyLeft = Math.max(0, roundGatewayMoney(fromDaily));
+	let permanentLeft = Math.max(0, roundGatewayMoney(fromPermanent));
+	const out: GrantAllocation[] = [];
+	for (const allocation of allocations) {
+		const left = allocation.kind === 'permanent' ? permanentLeft : dailyLeft;
+		if (left <= 0) continue;
+		const amount = roundGatewayMoney(Math.min(allocation.amount, left));
+		if (amount <= 0) continue;
+		out.push({ ...allocation, amount });
+		if (allocation.kind === 'permanent') {
+			permanentLeft = roundGatewayMoney(permanentLeft - amount);
+		} else {
+			dailyLeft = roundGatewayMoney(dailyLeft - amount);
+		}
+	}
+	return out;
 }

@@ -148,21 +148,22 @@ export async function creditActivityReward(
 }
 
 /**
- * 把活动算力值发到「按模型每日赠送池」。
+ * 把活动算力值发到「按模型赠送池」。
+ *
+ * - `kind='daily'`：当天有效，次日 00:00 清零；
+ * - `kind='permanent'`：不过期，但只能花在 `modelIds` 指定的模型上（留空 = 不限模型）。
  *
  * 与钱包加额同样的幂等键，服务端按 `(user_id, external_ref)` 判重；
  * 非 Postgres 部署返回 501（`model_grant_unsupported`），这里转成可读错误。
  */
-export async function creditModelDailyGrant(
+export async function creditModelGrant(
   userId: string,
   activity: TokenActivityConfig,
+  kind: 'daily' | 'permanent',
   now: number = Date.now(),
   client: GatewayClient = getGatewayClient()
 ): Promise<ActivityCreditResult> {
   const modelIds = activity.modelIds ?? [];
-  if (modelIds.length === 0) {
-    throw new GatewayError('活动未配置适用模型', 500, 'activity_model_missing');
-  }
 
   let response: ModelGrantResponse;
   try {
@@ -172,6 +173,7 @@ export async function creditModelDailyGrant(
         method: 'POST',
         body: {
           amount: pointsToYuan(activity.points),
+          kind,
           model_ids: modelIds,
           external_ref: claimExternalRef(activity.id, userId, activity.period, now),
           reason: `算力加油包：${activity.title}`,

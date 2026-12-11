@@ -14,9 +14,6 @@
  */
 import {
 	allocateGrantCharge,
-	businessDateKeyOf,
-	getBusinessTimezone,
-	listActiveModelGrants,
 	listActiveModelGrantsForUser,
 	sumGrantRemaining,
 	type GatewayRepositories,
@@ -26,9 +23,13 @@ import {
 export type GrantChargePlan = {
 	allocations: GrantAllocation[];
 	fromGrant: number;
+	/** 每日池可扣部分（当天过期，最先扣） */
+	fromDaily: number;
+	/** 永久池可扣部分（不过期，排在周期额度之后） */
+	fromPermanent: number;
 };
 
-export const EMPTY_GRANT_PLAN: GrantChargePlan = { allocations: [], fromGrant: 0 };
+export const EMPTY_GRANT_PLAN: GrantChargePlan = { allocations: [], fromGrant: 0, fromDaily: 0, fromPermanent: 0 };
 
 /** 取该模型在请求发起日的赠送分配；无赠送或非 PG 时返回空计划。 */
 export async function planModelGrantCharge(
@@ -42,13 +43,19 @@ export async function planModelGrantCharge(
 		return EMPTY_GRANT_PLAN;
 	}
 	try {
-		const timeZone = await getBusinessTimezone(repos);
-		const businessDay = businessDateKeyOf(requestStartedAt, timeZone);
-		const grants = await listActiveModelGrants(repos, userId, businessDay, requestStartedAt);
+		// 每日 + 永久一起取：永久池可能领了很多天，按业务日查会漏
+		const grants = await listActiveModelGrantsForUser(repos, userId, requestStartedAt);
 		if (grants.length === 0) {
 			return EMPTY_GRANT_PLAN;
 		}
-		return allocateGrantCharge(grants, modelId, requestStartedAt.getTime(), cost);
+		const plan = allocateGrantCharge(grants, modelId, requestStartedAt.getTime(), cost);
+		const fromDaily = plan.allocations
+			.filter((item) => item.kind === 'daily')
+			.reduce((sum, item) => sum + item.amount, 0);
+		const fromPermanent = plan.allocations
+			.filter((item) => item.kind === 'permanent')
+			.reduce((sum, item) => sum + item.amount, 0);
+		return { ...plan, fromDaily, fromPermanent };
 	} catch (error) {
 		// 赠送是附加能力：读不到就按「没有赠送」继续，不能因为账本异常阻断计费主链路
 		console.warn(
@@ -75,6 +82,30 @@ export async function sumActiveGrantRemaining(
 	} catch (error) {
 		console.warn(
 			`[Gateway Grant] sum failed user=${userId}: ${error instanceof Error ? error.message : String(error)}`
+		);
+		return 0;
+	}
+}
+
+/**
+ * 该模型当前可用的赠送总额（每日 + 永久 + 不限模型）。
+ *
+ * 鉴权阶段只能按总额近似；模型解析出来后用它做一次精确预检，
+ * 否则「只给 A 模型送了额度」的用户去调 B 模型也会被放行。
+ */
+export async function sumModelGrantRemaining(
+	repos: GatewayRepositories,
+	userId: string,
+	modelId: string,
+	at: Date = new Date()
+): Promise<number> {
+	try {
+		const grants = await listActiveModelGrantsForUser(repos, userId, at);
+		if (grants.length === 0) return 0;
+		return sumGrantRemaining(grants, at.getTime(), modelId);
+	} catch (error) {
+		console.warn(
+			`[Gateway Grant] model sum failed user=${userId} model=${modelId}: ${error instanceof Error ? error.message : String(error)}`
 		);
 		return 0;
 	}

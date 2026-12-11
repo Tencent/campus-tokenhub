@@ -108,17 +108,14 @@ function readWeekdays(value: unknown): number[] | undefined {
   return unique.length > 0 ? unique : undefined;
 }
 
-/** 适用模型：非空字符串数组，去重后返回 */
+/** 适用模型：字符串数组，去重后返回；留空 = 不限模型 */
 function readModelIds(value: unknown, title: string): string[] {
+  if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
-    throw new ActivityConfigError(`「${title}」选择「按模型每日赠送」时必须指定适用模型`);
+    throw new ActivityConfigError(`「${title}」的适用模型应为数组`);
   }
   const ids = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
-  const unique = [...new Set(ids)];
-  if (unique.length === 0) {
-    throw new ActivityConfigError(`「${title}」选择「按模型每日赠送」时必须指定适用模型`);
-  }
-  return unique;
+  return [...new Set(ids)];
 }
 
 /** 单个活动：校验 + 归一化（去掉未知字段、裁剪空白） */
@@ -159,13 +156,9 @@ export function normalizeActivity(value: unknown): TokenActivityConfig {
   // 缺省的「永久额度」不落字段，保持与历史配置逐字段一致（老配置保存一次不会被改写）
   if (grantMode === 'modelDaily') activity.grantMode = grantMode;
 
-  if (grantMode === 'modelDaily') {
-    const modelIds = readModelIds(record.modelIds, title);
-    activity.modelIds = modelIds;
-  } else if (Array.isArray(record.modelIds) && record.modelIds.length > 0) {
-    // 永久额度模式不保留模型范围，避免旧值误导管理员
-    throw new ActivityConfigError(`「${title}」使用永久额度发放时不应配置适用模型`);
-  }
+  // 两种发放方式都支持限定模型；留空 = 不限模型（永久额度模式留空即原来的钱包行为）
+  const modelIds = readModelIds(record.modelIds, title);
+  if (modelIds.length > 0) activity.modelIds = modelIds;
 
   const badge = readOptionalText(record.badge, '角标', 12);
   if (badge) activity.badge = badge;
@@ -244,10 +237,8 @@ function rowToActivity(row: ActivityRow): TokenActivityConfig {
     summary: Array.isArray(row.summary) ? row.summary.map((line) => String(line)) : [],
   };
   activity.grantMode = row.grant_mode === 'modelDaily' ? 'modelDaily' : 'wallet';
-  activity.modelIds =
-    activity.grantMode === 'modelDaily' && Array.isArray(row.model_ids)
-      ? row.model_ids.map((item) => String(item))
-      : [];
+  const rowModelIds = Array.isArray(row.model_ids) ? row.model_ids.map((item) => String(item)) : [];
+  if (rowModelIds.length > 0) activity.modelIds = rowModelIds;
   if (row.badge) activity.badge = row.badge;
   if (row.cta_label) activity.ctaLabel = row.cta_label;
   if (row.closed_hint) activity.closedHint = row.closed_hint;
@@ -277,7 +268,7 @@ function insertParams(activity: TokenActivityConfig, sortOrder: number): unknown
     activity.period,
     JSON.stringify(activity.summary),
     activity.grantMode ?? 'wallet',
-    JSON.stringify(activity.grantMode === 'modelDaily' ? activity.modelIds ?? [] : []),
+    JSON.stringify(activity.modelIds ?? []),
     activity.badge ?? null,
     activity.ctaLabel ?? null,
     activity.startsOn ?? null,

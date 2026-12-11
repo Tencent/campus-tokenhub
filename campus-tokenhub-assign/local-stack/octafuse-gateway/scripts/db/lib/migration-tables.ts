@@ -137,7 +137,7 @@ export const POSTGRES_ONLY_TABLES: ReadonlySet<string> = new Set([
 	'portal_usage_daily',
 	'portal_usage_watermark',
 	'request_content',
-	'user_model_daily_grants',
+	'user_model_grants',
 ]);
 
 /** 迁移工具自己的元数据表，不属于业务表（测试解析时忽略）。 */

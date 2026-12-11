@@ -41,6 +41,7 @@ import {
 	computeChangedFields,
 	snapshotToJson,
 	snapshotWithOverrides,
+	capGrantAllocations,
 	splitChargeFromGrantSnapshot,
 	userRowToSnapshot,
 } from '@octafuse/core';
@@ -251,7 +252,7 @@ export async function recordUsage(
 	const grantPlan = shouldChargeBudget
 		? await planModelGrantCharge(repos, params.user_id, params.model_id, chargedCost, requestStartedAt)
 		: EMPTY_GRANT_PLAN;
-	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromGrant);
+	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromDaily, grantPlan.fromPermanent);
 	const userRow = shouldChargeBudget ? await repos.users.getById(params.user_id) : null;
 	const afterSpentVal = split.afterPeriodSpent;
 	let usageSnaps: { before: string; after: string; changed: string | null } | null = null;
@@ -336,7 +337,7 @@ export async function recordUsage(
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
-		grantAllocations: grantPlan.allocations,
+		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.api_key_id,
 			eventType: 'usage_charge',

@@ -25,6 +25,9 @@ import {
 
 export type ModelDailyGrantRequest = {
 	amount?: unknown;
+	/** `daily`（当天有效）或 `permanent`（不过期）；缺省 daily */
+	kind?: unknown;
+	/** 适用模型；缺省 / 空数组 = 不限模型 */
 	model_ids?: unknown;
 	external_ref?: unknown;
 	reason?: unknown;
@@ -40,13 +43,11 @@ export class ModelGrantValidationError extends Error {
 }
 
 function parseModelIds(value: unknown): string[] {
+	if (value === undefined || value === null) return [];
 	if (!Array.isArray(value)) {
-		throw new ModelGrantValidationError('model_ids must be a non-empty array of model ids');
+		throw new ModelGrantValidationError('model_ids must be an array of model ids');
 	}
 	const ids = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
-	if (ids.length === 0) {
-		throw new ModelGrantValidationError('model_ids must be a non-empty array of model ids');
-	}
 	return [...new Set(ids)];
 }
 
@@ -61,6 +62,10 @@ export async function createAdminModelDailyGrant(
 	if (!Number.isFinite(amount) || amount <= 0) {
 		throw new ModelGrantValidationError('amount must be a positive number');
 	}
+	const kind = body.kind === undefined ? 'daily' : String(body.kind).trim();
+	if (kind !== 'daily' && kind !== 'permanent') {
+		throw new ModelGrantValidationError('kind must be daily or permanent');
+	}
 	const modelIds = parseModelIds(body.model_ids);
 	const externalRef = typeof body.external_ref === 'string' ? body.external_ref.trim() : '';
 	if (!externalRef) {
@@ -70,14 +75,15 @@ export async function createAdminModelDailyGrant(
 
 	const timeZone = await getBusinessTimezone(repos);
 	const businessDay = businessDateKeyOf(now, timeZone);
-	const expiresAt = businessDateKeyStartUtc(
-		addDaysToBusinessDateKey(businessDay, 1),
-		timeZone
-	).toISOString();
+	const expiresAt =
+		kind === 'permanent'
+			? null
+			: businessDateKeyStartUtc(addDaysToBusinessDateKey(businessDay, 1), timeZone).toISOString();
 
 	return insertModelDailyGrant(repos, {
 		id: crypto.randomUUID(),
 		userId,
+		kind,
 		businessDay,
 		modelIds,
 		granted: amount,

@@ -177,9 +177,12 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
                 <span className="text-xs leading-5 text-ink-700">算力值</span>
               </p>
 
-              {view.grantMode === 'modelDaily' && view.modelIds.length > 0 && (
+              {view.modelIds.length > 0 && (
                 <p className="rounded-control bg-cream-100 px-2 py-1.5 text-[11px] leading-4 text-ink-700">
-                  当天有效，未用完次日 00:00 作废；可用于
+                  {view.grantMode === 'modelDaily'
+                    ? '当天有效，未用完次日 00:00 作废；'
+                    : '永久有效，优先扣减；'}
+                  仅可用于
                   <span className="font-mono"> {view.modelIds.slice(0, 3).join('、')}</span>
                   {view.modelIds.length > 3 ? ` 等 ${view.modelIds.length} 个模型` : ''}
                 </p>

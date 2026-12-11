@@ -158,7 +158,7 @@ export function ActivityConfigEditor({
             <button
               type="button"
               disabled={busy}
-              onClick={() => setItems((prev) => [...prev, blankDraft()])}
+              onClick={() => setItems((prev) => [blankDraft(), ...prev])}
               className="h-9 rounded-control border border-line px-3 text-[13px] text-ink-700 transition hover:bg-cream-100 disabled:opacity-40"
             >
               新增活动
@@ -297,13 +297,7 @@ export function ActivityConfigEditor({
                       className={INPUT_CLASS}
                       value={value.grantMode ?? 'wallet'}
                       disabled={busy}
-                      onChange={(event) => {
-                        const next = event.target.value as GrantMode;
-                        patch(item.key, {
-                          grantMode: next,
-                          modelIds: next === 'modelDaily' ? value.modelIds ?? [] : undefined,
-                        });
-                      }}
+                      onChange={(event) => patch(item.key, { grantMode: event.target.value as GrantMode })}
                     >
                       {GRANT_MODE_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -313,8 +307,14 @@ export function ActivityConfigEditor({
                     </select>
                   </Field>
 
-                  {(value.grantMode ?? 'wallet') === 'modelDaily' && (
-                    <Field label="适用模型" hint="勾选的模型共享这一笔额度，其它模型不消耗">
+                  <Field
+                    label="适用模型"
+                    hint={
+                      (value.grantMode ?? 'wallet') === 'modelDaily'
+                        ? '勾选的模型共享这一笔额度，其它模型不消耗；不选 = 不限模型'
+                        : '限定模型的永久额度会优先扣减，其它模型不消耗；不选 = 不限模型'
+                    }
+                  >
                       <div className="max-h-44 overflow-auto rounded-control border border-line bg-white p-2">
                         {modelOptions.length === 0 ? (
                           <p className="px-1 py-2 text-[11px] leading-4 text-ink-500">
@@ -346,9 +346,8 @@ export function ActivityConfigEditor({
                             );
                           })
                         )}
-                      </div>
-                    </Field>
-                  )}
+                    </div>
+                  </Field>
 
                   <Field label="开始日期（含当天）" hint="留空表示不限">
                     <input

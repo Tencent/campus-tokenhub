@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	allocateGrantCharge,
+	capGrantAllocations,
 	grantRemaining,
 	isGrantActive,
 	listActiveGrantsForModel,
@@ -37,6 +38,10 @@ test('剩余额度不会为负', () => {
 test('有效期以请求发起时刻判定，模型必须在范围内', () => {
 	assert.equal(isGrantActive(grant(), 'deepseek-v3.2', NOON), true);
 	assert.equal(isGrantActive(grant(), 'glm-4', NOON), false);
+	// 空 model_ids = 不限模型
+	assert.equal(isGrantActive(grant({ modelIds: [] }), 'glm-4', NOON), true);
+	// 永久池：expiresAt 为 null 时不会过期
+	assert.equal(isGrantActive(grant({ kind: 'permanent', expiresAt: null }), 'deepseek-v3.2', NOON), true);
 	// 发起时刻早于过期时间即有效，即使记账时已过 0 点
 	const justBeforeExpiry = Date.parse('2026-12-10T23:59:59Z');
 	assert.equal(isGrantActive(grant(), 'deepseek-v3.2', justBeforeExpiry), true);
@@ -70,22 +75,22 @@ test('费用分配：单笔吃满、跨池顺序吃、超过总额的部分不�
 	const second = grant({ id: 'g2', granted: 2, createdAt: '2026-12-10T02:00:00Z' });
 
 	assert.deepEqual(allocateGrantCharge([first, second], 'deepseek-v3.2', NOON, 0.6), {
-		allocations: [{ grantId: 'g1', amount: 0.6 }],
+		allocations: [{ grantId: 'g1', amount: 0.6, kind: 'daily' }],
 		fromGrant: 0.6,
 	});
 
 	assert.deepEqual(allocateGrantCharge([first, second], 'deepseek-v3.2', NOON, 2), {
 		allocations: [
-			{ grantId: 'g1', amount: 1 },
-			{ grantId: 'g2', amount: 1 },
+			{ grantId: 'g1', amount: 1, kind: 'daily' },
+			{ grantId: 'g2', amount: 1, kind: 'daily' },
 		],
 		fromGrant: 2,
 	});
 
 	assert.deepEqual(allocateGrantCharge([first, second], 'deepseek-v3.2', NOON, 5), {
 		allocations: [
-			{ grantId: 'g1', amount: 1 },
-			{ grantId: 'g2', amount: 2 },
+			{ grantId: 'g1', amount: 1, kind: 'daily' },
+			{ grantId: 'g2', amount: 2, kind: 'daily' },
 		],
 		fromGrant: 3,
 	});
@@ -105,14 +110,58 @@ test('三池拆分：赠送优先，余下走周期再走永久', () => {
 test('快照拆分：afterPeriodSpent 只累加周期部分', () => {
 	assert.deepEqual(splitChargeFromGrantSnapshot({ budgetMax: 10, budgetSpent: 2 }, 1, 0.5), {
 		fromGrant: 0.5,
+		fromDailyGrant: 0.5,
+		fromPermanentGrant: 0,
 		fromBudget: 0.5,
 		fromWallet: 0,
 		afterPeriodSpent: 2.5,
 	});
 	assert.deepEqual(splitChargeFromGrantSnapshot(null, 1, 0), {
 		fromGrant: 0,
+		fromDailyGrant: 0,
+		fromPermanentGrant: 0,
 		fromBudget: 1,
 		fromWallet: 0,
 		afterPeriodSpent: 1,
 	});
+});
+
+test('四段顺序：每日 -> 周期 -> 永久 -> 钱包', () => {
+	// 每日 0.2，周期剩 0.3，永久 0.4，费用 1 → 每日 0.2 + 周期 0.3 + 永久 0.4 + 钱包 0.1
+	assert.deepEqual(splitChargeFromGrantSnapshot({ budgetMax: 1, budgetSpent: 0.7 }, 1, 0.2, 0.4), {
+		fromGrant: 0.6,
+		fromDailyGrant: 0.2,
+		fromPermanentGrant: 0.4,
+		fromBudget: 0.3,
+		fromWallet: 0.1,
+		afterPeriodSpent: 1,
+	});
+
+	// 周期额度足够时，永久赠送不动
+	assert.deepEqual(splitChargeFromGrantSnapshot({ budgetMax: 5, budgetSpent: 0 }, 1, 0.2, 0.4), {
+		fromGrant: 0.2,
+		fromDailyGrant: 0.2,
+		fromPermanentGrant: 0,
+		fromBudget: 0.8,
+		fromWallet: 0,
+		afterPeriodSpent: 0.8,
+	});
+});
+
+test('按拆分裁剪分配：周期额度够用时不动永久池', () => {
+	const allocations = [
+		{ grantId: 'g1', amount: 0.2, kind: 'daily' as const },
+		{ grantId: 'g2', amount: 0.4, kind: 'permanent' as const },
+	];
+
+	// 周期额度足够，永久池不该被扣
+	assert.deepEqual(capGrantAllocations(allocations, 0.2, 0), [
+		{ grantId: 'g1', amount: 0.2, kind: 'daily' },
+	]);
+
+	// 周期不足，永久池出剩余部分
+	assert.deepEqual(capGrantAllocations(allocations, 0.2, 0.15), [
+		{ grantId: 'g1', amount: 0.2, kind: 'daily' },
+		{ grantId: 'g2', amount: 0.15, kind: 'permanent' },
+	]);
 });

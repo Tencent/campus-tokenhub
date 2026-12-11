@@ -10,6 +10,7 @@
  */
 import type { Context } from 'hono';
 import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
+import { sumModelGrantRemaining } from './model-grant-charge';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
 import { scheduleBackgroundWork } from '../runtime/schedule-background-work';
@@ -303,6 +304,8 @@ export async function runProxyPipeline<TBody>(
 	const { model, baseModelId, explicitGroup } = resolved;
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 
+	// 赠送额度按模型限定：周期/永久都为 0 时，只有「该模型」有可用赠送才放行，
+	// 否则「只给 A 送了额度」的用户去调 B 会被放行并透支。
 	if (
 		!hasPositiveTotalBalance(
 			apiKey.budgetMax,
@@ -310,7 +313,9 @@ export async function runProxyPipeline<TBody>(
 			apiKey.walletGranted,
 			apiKey.walletSpent,
 			apiKey.grantRemaining
-		)
+		) ||
+		(!hasPositiveTotalBalance(apiKey.budgetMax, apiKey.budgetSpent, apiKey.walletGranted, apiKey.walletSpent, 0) &&
+			(await sumModelGrantRemaining(repos, apiKey.userId, baseModelId, new Date())) <= 0)
 	) {
 		return gatewayErrorJson(c, {
 			status: 403,

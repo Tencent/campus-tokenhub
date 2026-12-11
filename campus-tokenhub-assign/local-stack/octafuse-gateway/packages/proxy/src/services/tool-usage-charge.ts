@@ -13,6 +13,7 @@ import {
 	roundGatewayMoney,
 	snapshotToJson,
 	snapshotWithOverrides,
+	capGrantAllocations,
 	splitChargeFromGrantSnapshot,
 	userRowToSnapshot,
 	type GatewayRepositories,
@@ -116,7 +117,7 @@ export async function chargeToolUsage(params: ChargeToolUsageParams): Promise<{ 
 	const grantPlan = shouldChargeBudget
 		? await planModelGrantCharge(params.repos, params.userId, params.toolId, chargedCost, new Date())
 		: EMPTY_GRANT_PLAN;
-	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromGrant);
+	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromDaily, grantPlan.fromPermanent);
 	const userRow = shouldChargeBudget ? await params.repos.users.getById(params.userId) : null;
 	const afterSpentVal = split.afterPeriodSpent;
 	let usageSnaps: { before: string; after: string; changed: string | null } | null = null;
@@ -177,7 +178,7 @@ export async function chargeToolUsage(params: ChargeToolUsageParams): Promise<{ 
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
-		grantAllocations: grantPlan.allocations,
+		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.apiKeyId,
 			eventType: 'usage_charge',

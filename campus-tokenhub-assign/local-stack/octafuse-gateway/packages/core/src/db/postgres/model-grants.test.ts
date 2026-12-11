@@ -13,7 +13,6 @@ import {
 import {
 	consumeModelGrant,
 	insertModelDailyGrant,
-	listActiveModelGrants,
 	listActiveModelGrantsForUser,
 } from './model-grants.impl';
 
@@ -53,6 +52,7 @@ describe('user_model_daily_grants repository', { skip }, () => {
 		const first = await insertModelDailyGrant(client, {
 			id: `${ID_PREFIX}g1`,
 			userId: USER_ID,
+			kind: 'daily',
 			businessDay: DAY,
 			modelIds: ['deepseek-v3.2'],
 			granted: 5,
@@ -62,6 +62,7 @@ describe('user_model_daily_grants repository', { skip }, () => {
 		const second = await insertModelDailyGrant(client, {
 			id: `${ID_PREFIX}g1-dup`,
 			userId: USER_ID,
+			kind: 'daily',
 			businessDay: DAY,
 			modelIds: ['deepseek-v3.2'],
 			granted: 5,
@@ -74,33 +75,49 @@ describe('user_model_daily_grants repository', { skip }, () => {
 		assert.equal(second.grant.id, `${ID_PREFIX}g1`);
 	});
 
-	it('按业务日与请求发起时刻过滤', async () => {
+	it('按有效期过滤，永久池不过期', async () => {
+		// 已过期的每日赠送
 		await insertModelDailyGrant(client, {
 			id: `${ID_PREFIX}g2`,
 			userId: USER_ID,
+			kind: 'daily',
 			businessDay: '2026-12-09',
 			modelIds: ['glm-4'],
 			granted: 3,
 			expiresAt: '2026-12-10T00:00:00.000Z',
 			externalRef: `${ID_PREFIX}ref-2`,
 		});
+		// 永久赠送：不限模型
+		await insertModelDailyGrant(client, {
+			id: `${ID_PREFIX}g3`,
+			userId: USER_ID,
+			kind: 'permanent',
+			businessDay: '2026-12-01',
+			modelIds: [],
+			granted: 8,
+			expiresAt: null,
+			externalRef: `${ID_PREFIX}ref-3`,
+		});
 
-		const active = await listActiveModelGrants(client, USER_ID, DAY, new Date('2026-12-10T12:00:00Z'));
+		const active = await listActiveModelGrantsForUser(client, USER_ID, new Date('2026-12-10T12:00:00Z'));
 		assert.deepEqual(
 			active.map((item) => item.id),
-			[`${ID_PREFIX}g1`]
+			[`${ID_PREFIX}g1`, `${ID_PREFIX}g3`]
 		);
+		assert.equal(active[1].kind, 'permanent');
+		assert.equal(active[1].expiresAt, null);
+		assert.deepEqual(active[1].modelIds, []);
 
-		// 发起时刻已过 0 点：前一天那笔不再有效
-		const afterMidnight = await listActiveModelGrants(client, USER_ID, '2026-12-10', new Date('2026-12-11T00:00:01Z'));
-		assert.equal(afterMidnight.length, 0);
-
-		const all = await listActiveModelGrantsForUser(client, USER_ID, new Date('2026-12-10T12:00:00Z'));
+		// 发起时刻已过 0 点：前一天那笔不再有效，永久那笔仍在
+		const afterMidnight = await listActiveModelGrantsForUser(
+			client,
+			USER_ID,
+			new Date('2026-12-11T00:00:01Z')
+		);
 		assert.deepEqual(
-			all.map((item) => item.id),
-			[`${ID_PREFIX}g1`]
+			afterMidnight.map((item) => item.id),
+			[`${ID_PREFIX}g3`]
 		);
-		assert.deepEqual(all[0].modelIds, ['deepseek-v3.2']);
 	});
 
 	it('条件扣减不会透支', async () => {
@@ -112,8 +129,8 @@ describe('user_model_daily_grants repository', { skip }, () => {
 		);
 		assert.equal(overshoot, false);
 
-		const rows = await listActiveModelGrants(client, USER_ID, DAY, new Date('2026-12-10T12:00:00Z'));
-		const grant = rows.find((item) => item.id === `${ID_PREFIX}g1`);
+		const rows = await listActiveModelGrantsForUser(client, USER_ID, new Date('2026-12-10T12:00:00Z'));
+		const grant = rows.find((item: { id: string }) => item.id === `${ID_PREFIX}g1`);
 		assert.ok(grant);
 		assert.equal(grant.spent, 5);
 		assert.equal(grant.granted, 5);
