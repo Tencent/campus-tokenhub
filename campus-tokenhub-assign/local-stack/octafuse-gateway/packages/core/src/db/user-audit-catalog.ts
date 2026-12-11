@@ -16,6 +16,13 @@ export const USER_AUDIT_EVENT_TYPES = [
 	'user_created',
 	'user_deleted',
 	'wallet_credit',
+	/** 按模型赠送池发放（`user_model_grants`），幂等键同为 external_ref */
+	'model_grant',
+	/** 本地账号：管理端开通、重置口令、用户自助改密、部门归属变更 */
+	'local_account_created',
+	'local_password_reset',
+	'local_password_changed',
+	'department_changed',
 ] as const;
 
 /** 来源通道（`source`）：入口/通路，不与 `event_type` 混用 */
@@ -33,6 +40,10 @@ export const USER_AUDIT_SOURCE_CHANNELS = [
 	'admin_user_key',
 	/** Admin `POST /users/:id/wallet/credit`（永久额度加额） */
 	'admin_wallet',
+	/** Admin `POST /users/:id/model-grants`（按模型赠送池发放） */
+	'admin_model_grant',
+	/** 本地账号口令自助变更（用户经门户改密） */
+	'local_auth',
 	/** 历史兼容：仅归一化读入，新写入不应再产生 */
 	'usage_charge',
 	'period_reset',

@@ -10,12 +10,14 @@ import { assertAuthSafe } from '@/lib/config/auth-validate';
 import { oauth2Adapter } from './oauth2';
 import { casAdapter } from './cas';
 import { wecomAdapter } from './wecom';
+import { localAdapter } from './local';
 import type { AuthAdapter } from './types';
 
 const ADAPTERS: Record<AppConfig['auth']['provider'], AuthAdapter> = {
   oauth2: oauth2Adapter,
   cas: casAdapter,
   wecom: wecomAdapter,
+  local: localAdapter,
 };
 
 export function getAuthAdapter(cfg: AppConfig = getConfig()): AuthAdapter {

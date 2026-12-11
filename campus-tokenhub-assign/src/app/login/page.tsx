@@ -6,12 +6,19 @@ import { ensureConfigOverlayFresh } from '@/lib/config/overlay';
 import { getAuthAdapter } from '@/lib/auth/providers/registry';
 import { isWecomClient } from '@/lib/auth/providers/wecom';
 import { WecomQrLogin } from '@/components/auth/WecomQrLogin';
-import { adminReturnUrl, loginReuseTarget, readAdminLoginTarget, sanitizeNextPath } from '@/lib/auth/login';
+import { PasswordLoginForm } from '@/components/auth/PasswordLoginForm';
+import {
+  adminReturnUrl,
+  loginLandingHome,
+  loginReuseTarget,
+  readAdminLoginTarget,
+  sanitizeNextPath,
+} from '@/lib/auth/login';
 import { resolvePortalAdmin } from '@/lib/auth/admin';
 import { getCurrentSession } from '@/lib/auth/current';
 import { passwordLoginRiskNotice, passwordLoginState } from '@/lib/auth/local-admin';
 import { isSsoConfigured } from '@/lib/config/auth-validate';
-import { readableError } from '@/lib/auth/login-errors';
+import { resolveLoginErrorMessage } from '@/lib/auth/login-errors';
 import {
   DEFAULT_BRAND_COLOR,
   DEFAULT_LOGIN_TITLE,
@@ -175,7 +182,7 @@ function BrandMark({
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string; dest?: string }>;
+  searchParams: Promise<{ error?: string; error_detail?: string; next?: string; dest?: string }>;
 }) {
   // 先等一次配置刷新：登录页直接决定「露出哪些登录入口」，
   // 拿 30 秒 TTL 里的旧值会出现「后台已把账号密码登录关掉，登录页还留着密码表单」。
@@ -206,9 +213,17 @@ export default async function LoginPage({
       invalidKeys: [],
     };
   }
-  const { error, next, dest } = await searchParams;
-  const message = readableError(authUnsafe ? 'auth_unsafe' : error);
-  const target = sanitizeNextPath(next, '/overview');
+  const { error, error_detail, next, dest } = await searchParams;
+  const headerList = await headers();
+  const cookieHeader = headerList.get('cookie');
+  // 默认落点跟随「上次所在模式」，不再写死 /overview；显式 next 仍然优先
+  const landingHome = loginLandingHome({ cookie: cookieHeader, modes: config?.modes });
+  const message = resolveLoginErrorMessage({
+    error: authUnsafe ? 'auth_unsafe' : error,
+    errorDetail: error_detail,
+    secret: config?.auth.sessionSecret,
+  });
+  const target = sanitizeNextPath(next, landingHome);
   // `dest=admin`：管理台发起的登录。管理台内路径放在 next 里，由管理台自己编码
   const adminTarget = readAdminLoginTarget({ dest, next });
   // 登录态复用：已有有效会话的人不该再走一遍登录（学校 SSO 会再跳一次认证方）。
@@ -231,6 +246,22 @@ export default async function LoginPage({
     }
   }
 
+  // 本地账号登录：不跳转 IdP，直接渲染 SCRAM 表单
+  if (config?.auth.provider === 'local' && !authUnsafe) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-cream px-5 py-10">
+        <div className="w-full max-w-[440px] rounded-2xl border border-line bg-white p-8 shadow-sm">
+          <BrandMark size="sm" logoUrl={branding.logoUrl} brandColor={branding.brandColor} />
+          <h1 className="mt-6 text-2xl font-semibold text-ink-900">账号登录</h1>
+          <p className="mt-2 text-sm text-ink-500">{branding.schoolName}</p>
+          <div className="mt-6">
+            <PasswordLoginForm next={target} />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   // 登录方式三选一：引导期账号密码 / 学校 SSO / 尚未配置。
   // 三者互斥，页面只渲染其中一种——关闭态不能露出任何账号密码痕迹。
   const passwordState = config ? passwordLoginState(config) : 'unconfigured';
@@ -246,7 +277,6 @@ export default async function LoginPage({
   const unconfiguredMode = !authUnsafe && !passwordMode && !showSso;
   // 企微协议下，企微客户端内仍走原有 302 网页授权；系统浏览器改为内嵌扫码。
   // Next 16 的 headers() 是 async API，必须在服务端 await 后再判定 UA。
-  const headerList = await headers();
   const showWecomQr =
     config?.auth.provider === 'wecom' && showSso && !isWecomClient(headerList.get('user-agent'));
 
@@ -273,11 +303,11 @@ export default async function LoginPage({
             MaaS工作台 · {branding.schoolName}
           </p>
           <h1 className="mt-5 text-[26px] font-semibold leading-9 tracking-tight text-ink-900 lg:text-[44px] lg:leading-[60px]">
-            <span className="block">一个校内账号，</span>
+            <span className="block">一个学校账号，</span>
             <span className="block">接入学校已开通的全部 AI 模型</span>
           </h1>
           <p className="mt-5 max-w-[520px] text-[15px] leading-[26px] text-ink-700">
-            密钥、模型目录、调用用量都在同一个门户里。老师备课、同学做课题，用熟悉的校内账号登录一次就能开始。
+            密钥、模型目录、调用用量都在同一个门户里。老师备课、同学做课题，用学校账号登录一次就能开始。
           </p>
 
           <ul className="mt-8 space-y-5">
@@ -300,7 +330,7 @@ export default async function LoginPage({
 
         <div className="relative flex items-center justify-between border-t border-line pt-6">
           <span className="text-xs text-ink-500">MaaS工作台 · 2026</span>
-          <span className="text-xs text-ink-500">校内统一部署 · 支持 SSO 单点登录</span>
+          <span className="text-xs text-ink-500">校内统一部署 · 支持统一身份登录</span>
         </div>
       </section>
 
@@ -313,7 +343,7 @@ export default async function LoginPage({
           <div className="mb-8 lg:hidden">
             <BrandMark size="sm" logoUrl={branding.logoUrl} brandColor={branding.brandColor} />
             <h1 className="mt-6 text-[26px] font-semibold leading-9 tracking-tight text-ink-900">
-              <span className="block">一个校内账号，</span>
+              <span className="block">一个学校账号，</span>
               <span className="block">用好学校全部的 AI 模型</span>
             </h1>
             <p className="mt-3 text-[13px] leading-[22px] text-ink-700">
@@ -342,12 +372,12 @@ export default async function LoginPage({
               {passwordMode
                 ? ssoConfigured
                   ? '已对接学校统一身份认证；下方保留部署管理员入口，仅在统一认证不可用时使用。'
-                  : '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「账号密码登录」改为关闭。'
+                  : '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「通道状态」改为关闭。'
                 : unconfiguredMode
                   ? passwordState === 'disabled_by_switch'
-                    ? '账号密码登录已被部署人员关闭，学校统一认证也还没对接完成。'
+                    ? '部署管理员通道已被部署人员关闭，学校统一认证也还没对接完成。'
                     : '当前没有可用的登录方式，需要部署人员先完成配置。'
-                  : branding.loginSubtitle || '用校内账号直接登录，不用再注册一个新账号'}
+                  : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
             </p>
 
             {message && (
@@ -468,7 +498,7 @@ export default async function LoginPage({
                 </p>
                 {passwordState === 'disabled_by_switch' ? (
                   <p className="mt-1">
-                    部署人员已把「账号密码登录」设为 <code>off</code>，且学校 SSO
+                    部署人员已把「通道状态」设为 <code>off</code>，且学校 SSO
                     尚未对接完成。请联系部署人员完成 SSO 对接，或临时改回 <code>auto</code>{' '}
                     后用引导账号登录配置。
                   </p>
@@ -498,7 +528,7 @@ export default async function LoginPage({
                   </span>
                 </a>
                 <p className="mt-2.5 text-center text-[11.5px] text-ink-500">
-                  将跳转至学校统一身份认证页面，无需在此输入密码
+                  将跳转到学校配置的登录服务，按页面提示完成身份验证
                 </p>
               </>
             )}

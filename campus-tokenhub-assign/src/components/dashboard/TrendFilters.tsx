@@ -56,7 +56,7 @@ export function TrendFilters({
         aria-label="趋势按密钥筛选"
         className={selectClass}
       >
-        <option value="all">全部密钥</option>
+        <option value="all">全部 API Key</option>
         {keys.map((item) => (
           <option key={item.id} value={item.id}>
             {item.name}

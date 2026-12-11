@@ -66,6 +66,9 @@ export function pickChangedUserFields(
 
 export type UserCreateDraft = {
   email: string;
+  username?: string;
+  initial_password?: string;
+  department_path?: string;
   external_system: string;
   external_user_id: string;
   budget_max: string;
@@ -77,8 +80,9 @@ export type UserCreateDraft = {
 /** Validate the complete draft before any account is created. */
 export function buildUserCreatePayload(form: UserCreateDraft): Record<string, unknown> {
   const email = form.email.trim();
-  if (!email) throw new Error('emailRequired');
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error('emailInvalid');
+  const username = (form.username ?? '').trim();
+  if (!email && !username) throw new Error('emailRequired');
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error('emailInvalid');
   const system = form.external_system.trim();
   const external = form.external_user_id.trim();
   if (Boolean(system) !== Boolean(external)) throw new Error('externalPair');
@@ -89,7 +93,10 @@ export function buildUserCreatePayload(form: UserCreateDraft): Record<string, un
     return value;
   };
   const body: Record<string, unknown> = {
-    email,
+    ...(email ? { email } : {}),
+    ...(username ? { username } : {}),
+    ...(form.initial_password ? { initial_password: form.initial_password } : {}),
+    ...(form.department_path?.trim() ? { department_path: form.department_path.trim() } : {}),
     external_system: system || null,
     external_user_id: external || null,
     budget_period: form.budget_period,

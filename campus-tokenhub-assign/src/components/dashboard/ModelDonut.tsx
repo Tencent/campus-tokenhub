@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { formatPointsFromYuan } from '@/lib/portal/points';
+import { formatPointsConsumed } from '@/lib/portal/points';
 
 /** 模型使用分布：环形图 + 图例百分比；最多展示 3 个模型，其余合并为「其他」 */
 const COLORS = ['#2557D6', '#4C79E0', '#8AA7EC', '#C3D2F4'];
@@ -48,7 +48,7 @@ function formatShare(share: number): string {
 }
 
 function formatMetric(value: number, metric: DonutMetric): string {
-  if (metric === 'points') return `${formatPointsFromYuan(value)} 算力值`;
+  if (metric === 'points') return `${formatPointsConsumed(value)} 算力值`;
   return `${Math.round(value).toLocaleString('zh-CN')} 次`;
 }
 
@@ -59,8 +59,9 @@ export function ModelDonut({ items, metric = 'points' }: { items: DonutItem[]; m
 
   if (segments.length === 0) {
     return (
-      <div className="flex h-[180px] items-center justify-center rounded-control bg-cream/50 text-xs text-ink-500">
-        这段时间还没有调用记录
+      <div className="flex h-[180px] flex-col items-center justify-center gap-1 rounded-control bg-cream/50">
+        <p className="text-xs font-medium text-ink-700">这段时间没有调用记录</p>
+        <p className="text-[11px] leading-4 text-ink-500">去「接入指南」发一条测试请求，这里就会出现分布。</p>
       </div>
     );
   }

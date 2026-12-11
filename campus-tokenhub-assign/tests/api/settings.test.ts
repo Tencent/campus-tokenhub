@@ -192,7 +192,6 @@ describe('PUT /api/portal/settings', () => {
   it('生产环境保存不受支持的 SSO 协议返回 400 且不落库', async () => {
     resetEnv({
       NODE_ENV: 'production',
-      MEMBER_ACCOUNT_PROVIDER: 'tencent',
       AUTH_PROVIDER: 'oauth2',
       OAUTH2_AUTHORIZATION_ENDPOINT: 'https://idp.example.com/oauth2/authorize',
       OAUTH2_TOKEN_ENDPOINT: 'https://idp.example.com/oauth2/token',

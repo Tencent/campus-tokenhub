@@ -121,6 +121,8 @@ const preset = {
   systemConfig: {
     BILLING_CURRENCY: 'CNY',
     BUSINESS_TIMEZONE: 'Asia/Shanghai',
+    // 全局默认路由策略：加权随机，与网关 DEFAULT_ROUTE_STRATEGY 及迁移 0043 保持一致。
+    ROUTE_STRATEGY: 'weighted_random',
   },
   models: entries,
 };

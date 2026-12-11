@@ -24,10 +24,10 @@
 
 2. **无法写注释的文件**（`*.json`、`*.md`）：不在文件内加声明，逐个列在本文第五节。
 
-3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 235 个）：
+3. **全量清单**（带声明头的文件即全部修改/新增的源码类文件，共 254 个）：
 
    ```bash
-   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 235
+   grep -rl "Modified by the campus-tokenhub project" . --exclude=MODIFICATIONS.md | wc -l   # 254
    ```
 
 4. **变更摘要**：见同目录 `CHANGELOG.md`，其中标注「本校定制，与上游差异」的条目为本项目改动。
@@ -53,7 +53,7 @@
 
 ### 3.2 管理与认证（门户集成）
 
-- 管理员复核新增门户名单来源（`portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`
+- 管理员复核直接读门户管理员名单 `portal.admins`（合并后唯一一份；不再有 `portal_shared` / `portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`；`local:<username>` 形式的部署管理员按共享的 `portal.login_config.local_admin_username` 复核（名单收不了这种身份，读不到即拒绝）
   - `packages/admin/lib/portal-admin-guard.ts`、`portal-admin-store.ts`
 - 管理台登录支持复用门户 SSO 会话（`portal_session`，HS256 验签 + `purpose=portal-session` + `admin=true`），保留 Bearer 管理密钥与账号密码两种方式
   - `packages/admin/lib/portal-session.ts`、`admin-auth-mode.ts`、`admin-auth-state.ts`、`admin-auth-coordinator.ts`、`auth.ts`
@@ -65,6 +65,8 @@
 - 登出在配置 `PORTAL_LOGOUT_URL` 时服务端代理门户登出并透传 `Set-Cookie`
   - `packages/admin/lib/portal-logout.ts`、`app/api/auth/logout/route.ts`
 - 管理台登录改为本地限流（`packages/admin/lib/login-rate-limit.ts`），取代上游的 `admin-login-guard` 与 `LoginLockoutDialog`
+- 用户批量导入重做（2026-12-11）：Excel（`.xlsx`）模板预填门户默认限流 → 上传后先预览校验（账号/重复/邮箱/部门斜线路径/口令/限流）→ 有不合法行整批拦截 → 通过后导入并写 `user_import_jobs` 任务（Postgres-only，迁移 0044）→ 结果文件与导入记录都能反复下载，错误行在前
+  - `packages/admin/lib/xlsx.ts`（自研最小 xlsx 读写，无第三方依赖）、`lib/users-import.ts`、`lib/users-import-validate.ts`、`lib/users-import-result.ts`、`lib/portal-quota-defaults.ts`、`lib/services/admin/import-jobs-store.ts`、`lib/routes/admin/users-import-routes.ts`、`lib/services/admin/local-users-service.ts`、`app/gateway/users/user-import-dialog.tsx`、`app/gateway/users/import-records-dialog.tsx`、`app/gateway/users/import-preview-table.tsx`；迁移 `migrations-postgres/0044_user_import_jobs.sql`
 
 ### 3.3 请求正文采集与回看
 
@@ -88,6 +90,8 @@
 
 ### 3.6 模型目录与界面
 
+- 新建路由池默认开启 Provider 粘性（2026-12-11）：`ensureModelSurfacePool` 建池时显式写 `sticky_enabled = 1`（MySQL / Postgres / D1 三个驱动），初始化向导建出来的路由池在管理台「路由 → Provider 粘性」里默认勾选，有效期仍是默认 1 小时；存量路由池不受影响
+  - `packages/core/src/db/mysql/model-routes.impl.ts`、`postgres/model-routes.impl.ts`、`d1/model-routes.impl.ts`
 - 模型目录按门户侧预置清单调整（腾讯云 TokenHub / 阿里云百炼 / 火山方舟三家，含价格与档位）
 - 模型列表的类型筛选改为页签（`app/gateway/models/components/model-kind-tabs.tsx`），计数随状态与厂商筛选实时更新
 - 模拟器支持并列查看输入 JSON 与发往网关的请求，并可查看脱敏上游快照
@@ -153,3 +157,16 @@ docs/operators/deployment/cloudflare.md
 docs/operators/deployment/docker.md
 docs/users/features.md
 ```
+
+## 2026-12 部门与本地账号
+
+- 新增 Postgres-only 迁移 `0040_departments_and_local_accounts.sql`：`departments`、`local_user_credentials`、`user_departments`、`department_usage_daily`、`department_usage_runs`。
+- 新增管理接口：`/admin/departments`、`/admin/local-auth/*`、`/admin/users/:id/credentials*`、`/admin/analytics/departments*`、`/admin/users/:id/department`。
+- 新增每日部门用量 worker：02:00 计算前一天，启动补算 7 天，今日异步刷新与历史重算均按天 advisory lock。
+- `scripts/db/drill-local-auth.ts` 覆盖真实 Postgres 下的 SCRAM 登录、改密、部门子树汇总与接口读取。
+
+## 2026-12 全局默认路由策略
+
+- 全局默认路由策略由上游的 `hash_affinity` 改为 `weighted_random`（2026-12-11）：`packages/core/src/db/model-route-policy.ts` 的 `DEFAULT_ROUTE_STRATEGY`，以及 `packages/proxy/src/services/route-attempt-planner.ts` 的兜底策略。
+- 新增 Postgres 迁移 `0043_default_route_strategy_weighted_random.sql`：只把「仍是上一版默认 `hash_affinity`」或缺失的 `system_config.ROUTE_STRATEGY` 改成 `weighted_random`，管理员显式选过其它策略的不动。
+- 同步更新文档中把 `hash_affinity` 写成默认值的描述：`README.md` / `README.en.md` / `README.ja.md` / `README.ko.md`、`docs/users/features.md`、`docs/users/configuration.md`、`docs/developers/reference/route-strategies.md`、`docs/developers/api/admin.md`、`docs/developers/api/user.md`、`docs/developers/architecture/route-topology.md`、`docs/developers/architecture/proxy-request-lifecycle.md`、`docs/developers/architecture/runtime-data.md`。

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { appPath } from '@/lib/paths';
 import { buildNav, resolveActiveHref, type NavIconKey, type NavItem } from '@/lib/portal/nav';
+import type { PortalMode } from '@/lib/portal/modes';
 
 /** 导航图标统一 16px、1.8 描边（设计稿：线性图标 16 / 20px） */
 function IconAccount() {
@@ -69,6 +70,16 @@ function IconMembers() {
   );
 }
 
+function IconReview() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path d="M4.2 2.4h7.6a1 1 0 011 1v9.2a1 1 0 01-1 1H4.2a1 1 0 01-1-1V3.4a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5.8 6.4l1.3 1.3 2.9-2.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.8 10.6h4.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function IconExit() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -126,6 +137,7 @@ const ICONS: Record<NavIconKey, React.ReactNode> = {
   chart: <IconChart />,
   guide: <IconGuide />,
   members: <IconMembers />,
+  review: <IconReview />,
   admins: <IconMembers />,
   activities: <IconActivities />,
   setup: <IconSetup />,
@@ -241,7 +253,8 @@ function NavGroup({
 
 export function Sidebar({
   adminBase,
-  memberBase = '',
+  mode,
+  memberReady = false,
   isAdmin,
   showSetup = false,
   showSettings = false,
@@ -251,8 +264,10 @@ export function Sidebar({
   userSub,
 }: {
   adminBase: string | null;
-  /** 成员自购站公网基址；仅双站部署时由服务端传入 */
-  memberBase?: string;
+  /** 当前模式：由服务端按路径 + 偏好算好 */
+  mode: PortalMode;
+  /** 成员账号功能是否可用；组 6 接入真实判定，本组由布局传入占位值 */
+  memberReady?: boolean;
   isAdmin: boolean;
   /** 是否展示初始化入口：服务端判定为管理员（或首次部署待认领）时为 true */
   showSetup?: boolean;
@@ -272,7 +287,7 @@ export function Sidebar({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
-  const nav = buildNav({ isAdmin, showSetup, showSettings, adminBase, memberBase });
+  const nav = buildNav({ mode, isAdmin, showSetup, showSettings, adminBase, memberReady });
 
   // 高亮只有一个真相：跳转中的目标项优先，否则取路径命中的最深入口。
   // 站外链接（/api/auth/admin-entry）不参与命中，排除后再算。
@@ -343,7 +358,7 @@ export function Sidebar({
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold leading-tight text-ink-900">{schoolName}</div>
             <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500">
-              MaaS工作台 · 统一采买
+              MaaS工作台 · {mode === 'member' ? '成员自购' : '统一采买'}
             </div>
           </div>
         </div>
@@ -384,8 +399,13 @@ export function Sidebar({
               {userName.trim().charAt(0).toUpperCase() || '?'}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium leading-tight text-ink-900">{userName}</div>
-              <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500">{userSub}</div>
+              <div className="truncate text-[13px] font-medium leading-tight text-ink-900" title={userName}>
+                {userName}
+              </div>
+              {/* 邮箱/账号在 232px 侧栏里必然被截断：补 title，悬停能看到完整值 */}
+              <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500" title={userSub}>
+                {userSub}
+              </div>
             </div>
             <form action={appPath('/api/auth/logout')} method="post">
               <button

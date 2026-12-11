@@ -155,45 +155,45 @@ export function resolveModelOperation(model: OperationInput): string {
   return CATEGORY_OPERATION[resolveCatalogCategory(model)] ?? 'chat';
 }
 
-const INPUT_LABEL: Record<string, string> = {
-  image: '图片理解',
-  video: '视频理解',
-  audio: '语音理解',
-  file: '文件输入',
-};
-
-const INPUT_ORDER = ['image', 'video', 'audio', 'file'];
-
-/** 图像生成类模型的 image 输入是「参考图」，不叫理解。 */
-const IMAGE_CATEGORY_LABEL: Record<string, string> = {
-  image: '参考图',
-};
+/** 音乐生成模型按名称识别：输出都是 audio，模态上分不出「语音合成」还是「音乐」 */
+const MUSIC_ID = /music|音乐/i;
 
 /**
- * 卡片上的能力标签。
+ * 卡片上的能力标签，口径对齐腾讯云 TokenHub 模型广场（控制台「模型广场」卡片）：
+ * - **文本生成**：输出文字即算，取代早期的「纯文本」；
+ * - **深度思考**：官方标注支持推理的模型才加（来源 `resolveReasoningSupport`）；
+ * - **视觉理解**：能吃图片**或**视频输入。腾讯云卡片把「图片、视频理解」合并成这一个标签，
+ *   这里保持同一口径；早期拆成「图片理解 / 视频理解」两枚，与官方对不上；
+ * - **语音理解**：能吃语音输入的模型额外标注（腾讯云卡片不标，但缺了会让人误以为不支持语音）。
  *
- * 对话模型：纯文本 → 「纯文本」；能吃多模态 → 「图片理解 / 视频理解 / …」。
- * 图像生成：固定「文生图」，有 image 输入再加「参考图」。
- * 向量：固定「文本向量化」。语音合成：固定「语音合成」。
+ * 其它类别同样按腾讯云的叫法：图片生成（能吃参考图再加「参考生成」）、视频生成（同上）、
+ * 3D 生成、语音合成、语音同传、语音识别（早期叫「语音转写」）、音乐生成、文本向量化。
+ *
+ * 3D（输出 `model`）与音乐、同传在模态上和对话 / 语音合成无差别，只看模态会把它们标成
+ * 「文本生成」「语音合成」，所以先按输出模态与命名单独判定。
  */
-export function describeModelCapabilities(model: CategoryInput): string[] {
+export function describeModelCapabilities(model: CategoryInput, supportsReasoning = false): string[] {
   const category = resolveCatalogCategory(model);
   const inputs = model?.input_modalities ?? [];
+  const outputs = model?.output_modalities ?? [];
+
+  if (outputs.includes('model')) return ['3D生成'];
+  // 语音同传：语音进、语音出（同时回译文），与「文字进语音出」的合成模型区分
+  if (inputs.includes('audio') && outputs.includes('audio')) return ['语音同传'];
 
   if (category === 'embedding') return ['文本向量化'];
-  if (category === 'tts') return ['语音合成'];
-  if (category === 'asr') {
-    return ['语音转写'];
+  if (category === 'tts') return MUSIC_ID.test(model?.id ?? '') ? ['音乐生成'] : ['语音合成'];
+  if (category === 'asr') return ['语音识别'];
+
+  // 生成类模型的 image 输入是「参考图」，腾讯云叫「参考生成」
+  const generated = category === 'image' ? '图片生成' : category === 'video' ? '视频生成' : null;
+  if (generated) {
+    return inputs.includes('image') ? [generated, '参考生成'] : [generated];
   }
 
-  if (category === 'image') {
-    const labels = ['文生图'];
-    for (const input of INPUT_ORDER) {
-      if (inputs.includes(input)) labels.push(IMAGE_CATEGORY_LABEL[input] ?? INPUT_LABEL[input]);
-    }
-    return labels;
-  }
-
-  const labels = INPUT_ORDER.filter((input) => inputs.includes(input)).map((input) => INPUT_LABEL[input]);
-  return labels.length > 0 ? labels : ['纯文本'];
+  const labels = ['文本生成'];
+  if (supportsReasoning) labels.push('深度思考');
+  if (inputs.includes('image') || inputs.includes('video')) labels.push('视觉理解');
+  if (inputs.includes('audio')) labels.push('语音理解');
+  return labels;
 }

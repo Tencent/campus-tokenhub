@@ -9,6 +9,13 @@
  */
 import type { ApiKeyRateLimit, BudgetPeriod, GatewayRepositories } from '@octafuse/core';
 import {
+	assignUserDepartment,
+	departmentSql,
+	getUserDepartment,
+	matchDepartmentPath,
+	resolveOrCreateDepartmentPath,
+} from '../../departments/store';
+import {
 	coerceRateLimitInput,
 	getBusinessTimezone,
 	rateLimitEquals,
@@ -113,6 +120,8 @@ export async function listAdminUsers(
 		external_user_id?: string;
 		max_budget?: string;
 		status?: string;
+		department_id?: string;
+		include_descendants?: boolean;
 		sort?: UserListSortField;
 		order?: UserListSortOrder;
 	}
@@ -120,8 +129,34 @@ export async function listAdminUsers(
 	const page = Number.isFinite(input.page) ? Number(input.page) : 1;
 	const pageSize = Number.isFinite(input.page_size) ? Number(input.page_size) : 20;
 	const maxBudget = input.max_budget;
+	let departmentUserIds: string[] | undefined;
+	if (input.department_id) {
+		const sql = departmentSql(repos);
+		departmentUserIds = input.include_descendants
+			? (
+					await sql.unsafe<{ userId: string }[]>(
+						`WITH RECURSIVE subtree AS (
+						   SELECT id FROM departments WHERE id = $1
+						   UNION ALL
+						   SELECT d.id FROM departments d JOIN subtree s ON d.parent_id = s.id
+						 )
+						 SELECT ud.user_id AS "userId" FROM user_departments ud JOIN subtree s ON s.id = ud.department_id`,
+						[input.department_id]
+					)
+				).map((row) => row.userId)
+			: (
+					await sql.unsafe<{ userId: string }[]>(
+						'SELECT user_id AS "userId" FROM user_departments WHERE department_id = $1',
+						[input.department_id]
+					)
+				).map((row) => row.userId);
+		if (departmentUserIds.length === 0) {
+			return { data: [], total: 0, page, page_size: pageSize };
+		}
+	}
 	const { users, total } = await repos.users.list({
 		q: input.q || input.email,
+		...(departmentUserIds ? { ids: departmentUserIds } : {}),
 		externalSystem: input.external_system,
 		externalUserId: input.external_user_id,
 		status: input.status,
@@ -234,6 +269,23 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 				serializeApiKeyRateLimit(rateLimitIn.value)
 			);
 			if (!ok) throw new Error('Failed to update user');
+		}
+	}
+
+	if (input.department_path?.trim()) {
+		const deptSql = departmentSql(repos);
+		const path = input.department_path.trim();
+		let department = input.department_match_only
+			? await matchDepartmentPath(deptSql, path)
+			: await resolveOrCreateDepartmentPath(deptSql, path);
+		if (!department) department = await resolveOrCreateDepartmentPath(deptSql, '');
+		const existingDepartment = await getUserDepartment(deptSql, user.id);
+		if (!(existingDepartment?.source === 'admin' && input.department_match_only)) {
+			await assignUserDepartment(deptSql, {
+				userId: user.id,
+				departmentId: department.id,
+				source: input.department_match_only ? 'sso' : 'admin',
+			});
 		}
 	}
 

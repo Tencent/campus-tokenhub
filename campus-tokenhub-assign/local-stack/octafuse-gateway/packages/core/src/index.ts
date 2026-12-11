@@ -56,6 +56,7 @@ export * from './db/route-pool-tier-strategies';
 export * from './db/route-pool-sticky-types';
 export * from './db/request-logs-types';
 export * from './db/wallet-credit';
+export * from './db/model-grant-audit';
 export * from './db/pricing-audit';
 export * from './db/pricing-profile';
 export * from './db/image-token-usage';
@@ -105,5 +106,7 @@ export * from './lib/resolve-me-metadata';
 
 export * from './services/user-service';
 export * from './services/wallet-balance';
+export * from './services/model-grant';
+export * from './db/model-grants';
 export * from './services/budget-transition-service';
 export * from './services/key-service';

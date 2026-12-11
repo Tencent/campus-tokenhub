@@ -13,11 +13,13 @@ import {
 	roundGatewayMoney,
 	snapshotToJson,
 	snapshotWithOverrides,
-	splitChargeFromBudgetSnapshot,
+	capGrantAllocations,
+	splitChargeFromGrantSnapshot,
 	userRowToSnapshot,
 	type GatewayRepositories,
 	type ToolUnitPrices,
 } from '@octafuse/core';
+import { EMPTY_GRANT_PLAN, planModelGrantCharge } from './model-grant-charge';
 
 export type ChargeToolUsageParams = {
 	repos: GatewayRepositories;
@@ -111,7 +113,11 @@ export async function chargeToolUsage(params: ChargeToolUsageParams): Promise<{ 
 	const id = crypto.randomUUID();
 	const userSnapshot = shouldChargeBudget ? await getUserBudgetSnapshot(params.repos, params.userId) : null;
 	const beforeSpent = userSnapshot?.budgetSpent ?? 0;
-	const split = splitChargeFromBudgetSnapshot(userSnapshot, chargedCost);
+	// 赠送池优先（媒体路径拿不到请求开始时刻，按记账时刻定业务日，跨 00:00 属已知边界）
+	const grantPlan = shouldChargeBudget
+		? await planModelGrantCharge(params.repos, params.userId, params.toolId, chargedCost, new Date())
+		: EMPTY_GRANT_PLAN;
+	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromDaily, grantPlan.fromPermanent);
 	const userRow = shouldChargeBudget ? await params.repos.users.getById(params.userId) : null;
 	const afterSpentVal = split.afterPeriodSpent;
 	let usageSnaps: { before: string; after: string; changed: string | null } | null = null;
@@ -172,6 +178,7 @@ export async function chargeToolUsage(params: ChargeToolUsageParams): Promise<{ 
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.apiKeyId,
 			eventType: 'usage_charge',

@@ -34,6 +34,7 @@ import {
   WrenchScrewdriverIcon,
   QueueListIcon,
   Squares2X2Icon,
+  BuildingOffice2Icon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { ADMIN_NAV_GROUPS, type AdminNavNameKey } from '@/lib/admin-nav';
@@ -59,10 +60,12 @@ const NAV_ICONS: Record<AdminNavNameKey, React.ComponentType<{ className?: strin
   modelUsage: ChartBarIcon,
   providerUsage: ServerStackIcon,
   userUsage: UsersIcon,
+  departmentUsage: BuildingOffice2Icon,
   reliability: ShieldCheckIcon,
   loginActivity: ArrowTrendingUpIcon,
   adminApiKeys: KeyIcon,
   config: Cog6ToothIcon,
+  security: ShieldCheckIcon,
   maintenance: PauseCircleIcon,
 };
 

@@ -20,6 +20,8 @@ export const GatewayErrorCode = {
 	missingModel: 'gateway.missing_model',
 	modelNotFound: 'gateway.model_not_found',
 	budgetExceeded: 'gateway.budget_exceeded',
+	/** 请求来源不在全校 IP 白名单内（`system_config.MODEL_API_IP_ALLOWLIST`）；403。 */
+	ipRestricted: 'gateway.ip_restricted',
 	rateLimited: 'gateway.rate_limited',
 	authFailed: 'gateway.auth_failed',
 	/** Key 作用域不允许访问该路径（如仅 MCP 的 Key 调模型）；403。 */

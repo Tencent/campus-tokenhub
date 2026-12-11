@@ -67,7 +67,11 @@ const authBase: AppConfig['auth'] = {
 };
 
 function appConfig(config: WecomAuthConfig): AppConfig {
-  return { auth: { ...authBase, provider: 'wecom', wecom: config } } as AppConfig;
+  return {
+    auth: { ...authBase, provider: 'wecom', wecom: config },
+    // 占位邮箱域名（真实配置来自 PORTAL_EMAIL_DOMAIN，测试固定默认值）
+    portal: { emailDomain: 'school.local' },
+  } as AppConfig;
 }
 
 function completeInput(
@@ -419,7 +423,7 @@ describe('企微回调收尾', () => {
     ).rejects.toMatchObject({ code: 'login_restricted' });
   });
 
-  it('userid 含斜杠时保留 sub，派生邮箱归一为连字符', async () => {
+  it('userid 含斜杠时保留 sub，派生邮箱把斜杠归一为点', async () => {
     const config = wecomConfig();
     const { fetchImpl } = routeFetch({
       userinfo: { errcode: 0, userid: 'CorpId/u-1001' },
@@ -427,7 +431,7 @@ describe('企微回调收尾', () => {
     });
     const identity = await completeWecomAuthorization(completeInput(config), { fetch: fetchImpl });
     expect(identity.sub).toBe('CorpId/u-1001');
-    expect(identity.email).toBe('CorpId-u-1001@school.local');
+    expect(identity.email).toBe('CorpId.u-1001@school.local');
     expect(identity.name).toBe('CorpId/u-1001');
   });
 

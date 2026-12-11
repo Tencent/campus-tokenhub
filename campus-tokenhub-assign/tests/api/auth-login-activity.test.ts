@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  *
  * 为什么不用行为测试：callback / password 路由依赖完整的认证栈（config overlay、
  * 适配器、限流、审计），为了验证一条埋点把半套栈 mock 掉，测试会比实现更脆。
- * 这里只锁三个会真实回退的点：接线没被删、站点没写反、重签不计数。
+ * 这里只锁三个会真实回退的点：接线没被删、登录落点模式被传给 recorder、重签不计数。
  * `recordLogin` 自身的写入、超时、降级行为由 `packages/portal-activity` 的单测覆盖。
  */
 
@@ -32,9 +32,17 @@ describe('登录事件接线（统一采买站）', () => {
     expect(source).not.toContain('recordLogin');
   });
 
-  it('站点标识在 recorder 里单点固定为 assign', () => {
+  it('站点维度改为模式：路径/落地模式动态取值', () => {
     const source = read('lib/activity/recorder.ts');
-    expect(source).toContain("site: 'assign'");
-    expect(source).not.toContain("site: 'member'");
+    expect(source).toContain('activitySiteForPath');
+    expect(source).toContain('activitySiteForMode');
+  });
+
+  it('登录事件把落地模式传给 recorder', () => {
+    for (const path of ['app/api/auth/callback/route.ts', 'app/api/auth/password/route.ts']) {
+      const source = read(path);
+      expect(source).toContain('resolveLoginModePreference');
+      expect(source).toContain('site:');
+    }
   });
 });

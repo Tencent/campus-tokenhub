@@ -23,7 +23,7 @@ export type ModelCardData = {
   vendor: string;
   /** 归属分类（可多个：大语言模型与其子集会重叠） */
   categories: CatalogCategoryKey[];
-  /** 输入能力标签，如「图片理解」「纯文本」 */
+  /** 能力标签，口径对齐腾讯云模型广场，如「文本生成」「深度思考」「视觉理解」 */
   capabilities: string[];
   contextText: string;
   maxText: string;
@@ -176,11 +176,34 @@ function ModelCard({ model }: { model: ModelCardData }) {
           {model.providerNote && <p className="mt-0.5 text-[11px] leading-4 text-success">{model.providerNote}</p>}
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs leading-5 text-brand-orange">
-          用它接入
+          查看详情
           <IconArrow />
         </span>
       </div>
     </article>
+  );
+}
+
+/** 列表视图列宽：表头与行共用，保证纵向对齐 */
+const LIST_COL = {
+  icon: 'w-6 shrink-0',
+  capability: 'hidden w-[150px] shrink-0 md:block',
+  context: 'hidden w-[132px] shrink-0 lg:block',
+  price: 'hidden w-[196px] shrink-0 lg:block',
+  action: 'w-[72px] shrink-0',
+} as const;
+
+/** 列表视图表头：没有它用户不知道每列是什么（尤其价格与上下文） */
+function ModelListHeader() {
+  return (
+    <div className="hidden items-center gap-4 px-4 pb-1 text-[11px] leading-4 text-ink-500 md:flex">
+      <span className={LIST_COL.icon} aria-hidden />
+      <span className="min-w-0 flex-1">模型</span>
+      <span className={LIST_COL.capability}>能力</span>
+      <span className={`${LIST_COL.context} text-right`}>上下文 / 输出</span>
+      <span className={`${LIST_COL.price} text-right`}>价格</span>
+      <span className={LIST_COL.action} aria-hidden />
+    </div>
   );
 }
 
@@ -190,7 +213,7 @@ function ModelRow({ model }: { model: ModelCardData }) {
     <article className="group relative flex items-center gap-4 rounded-card border border-line bg-white px-4 py-3 transition hover:border-brand-orange/40">
       <Link href={model.href} aria-label={`查看 ${model.name} 详情`} className="absolute inset-0 z-0 rounded-card" />
 
-      <span className="pointer-events-none relative z-[1]">
+      <span className={`pointer-events-none relative z-[1] ${LIST_COL.icon}`}>
         <VendorMark vendor={model.vendor} modelId={model.id} modelName={model.name} />
       </span>
 
@@ -203,16 +226,32 @@ function ModelRow({ model }: { model: ModelCardData }) {
         <code className="mt-0.5 block truncate font-mono text-[11px] leading-4 text-ink-500">{model.id}</code>
       </div>
 
-      <div className="pointer-events-none relative z-[1] hidden shrink-0 md:block">
-        <CapabilityTags items={model.capabilities} />
+      <div className={`pointer-events-none relative z-[1] ${LIST_COL.capability}`}>
+        <p
+          className="truncate text-xs leading-5 text-ink-700"
+          title={model.capabilities.join(' · ') || undefined}
+        >
+          {model.capabilities.join(' · ') || '—'}
+        </p>
       </div>
 
-      <p className="pointer-events-none relative z-[1] hidden w-[280px] shrink-0 whitespace-nowrap text-right text-xs leading-5 text-ink-900 lg:block">
+      <p
+        className={`pointer-events-none relative z-[1] ${LIST_COL.context} truncate text-right text-xs leading-5 text-ink-700 tabular-nums`}
+        title={`上下文 ${model.contextText} · 输出 ${model.maxText}`}
+      >
+        {model.contextText} / {model.maxText}
+      </p>
+
+      <p
+        className={`pointer-events-none relative z-[1] ${LIST_COL.price} text-right text-xs leading-5 text-ink-900`}
+      >
         {priceText(model)}
       </p>
 
-      <span className="pointer-events-none relative z-[1] flex shrink-0 items-center gap-1 text-xs text-brand-orange">
-        用它接入
+      <span
+        className={`pointer-events-none relative z-[1] ${LIST_COL.action} flex items-center justify-end gap-1 text-xs text-brand-orange`}
+      >
+        查看详情
         <IconArrow />
       </span>
     </article>
@@ -273,13 +312,11 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
     setPage(1);
   }
 
-  function countOf(key: FilterKey): number {
-    return key === 'all' ? models.length : counts[key] ?? 0;
-  }
-
   return (
     <div className="flex flex-col gap-4">
-      {/* 分类标签：未选中是纯文字，选中才是胶囊 */}
+      {/* 分类标签：未选中是纯文字，选中才是胶囊。
+          不显示每类数量：分类是多标签关系（多模态模型同时属于「大语言模型」与「多模态理解」），
+          各类数量之和会大于「全部」，看起来像统计错误。 */}
       <div role="tablist" aria-label="模型分类" className="flex min-h-10 flex-wrap items-center gap-x-5 gap-y-1">
         {tabs.map((tab) => {
           const active = category === tab.key;
@@ -297,11 +334,17 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
                   : 'flex h-8 items-center text-[13px] text-ink-500 transition hover:text-ink-900'
               }
             >
-              {tab.label} {countOf(tab.key)}
+              {tab.label}
             </button>
           );
         })}
       </div>
+
+      {tabs.length > 2 && (
+        <p className="-mt-2 text-[11px] leading-4 text-ink-400">
+          分类之间会重叠：同一个模型可能同时出现在多个分类下（如多模态模型既是「大语言模型」也是「多模态理解」）。
+        </p>
+      )}
 
       {/* 筛选行 */}
       <div className="flex flex-wrap items-center gap-3">
@@ -385,6 +428,7 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
+          <ModelListHeader />
           {visible.map((model) => (
             <ModelRow key={model.id} model={model} />
           ))}

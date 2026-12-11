@@ -32,11 +32,13 @@ meRoutes.get('/', async (c) => {
       wallet_granted: apiKey.walletGranted,
       wallet_spent: apiKey.walletSpent,
       wallet_balance: computeWalletBalance(apiKey.walletGranted, apiKey.walletSpent),
+      model_grant_remaining: apiKey.grantRemaining,
       total_remaining: computeTotalRemaining(
         apiKey.budgetMax,
         apiKey.budgetSpent,
         apiKey.walletGranted,
-        apiKey.walletSpent
+        apiKey.walletSpent,
+        apiKey.grantRemaining
       ),
       budget_period: apiKey.budgetPeriod,
       budget_reset_at: apiKey.budgetResetAt,

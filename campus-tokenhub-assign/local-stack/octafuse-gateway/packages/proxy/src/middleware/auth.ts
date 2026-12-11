@@ -11,6 +11,8 @@ import { createMiddleware } from 'hono/factory';
 import { authenticateApiKey } from '../services/api-key-auth';
 import type { Env } from '../app';
 import { GatewayErrorCode } from '../services/gateway-error-codes';
+import { clientIpFromHeaders, ipRestrictedMessage, isIpAllowed, loadIpAllowlist } from '../services/ip-allowlist';
+import { sumActiveGrantRemaining } from '../services/model-grant-charge';
 import { gatewayErrorJson } from '../services/gateway-error-response';
 import type { ApiKeyRateLimit } from '@octafuse/core';
 import { isRealtimeUpgradePath, parseDashScopeRealtimeAuthProtocol } from '@octafuse/core/realtime-protocol';
@@ -47,6 +49,12 @@ export type ApiKeyContext = {
   userRateLimit: ApiKeyRateLimit | null;
   /** Request Host (observe only) */
   ingressHost: string | null;
+  /** 当日按模型赠送剩余总额（鉴权时快照，仅用于预检与 /v1/me 展示） */
+  grantRemaining: number;
+  /**
+   * 鉴权通过时刻（ISO）。赠送池的业务日按它算，避免响应结束跨 00:00 后记账算错天。
+   */
+  requestStartedAt: string;
 };
 
 /**
@@ -201,12 +209,40 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
   console.log(`[Gateway Auth] key valid keyId=${authResult.keyId} userId=${authResult.userId}`);
 
   const ingressHost = resolveIngressHost(c.req.header('Host'), c.req.url);
+  // 赠送池按「请求进入鉴权的时刻」定业务日：响应结束可能已跨 00:00
+  const requestStartedAt = new Date().toISOString();
 
   // Allow GET /v1/me even when budget is 0 or rate-limited, so clients can show key / budget state
   const isKeyInfoRoute = c.req.method === 'GET' && c.req.path.endsWith('/me');
   // Allow GET /v1/models even when budget is exceeded or rate-limited (list only; Agent refreshes ~60s)
   const isModelsRoute = c.req.method === 'GET' && c.req.path.endsWith('/models');
+  // 赠送额度也算可用余额：否则「有赠送、周期与永久都是 0」的用户会被下面误判 403
+  const grantRemaining = isModelsRoute ? 0 : await sumActiveGrantRemaining(repos, authResult.userId);
+
   if (!isKeyInfoRoute && !isModelsRoute) {
+    // 全校级访问来源限制：只在已鉴权的模型接口上校验，配置为空时不生效
+    const ipAllowlist = await loadIpAllowlist(repos);
+    if (ipAllowlist) {
+      const clientIp = clientIpFromHeaders({
+        cfConnectingIp: c.req.header('cf-connecting-ip'),
+        realIp: c.req.header('x-real-ip'),
+        forwardedFor: c.req.header('x-forwarded-for'),
+      });
+      if (!isIpAllowed(clientIp, ipAllowlist)) {
+        // 回显被拦截的来源 IP：用户多在校内 NAT 后面，自己并不知道出口 IP，
+        // 报给管理员加白名单时必须有这一条，否则只能干瞪眼。
+        const blockedIp = clientIp || 'unknown';
+        console.warn(
+          `[Gateway IpAllowlist] 403 ip=${blockedIp} keyId=${authResult.keyId} userId=${authResult.userId} path=${c.req.path}`
+        );
+        return gatewayErrorJson(c, {
+          status: 403,
+          code: GatewayErrorCode.ipRestricted,
+          message: ipRestrictedMessage(clientIp),
+        });
+      }
+    }
+
     const { exceeded, retryAfterSeconds, hit } = await consumeRateLimitLayers([
       { subject: keyRateLimitSubject(authResult.keyId), rpm: rateLimitRpmOf(authResult.rateLimit) },
       { subject: userRateLimitSubject(authResult.userId), rpm: rateLimitRpmOf(authResult.userRateLimit) },
@@ -264,7 +300,8 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
           authResult.budgetMax,
           authResult.budgetSpent,
           authResult.walletGranted,
-          authResult.walletSpent
+          authResult.walletSpent,
+          grantRemaining
         )
       ) {
         return gatewayErrorJson(c, {
@@ -289,10 +326,36 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         rateLimit: authResult.rateLimit,
         userRateLimit: authResult.userRateLimit,
         ingressHost,
+        requestStartedAt,
+        grantRemaining,
       });
       await next();
     } finally {
       await releaseConcurrencyLayers(concurrency.acquired);
     }
+  } else {
+    // `GET /v1/models`（列表）与 `GET /v1/me`（自身状态）刻意跳过限流与预算校验，
+    // 但**必须**继续执行下游路由，且必须写入同样的 apiKey 上下文——
+    // 漏掉上下文时路由读到 undefined（如 chargedCostFactors）会 500；
+    // 漏掉 next 时请求进不了路由，Hono 会抛 "Context is not finalized"。
+    c.set('apiKey', {
+      keyId: authResult.keyId,
+      userId: authResult.userId,
+      userEmail: authResult.userEmail,
+      budgetMax: authResult.budgetMax,
+      budgetSpent: authResult.budgetSpent,
+      walletGranted: authResult.walletGranted,
+      walletSpent: authResult.walletSpent,
+      budgetPeriod: authResult.budgetPeriod,
+      budgetResetAt: authResult.budgetResetAt,
+      metadata: authResult.metadata,
+      chargedCostFactors: authResult.chargedCostFactors,
+      rateLimit: authResult.rateLimit,
+      userRateLimit: authResult.userRateLimit,
+      ingressHost,
+      requestStartedAt,
+      grantRemaining,
+    });
+    await next();
   }
 });

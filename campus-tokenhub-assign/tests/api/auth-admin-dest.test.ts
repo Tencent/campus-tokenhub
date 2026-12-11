@@ -20,12 +20,11 @@ vi.mock('@/lib/onboarding/access', () => ({
   shouldForceSetup: mocks.shouldForceSetup,
 }));
 
-// 登录路由/回调会用 cookies() 读「上次所在模式」，测试环境没有请求上下文，固定回退首页
-vi.mock('@/lib/portal/mode-cookie', () => ({
-  readPortalModeHome: async () => '/overview',
-  readPortalMode: async () => 'assign',
-  PORTAL_MODE_COOKIE: 'portal_mode',
-}));
+// 登录回调现在会读写 `portal_mode` 偏好；测试环境没有请求上下文时按实际 Cookie 头解析
+vi.mock('@/lib/portal/mode-cookie', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/portal/mode-cookie')>();
+  return actual;
+});
 
 vi.mock('@/lib/audit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/audit')>();

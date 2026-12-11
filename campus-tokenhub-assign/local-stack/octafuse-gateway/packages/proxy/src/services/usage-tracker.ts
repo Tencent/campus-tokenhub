@@ -41,11 +41,13 @@ import {
 	computeChangedFields,
 	snapshotToJson,
 	snapshotWithOverrides,
-	splitChargeFromBudgetSnapshot,
+	capGrantAllocations,
+	splitChargeFromGrantSnapshot,
 	userRowToSnapshot,
 } from '@octafuse/core';
 import type { RecordUsageParams } from './accounting/types';
 import { fireGatewayErrorWebhooks } from './alert-webhook';
+import { EMPTY_GRANT_PLAN, planModelGrantCharge } from './model-grant-charge';
 import type { UsageFromStream } from './proxy';
 
 const TOKENS_PER_MILLION = 1_000_000;
@@ -244,7 +246,13 @@ export async function recordUsage(
 	const shouldChargeBudget = params.status !== 'error' && chargedCost > 0;
 	const userSnapshot = shouldChargeBudget ? await getUserBudgetSnapshot(repos, params.user_id) : null;
 	const beforeSpent = userSnapshot?.budgetSpent ?? 0;
-	const split = splitChargeFromBudgetSnapshot(userSnapshot, chargedCost);
+	// 赠送池优先：业务日按请求开始时刻算，跨 00:00 记账仍吃当天额度
+	// `created_at` 是 pipeline 入口的请求开始时刻（不是记账时刻）
+	const requestStartedAt = params.created_at ? new Date(params.created_at) : new Date();
+	const grantPlan = shouldChargeBudget
+		? await planModelGrantCharge(repos, params.user_id, params.model_id, chargedCost, requestStartedAt)
+		: EMPTY_GRANT_PLAN;
+	const split = splitChargeFromGrantSnapshot(userSnapshot, chargedCost, grantPlan.fromDaily, grantPlan.fromPermanent);
 	const userRow = shouldChargeBudget ? await repos.users.getById(params.user_id) : null;
 	const afterSpentVal = split.afterPeriodSpent;
 	let usageSnaps: { before: string; after: string; changed: string | null } | null = null;
@@ -329,6 +337,7 @@ export async function recordUsage(
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.api_key_id,
 			eventType: 'usage_charge',

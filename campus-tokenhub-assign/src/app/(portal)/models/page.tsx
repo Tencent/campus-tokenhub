@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { getCatalog, listModelMeta, formatPricing } from '@/lib/gateway/catalog';
 import { describeModelCapabilities, resolveCatalogCategories } from '@/lib/gateway/catalog-category';
+import { resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
 import { formatPointsPrice } from '@/lib/portal/points';
 import { formatTokens as formatTokensLib } from '@/lib/portal/usage-format';
 import type { CatalogModel } from '@/lib/gateway/types';
@@ -56,7 +57,7 @@ function toCardData(model: CatalogModel, at: Date, meta: { note: string | null; 
     name: model.display_name || model.id,
     vendor: model.vendor || '未知厂商',
     categories,
-    capabilities: describeModelCapabilities(model),
+    capabilities: describeModelCapabilities(model, resolveReasoningSupport(model)),
     contextText: formatTokens(model.context_window),
     maxText: formatTokens(model.max_tokens),
     price:

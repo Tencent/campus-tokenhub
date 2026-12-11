@@ -14,7 +14,7 @@ Octafuse Gateway 是可自托管的 **AI 能力网关与运营控制面**：统�
 | 协议适配器（Protocol Adapter） | 说明“客户端如何请求 Gateway”以及“Gateway 如何请求上游”。配置路由时选择匹配项，管理后台会自动填入两侧协议与操作。 |
 | 路由池（Route Pool） | 一个请求入口指向的故障转移池，包含一组可替换的上游目标，可覆盖路由策略并选择性启用供应商粘性。 |
 | 上游目标（Upstream Target） | 具体的供应商 + 上游模型，包含 `priority` / `weight`、上游 operation、计费倍率与默认参数。 |
-| 路由策略（Route strategy） | 同池、同 priority 层内如何排序候选供应商：`hash_affinity`（默认）、`weighted_random`、`weight_priority`、`weighted_round_robin`。 |
+| 路由策略（Route strategy） | 同池、同 priority 层内如何排序候选供应商：`weighted_random`（默认）、`hash_affinity`、`weight_priority`、`weighted_round_robin`。 |
 | 智能体工具（Agent Tool） | 通过 `/v1/tools/*` 暴露给 Agent 的可扩展能力；当前包含 `web-search`、`web-fetch`、`web-deep-search`、`ai-detection`。 |
 | 用户 / API Key（User / API Key） | Gateway 发给实际使用方的身份与访问密钥；支持 External system → User → API Key 分层，并可绑定周期额度、永久额度、状态、元数据和按模型设置的用户计费倍率。 |
 
@@ -30,8 +30,8 @@ Octafuse Gateway 是可自托管的 **AI 能力网关与运营控制面**：统�
 | 智能体工具（Agent Tools） | 面向 Agent 的可扩展产品 API（`/v1/tools/*`）：`web-search` 支持博查、Tavily、阿里云 CleverSee、腾讯云 WSA、DeepSeek Search；`web-fetch` 支持 Firecrawl、Tavily Extract、Jina Reader、DeepSeek Fetch；`web-deep-search` 支持 Firecrawl Search、Jina Search、DeepSeek Search；`ai-detection` 多引擎 catalog（当前实现腾讯云 TMS）。在管理后台的 REST 服务中，为每种工具配置多个引擎并选择一个活跃引擎（Active）；联网类工具**按次**、AI 率检测按**计费字符单元**写入三账本（供应成本 / 目录标准价 / 用户计费），**仅用户计费（charged）扣预算**；**上游失败不扣费**。调用记入请求日志（`provider_id=octafuse-tools`）。定价只读见 `GET /v1/tools/pricing`（含 `metered` / `standard` / `charged`，`cost` = charged）。 |
 | MCP 服务（MCP Servers） | 把多个远程 MCP 服务聚合成 `POST /mcp`，也可以用 `POST /mcp/{slug}` 只暴露一个服务。清单来自已审核快照；只有工具调用计费，记入请求日志（`provider_id=octafuse-mcp`）。当前仅支持按次计费，每次成功工具调用计 1 request；可免费或设置单次价格，工具可覆盖服务默认价格。在 MCP 服务中接入、同步、审核和定价。REST 服务与 MCP 服务的调用都记在请求日志里，在类型（Type）里勾选工具（Tools）即可单独查看，也可以只勾某个 REST 工具或某个 MCP 服务。详见 [MCP 聚合入口](../developers/architecture/mcp-gateway.md)。 |
 | 公开 Catalog | `GET /catalog/models` 无需用户 Key，聚合可用模型、协议能力和各路由组当前及后续时段价格，适合门户展示。用户个性化折扣走管理接口 `GET /admin/users/:id/display-discounts`（不计入用户 RPM）。需鉴权的 `GET /v1/models` 默认返回 LLM 和 `default,free` 路由组（不含文生图、ASR、TTS），供智能体使用。 |
-| 路由与故障转移 | 客户端请求先按协议 / operation 命中请求入口，再进入路由池：池内按 **priority** 分层，同层按 **策略 + weight** 排序；失败则换下一供应商（供应商级熔断）。默认策略 **hash_affinity** 提高上游 prompt cache 命中。详见 [路由拓扑](../developers/architecture/route-topology.md)与 [路由策略](../developers/reference/route-strategies.md)。 |
-| 供应商粘性（Provider sticky） | 路由池可选择记住用户上次成功的上游目标，在空闲 TTL 内跨请求、跨运行实例并可跨 priority 优先尝试；供应商可归因故障会解绑，配置变更可通过 epoch 整池失效。它与四种层内策略正交、默认关闭，适合提高 Prompt Cache 连续性。界面芯片为 `Sticky · Off` / `Sticky · {ttl}`。 |
+| 路由与故障转移 | 客户端请求先按协议 / operation 命中请求入口，再进入路由池：池内按 **priority** 分层，同层按 **策略 + weight** 排序；失败则换下一供应商（供应商级熔断）。默认策略 **weighted_random** 按 weight 加权随机分流（本校定制，上游默认 `hash_affinity` 以提高 prompt cache 命中）。详见 [路由拓扑](../developers/architecture/route-topology.md)与 [路由策略](../developers/reference/route-strategies.md)。 |
+| 供应商粘性（Provider sticky） | 路由池可选择记住用户上次成功的上游目标，在空闲 TTL 内跨请求、跨运行实例并可跨 priority 优先尝试；供应商可归因故障会解绑，配置变更可通过 epoch 整池失效。它与四种层内策略正交、上游默认关闭（本校定制：新建路由池默认开启，有效期 1 小时），适合提高 Prompt Cache 连续性。界面芯片为 `Sticky · Off` / `Sticky · {ttl}`。 |
 | 额度与扣费 | 用户可同时拥有按日 / 周 / 月重置的**周期额度**和不会随周期重置的**永久额度**。每次请求先扣周期额度，不足部分再扣永久额度；用户详情还可按模型设置折扣、加价或免单。 |
 | 限流（Rate limit） | 用户层与 Key 层各有 **`rpm`**（每 60 秒滚动窗口内的请求数）、**`tpm`**（同一窗口内的 token 吞吐，按请求完成后上游返回的用量记账）与 **`maxConcurrency`**（同时未完成的请求数，进入即占名额、响应结束释放）三个独立维度，任一层的任一维度超限即返回 `429` + `Retry-After`，响应头 `X-OctaFuse-RateLimit-Dimension: rpm|tpm|concurrency` 标出命中维度。判定顺序：每层依次 `rpm` → `tpm` → `maxConcurrency`，层间 Key 先于 User；`maxConcurrency` 任一层占满都会先回滚本请求已占用的名额再拒绝，不会泄漏。三个维度都可用 `0` 表示「全部拒绝」。`tpm` 依据「窗口内已用 ≥ 上限」判定，而 token 只在请求结束后才记账，因此**单个请求、以及所有在记账前已准入的在途并发请求都可能穿透**——它是吞吐闸门，不是硬配额，请求数由 `rpm` 兜底；**上游没有返回 usage 的请求（流中断、上游 5xx、usage 安全超时）完全不计入**，所以 TPM 不能当作不可绕过的安全边界，硬约束请用额度 + `rpm`。只有具备统一「输入 + 输出 token」语义的入口（Chat、Messages、Responses、Gemini `generateContent`、Embeddings）参与 `tpm`；`maxConcurrency` 由 `requireApiKey` 统一执行，覆盖所有带 Key 的 `/v1/*` 入口（含图片、音频、实时语音、`/mcp`），图片等没有 token 语义的入口只受 `rpm` + `maxConcurrency` 约束；`GET /v1/me` 与 `GET /v1/models` 三个维度都不计入。`tpm` 窗口只在该层配置了 `tpm` 时维护，因此给某层新增或删除 `tpm` 后窗口从空开始（当前 60 秒内的历史用量不在新窗口里）。窗口计数与在途计数都在 Proxy 进程内存中（重启清零），多副本属软上限。`maxConcurrency` 的释放时机是响应处理函数返回时，**流式（SSE）响应会在流真正结束前释放名额，实际并发被低估**，需要精确并发控制的场景以非流式入口为准。 |
 | 价格与峰谷时段 | 模型请求区分 **供应成本（Metered）**、**官方当刻目录价（Standard）**、**用户计费（Charged）**。先在模型中维护供应商官方时段，再在路由中设置用户计费和供应成本倍率；保存前可以直接预览各时段实际价格。REST 与 MCP 工具共用标准价、用户倍率和供应倍率，在计费规则中维护并预览收费与供应成本。REST 搜索类按请求计费，AI 检测按可配置的字符单元计费；用户倍率为 0 时免费并保留供应成本。工具不应用模型路由时段。 |
@@ -46,8 +46,8 @@ Octafuse Gateway 是可自托管的 **AI 能力网关与运营控制面**：统�
 
 | 策略 | 效果与适用场景 |
 |------|----------------|
-| `hash_affinity`（默认） | 同用户、模型、分组和协议稳定首选同一供应商，Prompt Cache 命中率高；短时流量不一定完全均匀。 |
-| `weighted_random` | 按 `weight` 加权随机分流，负载均衡性高，适合按比例分摊或 A/B；缓存亲和较弱。 |
+| `hash_affinity` | 同用户、模型、分组和协议稳定首选同一供应商，Prompt Cache 命中率高；短时流量不一定完全均匀。 |
+| `weighted_random`（默认） | 按 `weight` 加权随机分流，负载均衡性高，适合按比例分摊或 A/B；缓存亲和较弱。 |
 | `weight_priority` | 同 priority 层内按 `weight` 从高到低固定排序，适合可预测的主备；首选供应商承担大部分流量。 |
 | `weighted_round_robin` | 按 `weight` 轮转分摊；计数器按运行实例维护，Cloudflare Workers 多 isolate 之间不全局同步。 |
 

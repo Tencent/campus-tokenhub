@@ -2,7 +2,8 @@
  * 运行期配置的读写接口。
  *
  * - `GET` 返回当前生效值：非敏感项给原值，敏感项只给「是否已配置 + 尾号」；
- * - `PUT` 整份校验后写入，成功后立即刷新 overlay，下一次 `getConfig()` 就是新值。
+ * - `PUT` 整份校验后写入，成功后立即刷新 overlay，下一次 `getConfig()` 就是新值；
+ *   带 `overwriteRateLimit: true` 时，写配置之后再把这套默认限流刷到全部存量用户。
  */
 
 import { NextResponse } from 'next/server';
@@ -18,6 +19,7 @@ import { requireSettingsAdmin } from '@/lib/config/settings-access';
 import { loadSettingsPayload } from '@/lib/config/settings-view';
 import { getConfig } from '@/lib/config';
 import { mergeDraftAuth, validateAuthSectionErrors } from '@/lib/config/auth-validate';
+import { validateModes } from '@/lib/config/validate';
 import { isPasswordSessionAllowed } from '@/lib/auth/local-admin';
 import { revokeSessionsFor } from '@/lib/auth/revocation';
 import {
@@ -26,8 +28,16 @@ import {
 } from '@/lib/config/store';
 import { invalidateConfigOverlay, refreshConfigOverlay } from '@/lib/config/overlay';
 import {
+  DefaultRateLimitMissingError,
+  applyDefaultRateLimitToUsers,
+  type ApplyDefaultRateLimitResult,
+} from '@/lib/gateway/rate-limit-defaults';
+import {
+  ConfigValueError,
+  DEFAULT_MODES,
   FIELDS,
   isConfigField,
+  toConfigValue,
   type ConfigField,
 } from '@/lib/config/fields';
 
@@ -50,6 +60,11 @@ export async function GET(request: Request): Promise<NextResponse> {
 type SettingsPayload = {
   values: Partial<Record<ConfigField, unknown>>;
   clear: ConfigField[];
+  /**
+   * 设置页勾选「同时刷新已配置限流的用户」：保存本身把默认限流刷到全部存量用户。
+   * 默认 `false`，只有显式勾选才会写网关数据。
+   */
+  overwriteRateLimit: boolean;
 };
 
 function parsePayload(body: unknown): SettingsPayload {
@@ -78,7 +93,12 @@ function parsePayload(body: unknown): SettingsPayload {
     }
   }
 
-  return { values, clear };
+  const rawOverwrite = record.overwriteRateLimit;
+  if (rawOverwrite !== undefined && typeof rawOverwrite !== 'boolean') {
+    throw new ApiError(400, 'overwriteRateLimit 应为布尔值', 'invalid_overwrite_rate_limit');
+  }
+
+  return { values, clear, overwriteRateLimit: rawOverwrite === true };
 }
 
 function mapStoreError(error: ConfigStoreError): ApiError {
@@ -105,6 +125,92 @@ function assertAuthSettings(payload: SettingsPayload): void {
   }
 }
 
+/** 模式三字段：本次保存触及任一字段时，按「当前生效值 + 草稿 + clear」合并后校验组合合法性 */
+const MODE_FIELDS = ['modeAssignEnabled', 'modeMemberEnabled', 'modeDefault'] as const;
+type ModeField = (typeof MODE_FIELDS)[number];
+
+/** clear 等价于删除该列、回落默认值，与字段默认值保持同一口径 */
+const MODE_DEFAULTS: Record<ModeField, unknown> = {
+  modeAssignEnabled: DEFAULT_MODES.assignEnabled,
+  modeMemberEnabled: DEFAULT_MODES.memberEnabled,
+  modeDefault: DEFAULT_MODES.defaultMode,
+};
+
+/**
+ * 成员模式的前置条件：CAM 凭据齐全（当前生效值 + 本次草稿 + clear 合并后判断）。
+ *
+ * 成员链路只对接真实腾讯云 organization 接口，没有 mock 可切换，所以「能否开启成员模式」
+ * 就等于「凭据是否配齐」。同一次保存里填的草稿也算数，不需要先存一次再回来开模式。
+ */
+function memberCredentialsConfigured(payload: SettingsPayload): boolean {
+  const current = getConfig().tencentCloud;
+  const resolve = (field: 'tencentSecretId' | 'tencentSecretKey', fallback: string): string => {
+    if (payload.clear.includes(field)) return '';
+    const raw = payload.values[field];
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
+  };
+  return Boolean(
+    resolve('tencentSecretId', current.secretId) && resolve('tencentSecretKey', current.secretKey)
+  );
+}
+
+function assertModeSettings(payload: SettingsPayload): void {
+  const touched = [...Object.keys(payload.values), ...payload.clear].some((field) =>
+    (MODE_FIELDS as readonly string[]).includes(field)
+  );
+  if (!touched) return;
+
+  const current = getConfig().modes;
+  const merged = {
+    assignEnabled: current.assignEnabled,
+    memberEnabled: current.memberEnabled,
+    defaultMode: current.defaultMode,
+  };
+
+  for (const field of MODE_FIELDS) {
+    if (!payload.clear.includes(field) && !(field in payload.values)) continue;
+    const raw = payload.clear.includes(field) ? MODE_DEFAULTS[field] : payload.values[field];
+    let value: unknown;
+    try {
+      value = toConfigValue(field, raw);
+    } catch (error) {
+      if (error instanceof ConfigValueError) throw new ApiError(400, error.message, 'invalid_modes');
+      throw error;
+    }
+    if (field === 'modeAssignEnabled') merged.assignEnabled = Boolean(value);
+    else if (field === 'modeMemberEnabled') merged.memberEnabled = Boolean(value);
+    else merged.defaultMode = value as typeof merged.defaultMode;
+  }
+
+  try {
+    validateModes(merged, {
+      memberCredentialsConfigured: memberCredentialsConfigured(payload),
+    });
+  } catch (error) {
+    if (error instanceof ConfigValueError) throw new ApiError(400, error.message, 'invalid_modes');
+    throw error;
+  }
+}
+
+/**
+ * 勾选「同时刷新已配置限流的用户」时，保存本身就把默认限流写到全部存量用户。
+ *
+ * 必须发生在 `refreshConfigOverlay()` **之后**：批量写读的是 `getConfig()` 里的默认值，
+ * 拿旧快照会把过期值写进网关（多副本下别的实例最多 30 秒才看到新配置）。
+ *
+ * 失败不抛穿：此时配置已经落库生效，回滚没有意义，只把原因回给页面让管理员重试。
+ */
+async function refreshRateLimitForExistingUsers(): Promise<
+  { result: ApplyDefaultRateLimitResult } | { error: string }
+> {
+  try {
+    return { result: await applyDefaultRateLimitToUsers({ overwrite: true }) };
+  } catch (error) {
+    if (error instanceof DefaultRateLimitMissingError) return { error: error.message };
+    return { error: '刷新存量用户失败，请稍后重试' };
+  }
+}
+
 /** 覆盖写整份配置：先校验再落库，成功后立即刷新运行期配置。 */
 export async function PUT(request: Request): Promise<NextResponse> {
   try {
@@ -117,6 +223,7 @@ export async function PUT(request: Request): Promise<NextResponse> {
     const actor = { sub: session.sub, ip: clientIp(request.headers) };
 
     assertAuthSettings(payload);
+    assertModeSettings(payload);
 
     try {
       // 同一事务里完成「写入 + 清除」：分开执行会留下半套配置（写成功、清除失败）
@@ -136,6 +243,9 @@ export async function PUT(request: Request): Promise<NextResponse> {
 
     await refreshConfigOverlay();
 
+    // 显式勾选才写网关数据：一次保存 = 改默认值 + 刷新存量用户，不再让管理员点第二个按钮
+    const rateLimit = payload.overwriteRateLimit ? await refreshRateLimitForExistingUsers() : null;
+
     // 后门收口（第二层）：本次保存让 SSO 变齐全时，引导期密码会话立即作废。
     // 请求期 gate 会在下一个请求就拦住它，这里再落一条吊销记录，跨副本与 API 路径一起生效。
     const loginClosed =
@@ -150,15 +260,33 @@ export async function PUT(request: Request): Promise<NextResponse> {
       actor_external_id: session.sub,
       target: 'portal.settings',
       result: 'success',
-      detail: [...Object.keys(payload.values), ...payload.clear].join(',').slice(0, 200),
+      detail: [
+        [...Object.keys(payload.values), ...payload.clear].join(','),
+        rateLimit
+          ? 'result' in rateLimit
+            ? `rate_limit:overwrite updated=${rateLimit.result.updated} ` +
+              `overwritten=${rateLimit.result.overwritten} failed=${rateLimit.result.failed}`
+            : 'rate_limit:overwrite failed'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 200),
       ip: actor.ip,
     });
 
-    // 只在真的关闭了引导入口时多带一个字段：老调用方按 `{ ok: true }` 断言，保持兼容
-    return NextResponse.json(
-      loginClosed ? { ok: true, login_closed: true } : { ok: true },
-      { headers: { 'cache-control': 'no-store' } }
-    );
+    // 只在真的有内容时多带字段：老调用方按 `{ ok: true }` 断言，保持兼容
+    const body: {
+      ok: true;
+      login_closed?: true;
+      rate_limit?: ApplyDefaultRateLimitResult;
+      rate_limit_error?: string;
+    } = { ok: true };
+    if (loginClosed) body.login_closed = true;
+    if (rateLimit && 'result' in rateLimit) body.rate_limit = rateLimit.result;
+    if (rateLimit && 'error' in rateLimit) body.rate_limit_error = rateLimit.error;
+
+    return NextResponse.json(body, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     return jsonError(error);
   }

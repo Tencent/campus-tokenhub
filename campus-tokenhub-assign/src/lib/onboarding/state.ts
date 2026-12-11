@@ -154,7 +154,7 @@ export async function getProviderStates(
  *
  * 并发唯一性靠 **数据库 advisory lock + 锁内重读**：
  * 只靠「写后读回」时，A 写完立刻读（B 尚未写）→ A 认为自己是 owner；
- * B 写完再读 → B 也认为自己是 owner，两人都会被写进 `portal_shared.admins`。
+ * B 写完再读 → B 也认为自己是 owner，两人都会被写进 `portal.admins`。
  * 现在认领动作在同一个事务锁内完成「重读 → 写入 → 再读」，后到者一定能看到先到者。
  * 拿不到数据库（初始化早期）时退回无锁流程，行为与改造前一致，不会更糟。
  */

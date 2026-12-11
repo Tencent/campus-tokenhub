@@ -14,6 +14,7 @@ import { sessionTokensFromCookieHeader, verifyAnySession, type SessionPayload } 
 import { isSessionRevoked } from '@/lib/auth/revocation';
 import { isPasswordSessionAllowed } from '@/lib/auth/local-admin';
 import { refreshConfigOverlay } from '@/lib/config/overlay';
+import { isModeEnabled, type PortalMode, type PortalModes } from '@/lib/portal/modes';
 import { maskSecrets } from '@/lib/audit';
 
 export type ApiErrorOptions = {
@@ -125,6 +126,20 @@ export function assertMethod(request: Request, allowed: string[]): void {
 }
 
 /**
+ * 接口层模式守卫：目标模式已关闭时统一 403 `mode_disabled`。
+ *
+ * 与页面层的 `redirectIfModeDisabled()` 共用 `isModeEnabled()`，避免出现
+ * 「页面能进、接口全拒」或相反的半拦截。`modes` 可显式传入，便于单测与调用方复用同一快照。
+ */
+export function assertModeEnabled(
+  mode: PortalMode,
+  modes: PortalModes = getConfig().modes
+): void {
+  if (isModeEnabled(mode, modes)) return;
+  throw new ApiError(403, '该模式当前未开启', 'mode_disabled');
+}
+
+/**
  * 开发环境额外打印被拒绝的来源。
  *
  * 线上只回 403 就够了，但本地排查「点了按钮却 403」时必须知道浏览器实际发的
@@ -213,6 +228,19 @@ export async function requireSession(request: Request): Promise<SessionPayload> 
   // 已登出 / 被吊销的会话：签名仍然有效，但服务端已记录吊销时间点
   if (await isSessionRevoked(session)) {
     throw new ApiError(401, '登录状态已失效，请重新登录', 'unauthenticated');
+  }
+
+  // 强制首登改密：除改密与登出外，业务接口一律拒绝
+  if (session.pwd_change_required) {
+    const pathname = new URL(request.url).pathname;
+    const allowed =
+      pathname.startsWith('/api/portal/account/password') ||
+      pathname === '/api/auth/logout' ||
+      pathname.startsWith('/api/portal/me') ||
+      pathname.startsWith('/api/portal/branding');
+    if (!allowed) {
+      throw new ApiError(403, '请先修改初始口令', 'password_change_required');
+    }
   }
 
   // 引导期密码会话：SSO 配齐（或运维显式关闭）后立即不再放行。

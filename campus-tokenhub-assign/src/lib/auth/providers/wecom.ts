@@ -358,7 +358,11 @@ export async function completeWecomAuthorization(
     ...(userInfo.openid ? { openid: userInfo.openid } : {}),
     ...profile,
   };
-  return establishIdentity({ auth: config.auth, claims });
+  return establishIdentity({
+    auth: config.auth,
+    claims,
+    emailDomain: config.portal.emailDomain,
+  });
 }
 
 /** 适配层入口：企业微信自建应用。 */

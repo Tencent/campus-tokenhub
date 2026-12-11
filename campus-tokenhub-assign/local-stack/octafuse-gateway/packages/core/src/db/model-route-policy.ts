@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * `models.route_policy` JSON 解析：同层路由策略（可覆盖全局 ROUTE_STRATEGY）。
  *
@@ -41,7 +46,14 @@ export const ROUTE_STRATEGY_NAMES = [
 	'weighted_round_robin',
 ] as const satisfies readonly RouteStrategyName[];
 
-export const DEFAULT_ROUTE_STRATEGY: RouteStrategyName = 'hash_affinity';
+/**
+ * 全局缺省策略（system_config.ROUTE_STRATEGY 缺失 / 非法时的回退）。
+ *
+ * 本校定制（与上游差异）：上游默认 `hash_affinity`（按用户粘一家上游以抬高 prompt cache
+ * 命中），但学校部署的路由池普遍是「同款模型跨厂商 8:1:1 加权」，粘滞会让用户长期只走
+ * 腾讯云一条线，阿里云 / 火山两家形同备用。改为 `weighted_random`，按 weight 真分流。
+ */
+export const DEFAULT_ROUTE_STRATEGY: RouteStrategyName = 'weighted_random';
 
 const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpointCapability[]> = {
 	openai: OPENAI_ENDPOINT_CAPABILITIES,

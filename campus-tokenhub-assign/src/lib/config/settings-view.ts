@@ -54,9 +54,14 @@ export type SettingsPayload = {
   groupStatus: Partial<Record<SettingsGroup, VerifyStatus>>;
 };
 
-/** 设置页 tab 对应的探测分组；没有映射的 tab 不参与徽标状态 */
+/**
+ * 设置页 tab 对应的探测分组；没有映射的 tab 不参与徽标状态。
+ *
+ * 额度与限流曾经映射到「网关币种」探测，现在网关写死 CNY、不再提供探测入口，
+ * 再映射只会让这个 tab 永远显示「未验证」，所以摘掉。
+ */
 const SETTINGS_PROBE_GROUP: Partial<Record<SettingsGroup, ProbeGroup>> = {
-  quota: 'currency',
+  member: 'tencent',
 };
 
 /** 分组参与状态统计的字段：只认描述符标了 probeGroup 的字段 */
@@ -103,6 +108,10 @@ async function effectiveValues(): Promise<{
     brandColor: cfg.portal.brandColor,
     defaultBudgetMax: cfg.defaults.budgetMax,
     defaultBudgetPeriod: cfg.defaults.budgetPeriod,
+    tencentPermissionIds: cfg.memberAccount.permissionIds,
+    modeAssignEnabled: cfg.modes.assignEnabled,
+    modeMemberEnabled: cfg.modes.memberEnabled,
+    modeDefault: cfg.modes.defaultMode,
   };
   // null 表示「未配置」，不放进 effective（与其它可空字段一致，UI 显示为空）
   if (cfg.defaults.rateLimitRpm !== null) values.defaultRateLimitRpm = cfg.defaults.rateLimitRpm;
@@ -133,7 +142,11 @@ async function effectiveValues(): Promise<{
           ? cfg.auth.wecom.secret
           : field === 'localAdminPassword'
             ? cfg.portal.localAdmin.password
-            : '';
+            : field === 'tencentSecretKey'
+              ? cfg.tencentCloud.secretKey
+              : field === 'tencentSecretId'
+                ? cfg.tencentCloud.secretId
+                : '';
     secrets[field] = secretState(plain);
   }
 
@@ -163,7 +176,7 @@ export async function loadSettingsPayload(): Promise<SettingsPayload> {
 
   // 只给「有探测手段」的 tab 算状态；没有字段的 tab 直接不出现（页面不渲染徽标）
   const groupStatus: SettingsPayload['groupStatus'] = {};
-  for (const group of ['school', 'quota', 'auth'] as const) {
+  for (const group of ['school', 'quota', 'member', 'auth'] as const) {
     if (groupStatusKeys(group).length === 0) continue;
     groupStatus[group] = readProbeGroupStatus(stored, SETTINGS_PROBE_GROUP[group] as ProbeGroup);
   }

@@ -15,8 +15,8 @@
  *   # 线上：附带已登录读检查（Cookie 从浏览器开发者工具复制，含 portal_session=...）
  *   node e2e/readonly.mjs --origin https://ai.example.edu --cookie "portal_session=xxx"
  *
- *   # 单站部署/自定义前缀
- *   node e2e/readonly.mjs --portal https://host/tokenhub/portal --member https://host/tokenhub/member --gateway https://host/tokenhub
+ *   # 自定义前缀（成员模式与门户同基址，--member 仅作兼容）
+ *   node e2e/readonly.mjs --portal https://host/tokenhub/portal --gateway https://host/tokenhub
  *
  * 也支持环境变量：E2E_ORIGIN / E2E_PORTAL_BASE / E2E_MEMBER_BASE / E2E_GATEWAY_BASE /
  * E2E_SESSION_COOKIE / E2E_TIMEOUT_MS。
@@ -299,40 +299,40 @@ const cases = [
   },
   {
     id: 'R15',
-    name: '成员站健康检查',
+    name: '成员模式健康检查',
     run: async (ctx) => {
       const res = await ctx.http(ctx.member('/api/health'));
-      need(res.status === 200, `期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
-      const body = assertJson(res, '成员站健康检查');
+      need(res.status === 200, `期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员模式'));
+      const body = assertJson(res, '成员模式健康检查');
       need(body.status === 'ok', `status 应为 ok，实际 ${JSON.stringify(body.status)}`);
       return 'status=ok';
     },
   },
   {
     id: 'R16',
-    name: '成员站：未登录跳登录页',
+    name: '成员模式：未登录跳登录页',
     run: async (ctx) => {
       const res = await ctx.http(ctx.member('/members'), { cookie: '' });
-      need(res.status >= 300 && res.status < 400, `期望 3xx，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
+      need(res.status >= 300 && res.status < 400, `期望 3xx，实际 ${res.status}`, hintForStatus(res.status, '成员模式'));
       need(res.location.includes('/login'), `跳转目标不含 /login：${res.location || '（无 Location）'}`);
       return `${res.status} → ${res.location.replace(/^https?:\/\/[^/]+/, '')}`;
     },
   },
   {
     id: 'R17',
-    name: '成员站：未登录接口 → 401',
+    name: '成员模式：未登录接口 → 401',
     run: async (ctx) => {
       const res = await ctx.http(ctx.member('/api/portal/members'), { cookie: '' });
-      need(res.status === 401, `期望 401，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
+      need(res.status === 401, `期望 401，实际 ${res.status}`, hintForStatus(res.status, '成员模式'));
       return '401';
     },
   },
   {
     id: 'R18',
-    name: '成员站登录页可访问',
+    name: '成员模式登录页可访问',
     run: async (ctx) => {
       const res = await ctx.http(ctx.member('/login'), { cookie: '' });
-      need(res.status === 200, `期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
+      need(res.status === 200, `期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员模式'));
       need(/text\/html/i.test(res.contentType), `content-type 不是 HTML：${res.contentType}`);
       need(res.text.includes('登录'), '页面里找不到"登录"字样');
       return '200 html';
@@ -340,16 +340,24 @@ const cases = [
   },
   {
     id: 'R19',
-    name: '跨站会话互认：成员站读取自己的申请单',
+    name: '同一会话：成员模式读取自己的申请单',
     run: async (ctx) => {
       requireCookie(ctx);
       const res = await ctx.http(ctx.member('/api/portal/members'));
+      // 成员模式入口关闭 / 腾讯云成员账号未配置时，接口按设计返回 403 mode_disabled、503 not_configured，
+      // 属于环境未开放而不是缺陷（与 R27 同口径），跳过而不是判失败
+      if (res.status === 403 && res.json?.code === 'mode_disabled') {
+        skip('成员模式入口已关闭（mode_disabled）');
+      }
+      if (res.status === 503 && res.json?.code === 'not_configured') {
+        skip('成员账号申请未开放（not_configured）');
+      }
       need(
         res.status === 200,
         `期望 200，实际 ${res.status}`,
         res.status === 401
           ? '两站 SESSION_SECRET 或 PORTAL_COOKIE_PATH 不一致，Cookie 带不过去'
-          : hintForStatus(res.status, '成员站')
+          : hintForStatus(res.status, '成员模式')
       );
       const body = assertJson(res, '成员申请单');
       need('application' in body, '响应缺少 application 字段');
@@ -358,7 +366,7 @@ const cases = [
   },
   {
     id: 'R20',
-    name: '已登录：成员站页面可打开',
+    name: '已登录：成员模式页面可打开',
     run: async (ctx) => {
       requireCookie(ctx);
       const pages = ['/members'];
@@ -428,11 +436,11 @@ const cases = [
   },
   {
     id: 'R27',
-    name: '已登录：成员站成员审核页可打开',
+    name: '已登录：成员审核页可打开',
     run: async (ctx) => {
       requireCookie(ctx);
       const res = await ctx.http(ctx.member('/members'));
-      need(res.status === 200, `成员审核页期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员站'));
+      need(res.status === 200, `成员审核页期望 200，实际 ${res.status}`, hintForStatus(res.status, '成员模式'));
       const okText = res.text.includes('成员审核') || res.text.includes('成员账号申请暂未开放');
       need(okText, '页面既没有「成员审核」也没有「成员账号申请暂未开放」，渲染异常');
       return res.text.includes('成员账号申请暂未开放') ? '200（申请未开放）' : '200';

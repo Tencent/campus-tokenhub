@@ -162,7 +162,7 @@ export function validateAuthSection(auth: AppConfig['auth'], nodeEnv: string): s
 export function assertAuthSafe(auth: AppConfig['auth'], nodeEnv: string): void {
   void nodeEnv;
   if (!PROVIDERS.includes(auth.provider)) {
-    throw new Error(`不支持的 SSO 协议：${String(auth.provider)}，请改成 oauth2、cas 或 wecom`);
+    throw new Error(`不支持的认证协议：${String(auth.provider)}，请改成 oauth2、cas、wecom 或 local`);
   }
 }
 

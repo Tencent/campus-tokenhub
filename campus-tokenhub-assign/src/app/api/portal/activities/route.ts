@@ -10,7 +10,7 @@ import {
 } from '@/lib/api/guard';
 import { audit, clientIp } from '@/lib/audit';
 import { GatewayError } from '@/lib/gateway/client';
-import { creditActivityReward, listActivityClaims } from '@/lib/activities/claims';
+import { creditActivityReward, creditModelGrant, listActivityClaims } from '@/lib/activities/claims';
 import { findActivity } from '@/lib/activities/overview';
 import { readActivityConfig } from '@/lib/activities/store';
 import { pointsToYuan, resolveActivityState } from '@/lib/activities/rules';
@@ -61,7 +61,16 @@ export async function POST(request: Request): Promise<NextResponse> {
       throw new ApiError(failure.status, state === 'closed' ? activity.closedHint ?? failure.message : failure.message, failure.code);
     }
 
-    const outcome = await creditActivityReward(userId, activity, now);
+    // 限定模型时（无论每日还是永久）都走赠送池；未限定模型的永久额度仍走钱包加额
+    const usesGrantPool = activity.grantMode === 'modelDaily' || (activity.modelIds?.length ?? 0) > 0;
+    const outcome = usesGrantPool
+      ? await creditModelGrant(
+          userId,
+          activity,
+          activity.grantMode === 'modelDaily' ? 'daily' : 'permanent',
+          now
+        )
+      : await creditActivityReward(userId, activity, now);
 
     audit('activity.claim', {
       actor_email: session.email,
@@ -83,6 +92,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     });
   } catch (error) {
     if (error instanceof GatewayError) {
+      if (error.code === 'model_grant_unsupported') {
+        return jsonError(new ApiError(501, '当前部署不支持每日赠送', 'model_grant_unsupported'));
+      }
       return jsonError(new ApiError(502, '领取暂时失败，请稍后重试', 'activity_claim_failed'));
     }
     return jsonError(error);

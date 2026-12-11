@@ -13,9 +13,10 @@
  * - `truncated`：分别提示哪一侧被截断；
  * - `missing`：说明「本次调用未留存正文」，与日志不存在区分。
  *
- * 默认折叠，避免把 64 KB 正文一次塞进详情面板。
+ * 默认展开：学校反馈「后台看不到输入输出」，折叠状态下极易被当成没有该功能。
+ * 正文最大 64 KB，展开后由 `pre` 自身限高滚动（`max-h-72`），不会撑爆详情面板。
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { adminApiPath } from '@/lib/admin-browser-path';
 
 type RequestContentState = 'captured' | 'truncated' | 'missing';
@@ -64,14 +65,11 @@ function ContentBlock({
 }
 
 export function RequestContentSection({ requestLogId }: { requestLogId: string }) {
-	const [open, setOpen] = useState(false);
+	// 默认展开：折叠时老师以为后台没有正文，反馈过「看不到输入输出」
+	const [open, setOpen] = useState(true);
 	const [state, setState] = useState<LoadState>({ kind: 'idle' });
 
-	async function toggle(): Promise<void> {
-		const next = !open;
-		setOpen(next);
-		if (!next || state.kind !== 'idle') return;
-
+	const load = useCallback(async (): Promise<void> => {
 		setState({ kind: 'loading' });
 		try {
 			const response = await fetch(
@@ -86,6 +84,16 @@ export function RequestContentSection({ requestLogId }: { requestLogId: string }
 		} catch {
 			setState({ kind: 'error', message: '加载失败，请稍后重试' });
 		}
+	}, [requestLogId]);
+
+	useEffect(() => {
+		if (open && state.kind === 'idle') void load();
+	}, [open, state.kind, load]);
+
+	async function toggle(): Promise<void> {
+		const next = !open;
+		setOpen(next);
+		if (next && state.kind === 'idle') await load();
 	}
 
 	return (
@@ -96,7 +104,14 @@ export function RequestContentSection({ requestLogId }: { requestLogId: string }
 				aria-expanded={open}
 				className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50"
 			>
-				<span>输入 / 输出正文</span>
+				<span>
+					输入 / 输出正文
+					{state.kind === 'ready' && state.data.state !== 'missing' && (
+						<span className="ml-2 font-normal text-slate-500">
+							输入 {state.data.inputChars ?? 0} 字符 / 输出 {state.data.outputChars ?? 0} 字符
+						</span>
+					)}
+				</span>
 				<span className="text-slate-400">{open ? '收起' : '展开'}</span>
 			</button>
 

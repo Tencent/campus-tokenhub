@@ -9,6 +9,7 @@ import {
 	ETL_TABLES,
 	GATEWAY_POSTGRES_SEARCH_PATH,
 	MIGRATION_META_TABLES,
+	POSTGRES_ONLY_TABLES,
 	TABLE_CONFLICT_KEYS,
 	getEtlTableSpec,
 	parseKinds,
@@ -78,22 +79,37 @@ const registered = new Set<string>([...ETL_TABLE_ORDER, ...Object.keys(ETL_EXCLU
 describe('D1 → Postgres ETL 表注册表', () => {
 	for (const engine of ['postgres', 'd1'] as const) {
 		const schema = replayMigrations(join(CORE, `migrations-${engine}`));
+		// Postgres 允许存在 Postgres-only 表；D1 / MySQL 不要求它们存在。
+		const allowed = engine === 'postgres'
+			? new Set<string>([...registered, ...POSTGRES_ONLY_TABLES])
+			: registered;
 
 		it(`${engine} 迁移里的每张业务表都已登记（迁移或明确排除）`, () => {
-			const missing = [...schema.tables].filter((table) => !registered.has(table)).sort();
+			const missing = [...schema.tables].filter((table) => !allowed.has(table)).sort();
 			assert.deepEqual(
 				missing,
 				[],
 				`新表未登记到 scripts/db/lib/migration-tables.ts：${missing.join(', ')}。` +
-					'加入 ETL_TABLES（并排好外键顺序），或加入 ETL_EXCLUDED_TABLES 并写明原因。'
+					'加入 ETL_TABLES（并排好外键顺序）、ETL_EXCLUDED_TABLES 或 POSTGRES_ONLY_TABLES。'
 			);
 		});
 
 		it(`登记的表在 ${engine} 迁移里都真实存在（没有已被删除的表）`, () => {
-			const stale = [...registered].filter((table) => !schema.tables.has(table)).sort();
+			const stale = [...allowed].filter((table) => !schema.tables.has(table)).sort();
 			assert.deepEqual(stale, [], `这些表已不在 ${engine} schema 里，请从注册表移除：${stale.join(', ')}`);
 		});
 	}
+
+	it('Postgres-only 表只在 postgres 迁移链存在', () => {
+		const postgres = replayMigrations(join(CORE, 'migrations-postgres'));
+		const d1 = replayMigrations(join(CORE, 'migrations-d1'));
+		const mysql = replayMigrations(join(CORE, 'migrations-mysql'));
+		for (const table of POSTGRES_ONLY_TABLES) {
+			assert.ok(postgres.tables.has(table), `${table} 未在 postgres 迁移里建表`);
+			assert.ok(!d1.tables.has(table), `${table} 不应出现在 d1 迁移里`);
+			assert.ok(!mysql.tables.has(table), `${table} 不应出现在 mysql 迁移里`);
+		}
+	});
 
 	it('ETL 顺序满足外键依赖（被引用表在前）', () => {
 		const { references } = replayMigrations(join(CORE, 'migrations-postgres'));
@@ -134,6 +150,10 @@ describe('D1 → Postgres ETL 表注册表', () => {
 		assert.equal(new Set(ETL_TABLE_ORDER).size, ETL_TABLE_ORDER.length);
 		for (const excluded of Object.keys(ETL_EXCLUDED_TABLES)) {
 			assert.ok(!ETL_TABLE_ORDER.includes(excluded as never), `${excluded} 同时出现在迁移与排除列表`);
+		}
+		for (const table of POSTGRES_ONLY_TABLES) {
+			assert.ok(!ETL_TABLE_ORDER.includes(table as never), `${table} 同时出现在 Postgres-only 与 ETL 列表`);
+			assert.ok(!(table in ETL_EXCLUDED_TABLES), `${table} 同时出现在 Postgres-only 与排除列表`);
 		}
 	});
 

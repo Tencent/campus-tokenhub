@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * Postgres：`model_routes`（Drizzle）。
  */
@@ -187,12 +192,14 @@ export function createPostgresModelRoutesRepository(db: PostgresDatabaseClient):
 			}
 
 			await pg.begin(async (tx) => {
+				// 新建路由池默认开启 Provider 粘性（本校定制，与上游差异）：
+				// 初始化向导建出来的路由池在管理台「Provider 粘性」里应默认勾选。
 				await tx`
 					INSERT INTO route_pools
-						(id, model_id, route_group, name, strategy, status, created_at, updated_at)
+						(id, model_id, route_group, name, strategy, sticky_enabled, status, created_at, updated_at)
 					VALUES (
 						${params.poolId}, ${params.modelId}, ${params.routeGroup}, ${params.poolName},
-						NULL, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+						NULL, true, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 					)
 				`;
 				await tx`

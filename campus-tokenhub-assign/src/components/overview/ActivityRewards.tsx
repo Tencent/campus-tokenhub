@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { appPath } from '@/lib/paths';
-import { formatPoints, activityWindowLabel } from '@/lib/activities/rules';
+import { formatPoints, activityButtonLabel, activityStatusLabel, activityWindowLabel } from '@/lib/activities/rules';
 import type { ActivityOverview, ActivityView } from '@/lib/activities/types';
 
 type ClaimResponse = {
   error?: string;
+  code?: string;
   status?: 'applied' | 'duplicate';
   points?: number;
   amount_yuan?: number;
@@ -74,6 +75,23 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [pending, busyId]);
 
+  /** 本地先把卡片置为已领，避免刷新回来之前还能再点一次 */
+  function markClaimed(view: ActivityView): void {
+    setViews((prev) =>
+      prev.map((item) =>
+        item.id === view.id
+          ? {
+              ...item,
+              state: 'claimed',
+              disabled: true,
+              buttonLabel: activityButtonLabel(item, 'claimed'),
+              statusLabel: activityStatusLabel(item, 'claimed'),
+            }
+          : item
+      )
+    );
+  }
+
   async function claim(view: ActivityView): Promise<void> {
     if (busyId) return;
     setBusyId(view.id);
@@ -86,6 +104,15 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
         body: JSON.stringify({ activityId: view.id }),
       });
       const body = (await response.json().catch(() => ({}))) as ClaimResponse;
+
+      // 409「本周期已领」也要落到已领状态：并发点两次或页面状态过期时，
+      // 只弹错误会让按钮继续可点，学生就会反复撞同一个提示
+      if (!response.ok && body.code === 'activity_already_claimed') {
+        markClaimed(view);
+        setNotice(`${view.title} 这个周期已经领过了，额度不会重复发放。`);
+        router.refresh();
+        return;
+      }
       if (!response.ok) throw new Error(body.error ?? '领取失败，请稍后重试');
 
       if (body.status === 'duplicate') {
@@ -95,13 +122,7 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
         setNotice(`已到账 ${formatPoints(points)} 算力值。`);
       }
 
-      setViews((prev) =>
-        prev.map((item) =>
-          item.id === view.id
-            ? { ...item, state: 'claimed', disabled: true, buttonLabel: '已领取', statusLabel: '已叠加到永久额度' }
-            : item
-        )
-      );
+      markClaimed(view);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '领取失败');
@@ -170,6 +191,17 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
                 </span>
                 <span className="text-xs leading-5 text-ink-700">算力值</span>
               </p>
+
+              {view.modelIds.length > 0 && (
+                <p className="rounded-control bg-cream-100 px-2 py-1.5 text-[11px] leading-4 text-ink-700">
+                  {view.grantMode === 'modelDaily'
+                    ? '当天有效，未用完次日 00:00 作废；'
+                    : '永久有效，优先扣减；'}
+                  仅可用于
+                  <span className="font-mono"> {view.modelIds.slice(0, 3).join('、')}</span>
+                  {view.modelIds.length > 3 ? ` 等 ${view.modelIds.length} 个模型` : ''}
+                </p>
+              )}
 
               {view.summary.length > 0 && (
                 <ul className="flex flex-col gap-1.5">

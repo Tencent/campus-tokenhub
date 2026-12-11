@@ -7,7 +7,7 @@ import { storedConfig } from '../helpers/config';
 /**
  * 开户默认额度与默认限流的合并口径。
  *
- * 与成员站（member）的差异：统一采买站没有门户模式，本文件不再覆盖模式开关。
+ * 本文件只覆盖额度相关配置，不覆盖门户模式开关（模式判定见 lib/portal/modes 与 members 测试）。
  */
 
 const ENV = {

@@ -322,6 +322,41 @@ describe('admin nginx prefix strip', () => {
 		assert.equal(portal.setCookie, null, 'portal responses must not carry the admin locale cookie');
 	});
 
+	it('maps the legacy member prefix by sub-path', async () => {
+		const opts = { redirect: 'manual' };
+
+		const home = await probe('/tokenhub/member', opts);
+		assert.equal(home.status, 302);
+		assert.equal(home.location, '/tokenhub/portal/members');
+
+		const list = await probe('/tokenhub/member/members', opts);
+		assert.equal(list.status, 302);
+		assert.equal(list.location, '/tokenhub/portal/members');
+
+		// 深链必须保留剩余子路径与 query，不能被压平成成员列表页
+		const deep = await probe('/tokenhub/member/members/review?x=1', opts);
+		assert.equal(deep.status, 302);
+		assert.equal(deep.location, '/tokenhub/portal/members/review?x=1');
+
+		const settings = await probe('/tokenhub/member/settings', opts);
+		assert.equal(settings.location, '/tokenhub/portal/settings');
+
+		const admins = await probe('/tokenhub/member/admins', opts);
+		assert.equal(admins.location, '/tokenhub/portal/settings/admins');
+
+		const login = await probe('/tokenhub/member/login', opts);
+		assert.equal(login.location, '/tokenhub/portal/login');
+
+		// 旧接口不能返回 HTML（POST 被 302 成 GET 会丢 body），旧静态资源已不存在
+		const api = await probe('/tokenhub/member/api/portal/members', { method: 'POST', redirect: 'manual' });
+		assert.equal(api.status, 410);
+		const asset = await probe('/tokenhub/member/_next/static/chunk.js', opts);
+		assert.equal(asset.status, 404);
+
+		const other = await probe('/tokenhub/member/whatever', opts);
+		assert.equal(other.location, '/tokenhub/portal');
+	});
+
 	it('leaves the portal prefix and the gateway strip unchanged', async () => {
 		assertUpstream(await probe('/tokenhub/portal/dashboard'), expectEcho(3000, '/tokenhub/portal/dashboard'));
 		assertUpstream(await probe('/tokenhub/health'), expectEcho(8787, '/health'));

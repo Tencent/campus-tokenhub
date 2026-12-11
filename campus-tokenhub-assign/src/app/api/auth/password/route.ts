@@ -15,9 +15,11 @@ import {
   adminReturnUrl,
   portalUrl,
   readAdminLoginTarget,
+  resolveLoginModePreference,
   sanitizeNextPath,
 } from '@/lib/auth/login';
 import { buildSessionCookie, clearLegacyRootSessionCookie, signSession } from '@/lib/auth/session';
+import { setModeCookie } from '@/lib/portal/mode-cookie';
 import {
   localAdminIdentity,
   passwordLoginState,
@@ -120,6 +122,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return fail('password_unconfigured');
   }
 
+  // 密码登录同样按本次落地模式写偏好；共享页（默认 /settings）保留既有选择
+  const modePreference = resolveLoginModePreference({
+    next: rawNext || DEFAULT_NEXT,
+    cookie: request.headers.get('cookie'),
+    modes: cfg.modes,
+  });
+
   const token = await signSession({
     sub: identity.sub,
     email: identity.email,
@@ -146,6 +155,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       name: identity.name,
       email: identity.email,
       method: 'password',
+      site: modePreference.mode,
     });
   } catch {
     // 静默：会话已签发，埋点异常不能影响登录结果
@@ -159,6 +169,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const cookie = buildSessionCookie(token);
   const response = NextResponse.redirect(location, 303);
   response.cookies.set(cookie.name, cookie.value, cookie.options);
+  if (modePreference.persist) setModeCookie(response, modePreference.mode);
   // 顺手清掉旧版本写在根路径的那条（必须排在 cookies.set 之后）
   clearLegacyRootSessionCookie(response, cookie);
   response.headers.set('cache-control', 'no-store');

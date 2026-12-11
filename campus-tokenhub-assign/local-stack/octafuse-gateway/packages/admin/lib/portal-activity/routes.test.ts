@@ -183,7 +183,7 @@ describe('功能开关（后台菜单与接口跟随门户设置）', () => {
 						driver: 'postgres',
 						raw: {
 							unsafe: async () => {
-								throw new Error('relation portal_shared.app_config does not exist');
+								throw new Error('relation portal.app_config does not exist');
 							},
 						},
 					},

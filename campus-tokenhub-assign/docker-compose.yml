@@ -196,8 +196,7 @@ services:
       NEXT_PUBLIC_PROXY_BASE: ${NEXT_PUBLIC_PROXY_BASE:-http://localhost:8790}
       # 侧边栏「网关管理后台 ↗」的跳转地址（浏览器打开，不能用容器内服务名）
       ADMIN_PUBLIC_BASE_URL: ${ADMIN_PUBLIC_BASE_URL:-}
-      # 双站部署（统一采买站 + 成员自购站）时填成员站的公网基址，
-      # 侧边栏「用户入口」据此显示「成员账号 ↗」；单站部署留空。
+      # 已废弃：成员自购模式并入门户后不再有独立成员站入口，保留仅为兼容旧 .env（不参与路由）
       MEMBER_PUBLIC_BASE_URL: ${MEMBER_PUBLIC_BASE_URL:-}
       REQUEST_CONTENT_MAINTENANCE: ${REQUEST_CONTENT_MAINTENANCE:-on}
       REQUEST_CONTENT_RETENTION_DAYS: ${REQUEST_CONTENT_RETENTION_DAYS:-90}
@@ -208,11 +207,13 @@ services:
       COOKIE_SECURE: '${COOKIE_SECURE:-false}'
       # 运行期也要有前缀：健康检查与配置校验读的是 process.env，只写在 build.args 里容器内为空
       PORTAL_BASE_PATH: ${PORTAL_BASE_PATH:-}
-      # 会话 Cookie 作用域（两站互认的前提）
-      #   PORTAL_COOKIE_PATH：双站同域填公共前缀 /tokenhub；单站/根路径留空（= /）
+      # 会话 Cookie 作用域
+      #   PORTAL_COOKIE_PATH：根 compose 全栈部署由 compose 固定为 /tokenhub；单站/根路径留空（= /）
       #   PORTAL_COOKIE_DOMAIN：留空 = host-only（同域最安全）；跨子域才设父域
       PORTAL_COOKIE_PATH: ${PORTAL_COOKIE_PATH:-}
       PORTAL_COOKIE_DOMAIN: ${PORTAL_COOKIE_DOMAIN:-}
+      # 占位邮箱域名：认证方不返回真实邮箱时，开户邮箱派生成「外部用户ID@该域名」；留空 = school.local
+      PORTAL_EMAIL_DOMAIN: ${PORTAL_EMAIL_DOMAIN:-}
       # 引导期账号密码登录：只在 SSO 必填项未配齐时可用（见 README「首次部署没有 SSO 时」）。
       # 留空 = 不启用；env_file 已经会带上这三项，这里显式列出是为了 `docker compose config` 能直接看到。
       PORTAL_ADMIN_USERNAME: ${PORTAL_ADMIN_USERNAME:-}

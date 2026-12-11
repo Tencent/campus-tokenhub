@@ -27,6 +27,12 @@ import {
 	applyAdminBudgetTransition,
 } from '@/lib/services/admin/users-service';
 import { issueOAuthAccessToken, listUserOAuthAccessTokens } from '@/lib/services/admin/oauth-access-tokens-service';
+import {
+	ModelGrantValidationError,
+	createAdminModelDailyGrant,
+	listAdminModelDailyGrants,
+} from '@/lib/services/admin/model-grants-service';
+import { ModelGrantUnsupportedError } from '@octafuse/core';
 import { revokeUserOAuthGrants } from '@/lib/services/admin/oauth-server-service';
 import {
 	getAdminUserDisplayDiscounts,
@@ -36,11 +42,27 @@ import { getAdminUserModelsPreview } from '@/lib/services/admin/user-models-prev
 import type { AdminUserCreateInput, AdminUserUpdateInput, AdminBudgetTransitionInput } from '@/lib/services/admin/types';
 import type { AdminUserKeyPatchInput } from '@/lib/services/admin/users-service';
 import { handleAdminRouteError, jsonErr } from './error-response';
+import { registerLocalCredentialRoutes } from './local-credentials';
+import { recordLocalAudit } from '@/lib/services/admin/local-audit';
+import {
+	assignUserDepartment,
+	departmentSql,
+	getUserDepartment,
+	listDepartmentRows,
+} from '@/lib/departments/store';
+import {
+	createLocalUser,
+} from '@/lib/services/admin/local-users-service';
+import { registerUserImportRoutes } from './users-import-routes';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
 
 export const adminUsersRoutes = new Hono<AdminEnv>();
 
 adminUsersRoutes.use('*', requireAdminPrincipal);
+
+registerLocalCredentialRoutes(adminUsersRoutes);
+// 必须在 `/:id` 之前注册：模板与导入的路径都落在 `/users` 这一层
+registerUserImportRoutes(adminUsersRoutes);
 
 adminUsersRoutes.get('/', async (c) => {
 	try {
@@ -59,6 +81,8 @@ adminUsersRoutes.get('/', async (c) => {
 			external_user_id: c.req.query('external_user_id') ?? undefined,
 			max_budget: c.req.query('max_budget') ?? undefined,
 			status: c.req.query('status') ?? undefined,
+			department_id: c.req.query('department_id') ?? undefined,
+			include_descendants: c.req.query('include_descendants') !== '0',
 			sort: sortParsed.value.sort,
 			order: sortParsed.value.order,
 		});
@@ -77,6 +101,27 @@ adminUsersRoutes.post('/', async (c) => {
 	}
 	try {
 		const repos = c.get('repositories');
+		const local = body as AdminUserCreateInput & {
+			username?: string;
+			initial_password?: string;
+			department_path?: string;
+			department_match_only?: boolean;
+		};
+		if (typeof local.username === 'string' && local.username.trim()) {
+			const result = await createLocalUser(
+				repos,
+				{
+					username: local.username,
+					name: local.name,
+					email: local.email,
+					department_path: local.department_path,
+					initial_password: local.initial_password,
+				},
+				c.get('principal').id,
+				local.department_match_only === true
+			);
+			return c.json({ success: true as const, data: result.user, ...result });
+		}
 		const data = await createAdminUser(repos, body, c.get('principal').id);
 		return c.json(
 			normalizeApiTimeFields({
@@ -87,6 +132,50 @@ adminUsersRoutes.post('/', async (c) => {
 		);
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to create user');
+	}
+});
+
+adminUsersRoutes.get('/:id/department', async (c) => {
+	try {
+		const sql = departmentSql(c.get('repositories'));
+		const current = await getUserDepartment(sql, c.req.param('id'));
+		const rows = await listDepartmentRows(sql);
+		const node = current ? rows.find((row) => row.id === current.departmentId) : null;
+		return c.json({
+			success: true as const,
+			data: current
+				? { departmentId: current.departmentId, source: current.source, path: node?.path ?? '' }
+				: null,
+		});
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to get user department');
+	}
+});
+
+adminUsersRoutes.put('/:id/department', async (c) => {
+	let body: { department_id?: string };
+	try {
+		body = (await c.req.json()) as { department_id?: string };
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
+	}
+	if (!body.department_id) return jsonErr(c, 400, 'department_id is required');
+	try {
+		await assignUserDepartment(departmentSql(c.get('repositories')), {
+			userId: c.req.param('id'),
+			departmentId: body.department_id,
+			source: 'admin',
+		});
+		await recordLocalAudit(c.get('repositories'), {
+			userId: c.req.param('id'),
+			event: 'department_changed',
+			actorId: c.get('principal').id,
+			source: 'admin_users',
+			payload: { departmentId: body.department_id },
+		});
+		return c.json({ success: true as const });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to update user department');
 	}
 });
 
@@ -315,6 +404,49 @@ adminUsersRoutes.post('/:id/wallet/credit', async (c) => {
 		);
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to credit wallet');
+	}
+});
+
+adminUsersRoutes.post('/:id/model-grants', async (c) => {
+	let body: Record<string, unknown>;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
+	}
+	try {
+		const data = await createAdminModelDailyGrant(
+			c.get('repositories'),
+			c.req.param('id'),
+			body,
+			new Date(),
+			c.get('principal').id
+		);
+		return c.json(
+			normalizeApiTimeFields({
+				success: true as const,
+				status: data.status,
+				message: data.status === 'applied' ? 'Model grant applied' : 'Model grant already applied',
+				data,
+			})
+		);
+	} catch (error) {
+		if (error instanceof ModelGrantUnsupportedError) {
+			return c.json({ success: false as const, message: error.message, code: error.code }, 501);
+		}
+		if (error instanceof ModelGrantValidationError) {
+			return c.json({ success: false as const, message: error.message, code: error.code }, 400);
+		}
+		return handleAdminRouteError(c, error, 'Failed to create model grant');
+	}
+});
+
+adminUsersRoutes.get('/:id/model-grants', async (c) => {
+	try {
+		const data = await listAdminModelDailyGrants(c.get('repositories'), c.req.param('id'));
+		return c.json(normalizeApiTimeFields({ success: true as const, data }));
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to list model grants');
 	}
 });
 

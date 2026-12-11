@@ -13,6 +13,7 @@
     "dev:local": "node scripts/use-env.mjs local && next dev --turbopack --port 3000 --hostname 127.0.0.1",
     "dev:online": "node scripts/use-env.mjs online && next dev --turbopack --port 3000",
     "dev:lan": "node scripts/use-env.mjs lan && next dev --turbopack --port 3000 --hostname 0.0.0.0",
+    "dev:hmr": "bash scripts/dev-hmr.sh",
     "env:local": "node scripts/use-env.mjs local",
     "env:online": "node scripts/use-env.mjs online",
     "env:lan": "node scripts/use-env.mjs lan",
@@ -24,11 +25,7 @@
     "test:watch": "vitest",
     "test:admin-nginx": "node --test scripts/admin-nginx-routing.test.mjs",
     "typecheck": "tsc --noEmit",
-    "check:isolation": "node scripts/check-isolation.mjs",
-    "check:isolation:warn": "node scripts/check-isolation.mjs --warn",
-    "bootstrap-admin": "node scripts/bootstrap-admin.mjs",
-    "check:shared-ddl": "node scripts/check-shared-ddl.mjs",
-    "check:activity-routes": "node scripts/check-activity-routes.mjs"
+    "bootstrap-admin": "node scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
     "@campus/portal-activity": "file:../packages/portal-activity",
@@ -53,5 +50,8 @@
     "typescript": "^5.7.3",
     "vite": "^7.3.8",
     "vitest": "^5.1.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

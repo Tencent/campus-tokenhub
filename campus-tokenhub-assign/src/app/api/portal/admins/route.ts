@@ -56,7 +56,7 @@ function readSubs(body: Record<string, unknown>): string[] {
 }
 
 /**
- * 管理员名单维护：改共享层 `portal_shared.admins`（一行一个身份）。
+ * 管理员名单维护：改 `portal.admins`（一行一个身份）。
  *
  * 自删一律拒绝：名单是唯一放行依据，自己把自己踢掉就再也进不来这个页面了。
  */

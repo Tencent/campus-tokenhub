@@ -120,6 +120,10 @@ export const API_KEY_BUDGET_AUDIT_EVENT_TYPES = [
   'user_created',
   'user_deleted',
   'wallet_credit',
+  'local_account_created',
+  'local_password_reset',
+  'local_password_changed',
+  'department_changed',
 ] as const;
 
 /** 与 octafuse `ApiKeyBudgetAuditActorType` 对齐 */
@@ -144,6 +148,7 @@ export const API_KEY_BUDGET_AUDIT_SOURCE_CHANNELS = [
   'admin_keys',
   'admin_user_key',
   'admin_wallet',
+  'local_auth',
   'usage_charge',
   'period_reset',
 ] as const;
@@ -326,6 +331,8 @@ export interface GatewayRequestLog {
   metered_cost: number;
   /** Amount applied to user budget */
   charged_cost: number;
+  /** 本次从按模型每日赠送池扣掉的部分（Postgres-only，其它驱动无此列） */
+  charged_grant_cost?: number;
   /** Route group snapshot on the log row (default `default` for pre-migration rows) */
   route_group?: string;
   status: string;
@@ -603,6 +610,8 @@ export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   message?: string;
+  /** 业务错误码（如 `local_credentials_missing`），前端按码分支时使用。 */
+  code?: string;
   count?: number;
   total?: number;
   page?: number;

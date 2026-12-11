@@ -43,6 +43,7 @@ export function storedConfig(
     app: app as StoredConfig['app'],
     login: login as StoredConfig['login'],
     verify: {
+      tencent: { ...emptyVerify('tencent'), ...options.verify?.tencent },
       currency: { ...emptyVerify('currency'), ...options.verify?.currency },
     },
     brokenFields: options.brokenFields ?? [],
@@ -76,7 +77,7 @@ export function memoryConfigRepo(
 ): { repo: ConfigRepo; state: MemoryConfigState } {
   const state: MemoryConfigState = {
     values: { ...values },
-    verify: { currency: emptyVerify('currency') },
+    verify: { tencent: emptyVerify('tencent'), currency: emptyVerify('currency') },
     audits: [],
     calls: { write: 0, clear: 0, audit: 0, verify: 0 },
   };
@@ -86,6 +87,7 @@ export function memoryConfigRepo(
       return {
         values: { ...state.values },
         verify: {
+          tencent: { ...state.verify.tencent },
           currency: { ...state.verify.currency },
         },
         updatedBy: null,

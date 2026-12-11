@@ -1,8 +1,13 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * 将协议已过滤的 routes 编排为本次请求的尝试序列：
  * priority 硬序（DESC）→ 层内按 route strategy 排序 → 过滤熔断中的 provider。
  */
-import type { RouteStrategyName } from '@octafuse/core';
+import { DEFAULT_ROUTE_STRATEGY, type RouteStrategyName } from '@octafuse/core';
 import type { RouteResult } from './model-router';
 import { getProviderCircuitRemainingMs } from './provider-circuit-breaker';
 import { ROUTE_STRATEGIES } from './route-strategies';
@@ -48,7 +53,7 @@ export function buildRouteAttemptPlan(
 
 	for (const tier of groupRoutesByPriorityDesc(routes)) {
 		const name = tierOverrides?.get(tier.priority) ?? strategyName;
-		const strategy = ROUTE_STRATEGIES[name] ?? ROUTE_STRATEGIES.hash_affinity;
+		const strategy = ROUTE_STRATEGIES[name] ?? ROUTE_STRATEGIES[DEFAULT_ROUTE_STRATEGY];
 		const ordered = strategy(tier.routes, {
 			affinityKey: ctx.affinityKey,
 			tierKey: `${ctx.tierKeyPrefix}|${tier.priority}`,

@@ -5,7 +5,7 @@ import { getLogsPage } from '@/lib/gateway/keys';
 import { getCatalog } from '@/lib/gateway/catalog';
 import type { GatewayRequestLog } from '@/lib/gateway/types';
 import { formatDateTime } from '@/lib/gateway/format';
-import { formatPointsConsumed, formatPointsFromYuan } from '@/lib/portal/points';
+import { formatPointsConsumed } from '@/lib/portal/points';
 import { formatTokens } from '@/lib/portal/usage-format';
 import { UsageTrendChart } from '@/components/dashboard/UsageTrendChart';
 import { ModelDonut } from '@/components/dashboard/ModelDonut';
@@ -251,7 +251,8 @@ export default async function DashboardPage({
         />
         <KpiCard
           label={`${rangeLabel}消耗算力值`}
-          value={kpis ? formatPointsFromYuan(kpis.cost) : '—'}
+          // 与明细同一套精度：小额消耗（单次 0.1 算力值）不能被取整成 0
+          value={kpis ? formatPointsConsumed(kpis.cost) : '—'}
           sub="按实际调用结算"
           delta={deltaOf(kpis?.cost ?? 0, data.previous.cost)}
         />
@@ -262,9 +263,9 @@ export default async function DashboardPage({
           delta={deltaOf(kpis?.requests ?? 0, data.previous.requests)}
         />
         <KpiCard
-          label="缓存节省"
+          label="缓存节省（Token）"
           value={formatCompactTokens(cacheRead)}
-          sub={kpis ? `缓存命中 ${(cacheRate * 100).toFixed(1)}%` : '汇总数据暂不可用'}
+          sub={kpis ? `缓存命中 ${(cacheRate * 100).toFixed(1)}% · 按缓存读 Token 计` : '汇总数据暂不可用'}
           delta={deltaOf(cacheRead, data.previous.tokens.cache_read)}
         />
       </div>

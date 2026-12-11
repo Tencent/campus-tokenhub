@@ -19,11 +19,12 @@ import { isValidAdminSub, readAdminSubs, type AdminRosterRepo } from './roster';
 import type { AdminCandidate } from './types';
 
 /**
- * 从开户兜底邮箱里取姓名。
+ * 从**历史**开户兜底邮箱里取姓名。
  *
- * `gatewayUserEmail` 在认证方不返回邮箱时拼的是 `{姓名}.{school_id}-{user_id}@school.local`，
- * 这里按最后一段的 `数字-数字` 识别 id 后缀；真实邮箱（`zhangsan@x.edu.cn`）取不到姓名，
- * 返回空串由调用方退化处理。
+ * 现在 `gatewayUserEmail` 派生的是纯 ID 的 `{外部用户ID}@{PORTAL_EMAIL_DOMAIN}`（不含姓名），
+ * 姓名只走网关 `users.name`；这里只服务早期把姓名拼进 local part 的存量数据
+ * （`{姓名}.{school_id}-{user_id}@school.local`），按最后一段的 `数字-数字` 识别 id 后缀。
+ * 新口径和真实邮箱（`zhangsan@x.edu.cn`）都取不到姓名，返回空串由调用方退化处理。
  */
 export function nameFromGatewayEmail(email: string | null | undefined): string {
   const local = (email ?? '').trim().split('@')[0] ?? '';

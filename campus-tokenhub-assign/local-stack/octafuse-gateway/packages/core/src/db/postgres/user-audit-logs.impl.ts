@@ -146,8 +146,18 @@ export function createPostgresUserAuditLogsRepository(db: PostgresDatabaseClient
 				conditions.push(inArray(pgUserAuditLogsTable.source, options.sources));
 			}
 			if (options.correlationId) conditions.push(eq(pgUserAuditLogsTable.correlationId, options.correlationId));
-			if (options.startDate) conditions.push(sql`${pgUserAuditLogsTable.createdAt} >= ${options.startDate}`);
-			if (options.endDate) conditions.push(sql`${pgUserAuditLogsTable.createdAt} <= ${options.endDate}`);
+			// 边界是 UTC 的 SQL 时间串；`created_at` 是 timestamptz，直接比较会按会话时区解释裸串，
+			// 非 UTC 的数据库会把窗口整体平移（例如 UTC+8 环境漏掉最近 8 小时的记录）。
+			if (options.startDate) {
+				conditions.push(
+					sql`${pgUserAuditLogsTable.createdAt} >= (${options.startDate}::timestamp AT TIME ZONE 'UTC')`
+				);
+			}
+			if (options.endDate) {
+				conditions.push(
+					sql`${pgUserAuditLogsTable.createdAt} <= (${options.endDate}::timestamp AT TIME ZONE 'UTC')`
+				);
+			}
 			const whereExpr = conditions.length > 0 ? and(...conditions) : undefined;
 
 			let countQ = drizzle

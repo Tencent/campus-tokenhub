@@ -10,7 +10,12 @@
  * 后者是历史密文的 HKDF info + AAD，换掉会导致已落库的 Client Secret / AK/SK 解不开。
  */
 
-import { toList } from './parse';
+import {
+  PERMISSION_ID_MAX,
+  PERMISSION_ID_MIN,
+  REQUIRED_PERMISSION_IDS,
+  toList,
+} from './parse';
 import { isDangerousSvg, parseLogoDataUrl } from './logo';
 
 export class ConfigValueError extends Error {
@@ -67,9 +72,29 @@ export type FieldType =
   | 'number[]'
   | 'conditions'
   | 'image';
-export type ProbeGroup = 'currency';
+export type ProbeGroup = 'tencent' | 'currency';
 export type ConfigSection = 'app' | 'login';
-export type SettingsGroup = 'school' | 'quota' | 'auth';
+export type SettingsGroup = 'school' | 'quota' | 'member' | 'auth';
+
+/** 门户模式：统一采买 / 成员自购；三字段的组合约束见 `validate.ts` 的 validateModes */
+export const PORTAL_MODES = ['assign', 'member'] as const;
+export type PortalMode = (typeof PORTAL_MODES)[number];
+
+export type ModeConfig = {
+  /** 统一采买模式开关；与 memberEnabled 不能同时为 false */
+  assignEnabled: boolean;
+  /** 成员自购模式开关 */
+  memberEnabled: boolean;
+  /** 未带模式偏好时的落地模式；必须是已开启的模式 */
+  defaultMode: PortalMode;
+};
+
+/** 模式默认值：两模式开启、默认采买。DB 列为 NULL 时回落到这里 */
+export const DEFAULT_MODES: ModeConfig = {
+  assignEnabled: true,
+  memberEnabled: true,
+  defaultMode: 'assign',
+};
 
 export type StoredAppConfig = {
   schoolName: string | null;
@@ -85,6 +110,13 @@ export type StoredAppConfig = {
   defaultRateLimitTpm: number | null;
   /** 登录数据统计总开关：NULL / false = 关闭（缺省关闭），true 才采集与展示 */
   activityEnabled: boolean | null;
+  /** 模式开关与默认模式：NULL 时回落默认 true / true / assign */
+  modeAssignEnabled: boolean | null;
+  modeMemberEnabled: boolean | null;
+  modeDefault: string | null;
+  tencentSecretId: string | null;
+  tencentSecretKey: string | null;
+  tencentPermissionIds: number[] | null;
 };
 
 export type StoredLoginConfig = {
@@ -102,6 +134,7 @@ export type StoredLoginConfig = {
   oauth2FieldMapName: string | null;
   oauth2FieldMapSchoolCode: string | null;
   oauth2FieldMapSchoolName: string | null;
+  oauth2FieldMapDepartment: string | null;
   oauth2FieldMapRoles: string | null;
   /** 登录用户角色命中这些值时自动加入管理员名单（只增不删） */
   adminRoles: string[] | null;
@@ -210,20 +243,55 @@ export const APP_FIELDS: Record<AppField, FieldDescriptor> = {
     type: 'boolean', label: '登录数据统计',
     description: '开启后采集两站的登录与页面访问，并在管理台「分析 → 登录数据」展示；关闭时不采集、接口关闭、菜单隐藏',
   },
+  // 模式三字段是一组约束：两开关不能同时关闭，默认模式必须是已开启的模式（见 validateModes）
+  modeAssignEnabled: {
+    column: 'mode_assign_enabled', section: 'app', auditName: 'portal.mode_assign_enabled',
+    type: 'boolean', label: '统一采买模式',
+    description: '关闭后算力、模型集市等采买入口隐藏，访问对应页面会被重定向',
+  },
+  modeMemberEnabled: {
+    column: 'mode_member_enabled', section: 'app', auditName: 'portal.mode_member_enabled',
+    type: 'boolean', label: '成员自购模式',
+    description: '关闭后成员账号与成员审核入口隐藏，访问对应页面会被重定向',
+  },
+  modeDefault: {
+    column: 'mode_default', section: 'app', auditName: 'portal.mode_default',
+    type: 'enum', label: '默认模式',
+    description: '未带模式偏好时落地到该模式；必须是已开启的模式',
+    enumValues: PORTAL_MODES,
+  },
+  tencentSecretId: {
+    column: 'tencent_secret_id_enc', section: 'app', auditName: 'tencent.secret_id',
+    cryptoKey: 'tencent.secret_id', env: 'TENCENTCLOUD_SECRET_ID',
+    type: 'string', label: '腾讯云 CAM SecretId', secret: true, maxLength: 128,
+    probeGroup: 'tencent',
+  },
+  tencentSecretKey: {
+    column: 'tencent_secret_key_enc', section: 'app', auditName: 'tencent.secret_key',
+    cryptoKey: 'tencent.secret_key', env: 'TENCENTCLOUD_SECRET_KEY',
+    type: 'string', label: '腾讯云 CAM SecretKey', secret: true, maxLength: 256,
+    probeGroup: 'tencent',
+  },
+  tencentPermissionIds: {
+    column: 'tencent_permission_ids', section: 'app', auditName: 'tencent.permission_ids',
+    env: 'MEMBER_ACCOUNT_PERMISSION_IDS', type: 'number[]', label: '财务权限',
+    min: PERMISSION_ID_MIN, max: PERMISSION_ID_MAX, integer: true,
+    requiredItems: REQUIRED_PERMISSION_IDS,
+  },
 };
 
 export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
   localAdminMode: {
     column: 'local_admin_mode', section: 'login', auditName: 'auth.localAdmin.mode',
-    env: 'PORTAL_ADMIN_LOGIN', type: 'enum', label: '账号密码登录',
+    env: 'PORTAL_ADMIN_LOGIN', type: 'enum', label: '通道状态',
     description:
-      '自动（推荐）：先保留，SSO 调通后由运维改为「关闭」；强制开启：始终保留，仅救急用；关闭：通道立即失效，已签发的密码会话同时作废',
+      '自动（推荐）：先保留，统一认证调通后由运维改为「关闭」；强制开启：始终保留，仅救急用；关闭：通道立即失效，已签发的密码会话同时作废',
     enumValues: ['auto', 'on', 'off'],
   },
   localAdminUsername: {
     column: 'local_admin_username', section: 'login', auditName: 'auth.localAdmin.username',
     env: 'PORTAL_ADMIN_USERNAME', type: 'string', label: '部署管理员账号',
-    description: '第一次配置 SSO 时用；调通后由运维把「账号密码登录」改成「关闭」',
+    description: '第一次配置统一认证时用；调通后把上面的「通道状态」改成「关闭」',
     maxLength: 64,
   },
   localAdminPassword: {
@@ -234,9 +302,9 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
   },
   provider: {
     column: 'provider', section: 'login', auditName: 'auth.provider',
-    type: 'enum', label: 'SSO 协议',
-    description: '先选协议，下面只显示该协议需要的参数；保存后立即生效',
-    enumValues: ['oauth2', 'cas', 'wecom'],
+    type: 'enum', label: '用户登录方式',
+    description: '师生在登录页用哪种方式进来；选完后下面只显示该方式需要的参数；保存后立即生效',
+    enumValues: ['oauth2', 'cas', 'wecom', 'local'],
   },
   oauth2AuthorizationEndpoint: {
     column: 'oauth2_authorization_endpoint', section: 'login', auditName: 'auth.oauth2.authorizationEndpoint',
@@ -287,7 +355,7 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
   oauth2FieldMapEmail: {
     column: 'oauth2_field_map_email', section: 'login', auditName: 'auth.oauth2.fieldMap.email',
     type: 'string', label: '邮箱',
-    description: '留空时用外部用户 ID 派生 @school.local 地址', maxLength: 200,
+    description: '留空时用外部用户 ID 派生占位邮箱：{外部用户ID}@PORTAL_EMAIL_DOMAIN（默认 school.local）', maxLength: 200,
   },
   oauth2FieldMapName: {
     column: 'oauth2_field_map_name', section: 'login', auditName: 'auth.oauth2.fieldMap.name',
@@ -303,6 +371,10 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
     column: 'oauth2_field_map_school_name', section: 'login', auditName: 'auth.oauth2.fieldMap.schoolName',
     type: 'string', label: '学校名称',
     description: '学校名称字段路径，如 school_name；侧边栏优先显示该值', maxLength: 200,
+  },
+  oauth2FieldMapDepartment: {
+    column: 'oauth2_field_map_department', section: 'login', auditName: 'auth.oauth2.fieldMap.department',
+    type: 'string', label: '部门字段', description: 'IdP 返回部门路径的字段名，如 department', maxLength: 200,
   },
   oauth2FieldMapRoles: {
     column: 'oauth2_field_map_roles', section: 'login', auditName: 'auth.oauth2.fieldMap.roles',
@@ -428,18 +500,27 @@ export const LOGIN_FIELD_NAMES = Object.keys(LOGIN_FIELDS) as LoginField[];
 export const CONFIG_FIELD_NAMES = Object.keys(FIELDS) as ConfigField[];
 export const SECRET_FIELD_NAMES = CONFIG_FIELD_NAMES.filter(
   (field) => FIELDS[field].secret
-) as Extract<ConfigField, 'oauth2ClientSecret' | 'wecomClientSecret'>[];
+) as Extract<
+  ConfigField,
+  | 'tencentSecretId'
+  | 'tencentSecretKey'
+  | 'oauth2ClientSecret'
+  | 'wecomClientSecret'
+  | 'localAdminPassword'
+>[];
 
 /** 设置页分组：每个字段只属于一个 tab，避免再用 `auth.*` 前缀猜归属 */
 export const SETTINGS_GROUP_FIELDS: Record<SettingsGroup, readonly ConfigField[]> = {
   school: [
     'schoolName', 'loginTitle', 'loginSubtitle', 'footerContact', 'brandColor', 'logo',
     'activityEnabled',
+    'modeAssignEnabled', 'modeMemberEnabled', 'modeDefault',
   ],
   quota: [
     'defaultBudgetMax', 'defaultBudgetPeriod',
     'defaultRateLimitRpm', 'defaultRateLimitTpm',
   ],
+  member: ['tencentSecretId', 'tencentSecretKey', 'tencentPermissionIds'],
   auth: LOGIN_FIELD_NAMES,
 };
 
@@ -469,6 +550,11 @@ export const READONLY_ENV_KEYS = [
  */
 export const RETIRED_ENV_KEYS = [
   'AUTH_PROVIDER',
+  // 成员链路改为只对接真实腾讯云接口：provider 开关与 mock 放行开关都已移除，
+  // 能不能用只取决于设置页里的 CAM 凭据
+  'MEMBER_ACCOUNT_PROVIDER',
+  'PORTAL_ALLOW_LOCAL_MOCK',
+  'MEMBER_PUBLIC_BASE_URL',
   'PORTAL_SCHOOL_NAME',
   'DEFAULT_BUDGET_MAX',
   'DEFAULT_BUDGET_PERIOD',

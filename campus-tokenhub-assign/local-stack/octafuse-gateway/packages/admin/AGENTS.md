@@ -112,3 +112,13 @@ Admin UI uses **[next-intl](https://next-intl.dev)** in **without-i18n-routing**
 - [docs/README.md](../../docs/README.md)
 - [docs/developers/api/admin.md](../../docs/developers/api/admin.md)
 - [docs/developers/architecture/admin-layered.md](../../docs/developers/architecture/admin-layered.md)
+
+## 本地构建 UI（`npm run build:ui`）
+
+`ui-dist` 的浏览器资源前缀由 `ADMIN_UI_PUBLIC_PATH` 决定，**必须与部署挂载路径一致**，否则页面会白屏（HTML 引用 `/assets/*.js`，实际挂在 `/tokenhub/admin/assets/*`）：
+
+```bash
+ADMIN_UI_PUBLIC_PATH=/tokenhub/admin npm run build:ui   # 本地 docker/dev 栈
+```
+
+容器镜像由 `Dockerfile` 注入该变量，手工重建时别漏。构建完成后确认 `ui-dist/ui-version.json` 里 `publicPath` 为 `/tokenhub/admin`。

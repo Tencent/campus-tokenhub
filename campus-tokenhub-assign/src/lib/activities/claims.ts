@@ -3,8 +3,9 @@
  *
  * 防重复领取的核心在网关：加额接口 `POST /api/admin/users/:id/wallet/credit` 用
  * `external_ref` 作为幂等键（`user_audit_logs.dedup_key`，同用户唯一），
- * 同一周期重放只会返回 `duplicate`，不会重复加钱。门户不另存领取记录，
- * 一律以网关审计流水为准，避免两份数据对不上。
+ * 按模型赠送接口 `POST /api/admin/users/:id/model-grants` 用
+ * `user_model_grants (user_id, external_ref)` 判重；两者都会写一条 `user_audit_logs`。
+ * 门户不另存领取记录，一律以网关审计流水为准，避免两份数据对不上。
  */
 
 import { GatewayError, getGatewayClient, type GatewayClient } from '@/lib/gateway/client';
@@ -12,7 +13,14 @@ import type { GatewayListResponse } from '@/lib/gateway/types';
 import { claimExternalRef, parseClaimRef, pointsToYuan } from './rules';
 import type { TokenActivityConfig } from './types';
 
-/** 一次活动发放（来自 `user_audit_logs` 的 wallet_credit 行） */
+/**
+ * 活动领取会落成的审计事件：钱包加额（`wallet_credit`）与按模型赠送池（`model_grant`）。
+ *
+ * 只看 `wallet_credit` 会漏掉「每日赠送 / 限定模型」这类领取，导致领完卡片仍显示可领。
+ */
+const CLAIM_EVENT_TYPES = ['wallet_credit', 'model_grant'] as const;
+
+/** 一次活动发放（`user_audit_logs` 里 wallet_credit / model_grant 的发放行） */
 export type ActivityClaimRecord = {
   externalRef: string;
   activityId: string;
@@ -61,8 +69,10 @@ export function toActivityClaim(raw: RawAuditLog): ActivityClaimRecord | null {
 }
 
 /**
- * 读该用户的加额流水（最多 100 条，网关单页上限）。
+ * 读该用户的领取流水（每类事件最多 100 条，网关单页上限）。
  *
+ * 两类事件各查一次再合并：钱包加额与按模型赠送池分属不同接口，
+ * 只读其中一类会让另一类活动的「已领取」标记丢失。
  * 只用来渲染「已领取 / 近一年累计」，读失败不影响领取：接口侧还会再查一次，
  * 真正兜底的是网关幂等键。
  */
@@ -71,20 +81,45 @@ export async function listActivityClaims(
   client: GatewayClient = getGatewayClient(),
   pageSize = 100
 ): Promise<ActivityClaimRecord[]> {
-  const response = await client.admin<GatewayListResponse<RawAuditLog>>(
-    `/api/admin/users/${encodeURIComponent(userId)}/audit-logs`,
-    { query: { event_type: 'wallet_credit', page_size: pageSize } }
+  const responses = await Promise.all(
+    CLAIM_EVENT_TYPES.map((eventType) =>
+      client.admin<GatewayListResponse<RawAuditLog>>(
+        `/api/admin/users/${encodeURIComponent(userId)}/audit-logs`,
+        { query: { event_type: eventType, page_size: pageSize } }
+      )
+    )
   );
 
-  return (response?.data ?? [])
-    .map(toActivityClaim)
-    .filter((claim): claim is ActivityClaimRecord => claim !== null);
+  const seen = new Set<string>();
+  const claims: ActivityClaimRecord[] = [];
+  for (const response of responses) {
+    for (const raw of response?.data ?? []) {
+      const claim = toActivityClaim(raw);
+      if (!claim || seen.has(claim.externalRef)) continue;
+      seen.add(claim.externalRef);
+      claims.push(claim);
+    }
+  }
+
+  // 网关按各自事件类型分页返回，合并后按领取时间倒序，保证「近一年累计」取到最近的记录
+  return claims.sort((a, b) => (b.claimedAt ?? '').localeCompare(a.claimedAt ?? ''));
 }
 
 export type ActivityCreditResult = {
   /** applied = 本次入账；duplicate = 同周期已领过，未重复发放 */
   status: 'applied' | 'duplicate';
   balanceYuan: number | null;
+};
+
+type ModelGrantResponse = {
+  success?: boolean;
+  status?: string;
+  message?: string;
+  code?: string;
+  data?: {
+    status?: string;
+    grant?: { id?: string; expires_at?: string | null };
+  };
 };
 
 type WalletCreditResponse = {
@@ -134,4 +169,54 @@ export async function creditActivityReward(
     status,
     balanceYuan: typeof balance === 'number' && Number.isFinite(balance) ? balance : null,
   };
+}
+
+/**
+ * 把活动算力值发到「按模型赠送池」。
+ *
+ * - `kind='daily'`：当天有效，次日 00:00 清零；
+ * - `kind='permanent'`：不过期，但只能花在 `modelIds` 指定的模型上（留空 = 不限模型）。
+ *
+ * 与钱包加额同样的幂等键，服务端按 `(user_id, external_ref)` 判重；
+ * 非 Postgres 部署返回 501（`model_grant_unsupported`），这里转成可读错误。
+ */
+export async function creditModelGrant(
+  userId: string,
+  activity: TokenActivityConfig,
+  kind: 'daily' | 'permanent',
+  now: number = Date.now(),
+  client: GatewayClient = getGatewayClient()
+): Promise<ActivityCreditResult> {
+  const modelIds = activity.modelIds ?? [];
+
+  let response: ModelGrantResponse;
+  try {
+    response = await client.admin<ModelGrantResponse>(
+      `/api/admin/users/${encodeURIComponent(userId)}/model-grants`,
+      {
+        method: 'POST',
+        body: {
+          amount: pointsToYuan(activity.points),
+          kind,
+          model_ids: modelIds,
+          external_ref: claimExternalRef(activity.id, userId, activity.period, now),
+          reason: `算力加油包：${activity.title}`,
+        },
+      }
+    );
+  } catch (error) {
+    if (error instanceof GatewayError && (error.status === 501 || error.code === 'model_grant_unsupported')) {
+      throw new GatewayError('当前部署不支持每日赠送', 501, 'model_grant_unsupported');
+    }
+    throw error;
+  }
+
+  if (response?.success === false && response.code === 'model_grant_unsupported') {
+    throw new GatewayError('当前部署不支持每日赠送', 501, 'model_grant_unsupported');
+  }
+  const status = response?.data?.status ?? response?.status;
+  if (status !== 'applied' && status !== 'duplicate') {
+    throw new GatewayError(`赠送返回未知状态：${String(status ?? '')}`, 502, 'model_grant_failed');
+  }
+  return { status, balanceYuan: null };
 }

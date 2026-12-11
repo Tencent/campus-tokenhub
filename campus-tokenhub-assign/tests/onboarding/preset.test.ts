@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_PRESET, FEATURED_MODEL_IDS, defaultSelectedModelIds } from '@/lib/onboarding/preset';
-import { catalogSupportsReasoning } from '@/lib/onboarding/model-catalog';
+import { catalogSupportsReasoning, resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
 
 describe('默认勾选的主流模型', () => {
   const defaults = defaultSelectedModelIds();
@@ -86,5 +86,30 @@ describe('深度思考能力（官方「能力支持」列）', () => {
 
   it('目录里没有的模型按不支持处理，不瞎猜', () => {
     expect(catalogSupportsReasoning('some-new-model')).toBe(false);
+  });
+});
+
+describe('卡片标签用的深度思考判定（覆盖目录外的模型）', () => {
+  it('目录里有的模型沿用官方标注', () => {
+    expect(resolveReasoningSupport({ id: 'hy4' })).toBe(true);
+    expect(resolveReasoningSupport({ id: 'hy-vision-2.0-instruct' })).toBe(false);
+    expect(resolveReasoningSupport({ id: 'hy-mt2-pro' })).toBe(false);
+    expect(resolveReasoningSupport({ id: 'hy-role' })).toBe(false);
+  });
+
+  it('目录里没有的文本对话模型默认标注（豆包这类非腾讯云上游）', () => {
+    expect(resolveReasoningSupport({ id: 'doubao-seed-2-1-pro-260915', display_name: 'Doubao-Seed-2.1-Pro' })).toBe(true);
+    expect(resolveReasoningSupport({ id: 'qwen3.5-plus' })).toBe(true);
+  });
+
+  it('翻译 / 角色扮演 / 纯转写即使不在目录也不标', () => {
+    expect(resolveReasoningSupport({ id: 'qwen-mt-turbo' })).toBe(false);
+    expect(resolveReasoningSupport({ id: 'custom-role-play' })).toBe(false);
+    expect(resolveReasoningSupport({ id: 'unknown-1', display_name: '某翻译模型' })).toBe(false);
+  });
+
+  it('与客户端思考开关的判定保持分离：目录外模型不会因此被下发 thinking', () => {
+    expect(resolveReasoningSupport({ id: 'doubao-seed-2-1-pro-260915' })).toBe(true);
+    expect(catalogSupportsReasoning('doubao-seed-2-1-pro-260915')).toBe(false);
   });
 });

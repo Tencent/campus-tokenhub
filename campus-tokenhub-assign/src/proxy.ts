@@ -3,6 +3,8 @@ import { getBaseConfig, getPublicProxyBase } from '@/lib/config';
 import { sessionTokensFromCookieHeader, verifyAnySession } from '@/lib/auth/session';
 import { portalUrl } from '@/lib/auth/login';
 import { clientIpFromHeaders } from '@/lib/net/client-ip';
+import { PORTAL_PATHNAME_HEADER, modeForPath } from '@/lib/portal/modes';
+import { buildModeCookie, readModePreference } from '@/lib/portal/mode-cookie';
 
 /**
  * 路由保护 + 安全响应头 + 粗粒度限流。
@@ -102,6 +104,44 @@ function apply(response: NextResponse, isDocument = false): NextResponse {
   }
   // 页面响应放宽到 same-origin（见 isDocumentPath 注释），接口响应保持 no-referrer
   if (isDocument) response.headers.set('referrer-policy', 'same-origin');
+  return response;
+}
+
+/**
+ * 放行请求，并把当前站内路径注入请求头。
+ *
+ * RSC layout 拿不到 pathname，由 proxy 统一注入（值来自 `request.nextUrl.pathname`，
+ * 浏览器自带的同名头会被这里覆盖）。不注入时 layout 只能回退 `assign`，
+ * 共享页（`/settings`）会跟丢用户偏好。
+ */
+function pass(request: NextRequest, pathname: string, isDocument = false): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.set(PORTAL_PATHNAME_HEADER, pathname);
+  return apply(NextResponse.next({ request: { headers } }), isDocument);
+}
+
+/**
+ * 偏好与 URL 不一致时纠正 Cookie（不跳转）。
+ *
+ * 模式由路径决定：用户带着 `portal_mode=member` 直达 `/overview` 时，把偏好改回
+ * `assign`，避免下一次从共享页返回时侧边栏又跳成成员模式。
+ *
+ * 这里只做路径推导，不读数据库（proxy 每个请求都跑）：已关闭模式的 Cookie 清理
+ * 放在能读配置的 layout / API guard 层，避免每请求一次 DB 读取。
+ */
+function correctModePreference(
+  request: NextRequest,
+  pathname: string,
+  response: NextResponse
+): NextResponse {
+  const pathMode = modeForPath(pathname);
+  if (!pathMode) return response;
+
+  const preference = readModePreference(request.headers.get('cookie'));
+  if (!preference || preference === pathMode) return response;
+
+  const cookie = buildModeCookie(pathMode);
+  response.cookies.set(cookie.name, cookie.value, cookie.options);
   return response;
 }
 
@@ -286,7 +326,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // 无会话的公开接口，单独限流，避免被当作免费脚本生成器刷
   if (pathname.startsWith(WORKBUDDY_SCRIPT_PREFIX)) {
     if (!hit(`wb:${clientIp(request)}`, LIMITS.portalAnon)) return tooMany();
-    return apply(NextResponse.next());
+    return pass(request, pathname);
   }
 
   if (isPublic(pathname)) {
@@ -294,7 +334,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const authLimit = authLimitFor(pathname);
     if (authLimit && !hit(`${authLimit.key}:${clientIp(request)}`, authLimit.rule)) return tooMany();
     // 文档响应要给真实 Origin（见 isDocumentPath 注释），接口保持 no-referrer
-    return apply(NextResponse.next(), isDocumentPath(pathname));
+    return pass(request, pathname, isDocumentPath(pathname));
   }
 
   // 同名 Cookie 可能并存（新旧 Path 各一个），必须按原始头取全部再逐个验签：
@@ -316,13 +356,38 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return apply(NextResponse.redirect(loginUrl));
   }
 
+  // 强制首登改密：只放行改密页与它依赖的接口
+  if (session.pwd_change_required) {
+    const allowed =
+      pathname === '/account/password' ||
+      pathname.startsWith('/api/portal/account/password') ||
+      pathname === '/api/auth/logout' ||
+      pathname.startsWith('/api/portal/me') ||
+      pathname.startsWith('/api/portal/branding');
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) {
+        return apply(
+          NextResponse.json(
+            { error: '请先修改初始口令', code: 'password_change_required' },
+            { status: 403 }
+          )
+        );
+      }
+      return apply(NextResponse.redirect(portalUrl(request, '/account/password')));
+    }
+  }
+
   if (pathname.startsWith('/api/portal/')) {
     const rule = session.sub ? LIMITS.portalUser : LIMITS.portalAnon;
     const key = session.sub ? `u:${session.sub}` : `ip:${clientIp(request)}`;
     if (!hit(key, rule)) return tooMany();
   }
 
-  return apply(NextResponse.next(), isDocumentPath(pathname));
+  return correctModePreference(
+    request,
+    pathname,
+    pass(request, pathname, isDocumentPath(pathname))
+  );
 }
 
 export const config = {

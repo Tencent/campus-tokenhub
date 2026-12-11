@@ -6,8 +6,7 @@
 
 | 路径 | 许可证 | 版权 | 说明 |
 | --- | --- | --- | --- |
-| `campus-tokenhub-assign/`（不含下列网关目录） | MIT | Copyright (c) 2026 Tencent | 学校 AI 模型门户 · 统一采买站 |
-| `campus-tokenhub-member/` | MIT | Copyright (c) 2026 Tencent | 学校 AI 模型门户 · 成员自购站 |
+| `campus-tokenhub-assign/`（不含下列网关目录） | MIT | Copyright (c) 2026 Tencent | 学校 AI 模型门户 |
 | `campus-tokenhub-assign/local-stack/octafuse-gateway/` | **AGPL-3.0** | Copyright (c) OctaFuse contributors | 修改版 fork，见下节 |
 
 仓库根目录 `LICENSE` 为 MIT 全文，仅覆盖上表标注 MIT 的部分。
@@ -21,7 +20,7 @@
 
 ## 组件之间的关系
 
-`campus-tokenhub-assign` 与 `campus-tokenhub-member` 均为独立部署单元，与推理网关的交互**只有 HTTP 调用**：
+门户（`campus-tokenhub-assign`）与推理网关的交互**只有 HTTP 调用**：
 
 - 不 import、不链接、不复制网关的任何包或源码
 - 各自独立 Dockerfile、独立镜像、独立进程

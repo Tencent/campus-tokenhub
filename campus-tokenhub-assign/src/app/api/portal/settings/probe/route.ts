@@ -18,8 +18,8 @@ import {
 } from '@/lib/api/guard';
 import { requireSettingsAdmin } from '@/lib/config/settings-access';
 import {
-  probeAdminIdentity,
   probeCurrency,
+  probeTencent,
   type ProbeDraft,
   type ProbeGroup,
   type ProbeOutcome,
@@ -35,14 +35,15 @@ export const dynamic = 'force-dynamic';
 /** 单次探测整体超时：上游再慢也不让页面一直转圈 */
 const PROBE_TIMEOUT_MS = 8_000;
 
-/** 设置页只有币种分组有验证徽标；admin 探测结果不落库 */
-const BADGE_GROUP: Partial<Record<ProbeGroup, 'currency'>> = {
+/** 两个探测分组都参与设置页徽标：币种（额度页）与腾讯云凭据（成员组织页） */
+const BADGE_GROUP: Partial<Record<ProbeGroup, 'currency' | 'tencent'>> = {
   currency: 'currency',
+  tencent: 'tencent',
 };
 
 /** 带了草稿就是在测「还没保存的值」，此时不能改写已保存配置的验证状态 */
 function usesDraft(draft: ProbeDraft): boolean {
-  return Boolean(draft.sub);
+  return Boolean(draft.secretId || draft.secretKey);
 }
 
 function parsePayload(body: unknown): { group: ProbeGroup; draft: ProbeDraft } {
@@ -52,7 +53,7 @@ function parsePayload(body: unknown): { group: ProbeGroup; draft: ProbeDraft } {
 
   const record = body as Record<string, unknown>;
   const group = typeof record.group === 'string' ? record.group : '';
-  const allowed: ProbeGroup[] = ['currency', 'admin'];
+  const allowed: ProbeGroup[] = ['currency', 'tencent'];
   if (!allowed.includes(group as ProbeGroup)) {
     throw new ApiError(400, `不支持的探测分组：${group || '空'}`, 'unsupported_group');
   }
@@ -61,7 +62,7 @@ function parsePayload(body: unknown): { group: ProbeGroup; draft: ProbeDraft } {
   const draft: ProbeDraft = {};
   if (rawDraft && typeof rawDraft === 'object' && !Array.isArray(rawDraft)) {
     const values = rawDraft as Record<string, unknown>;
-    for (const key of ['sub'] as const) {
+    for (const key of ['secretId', 'secretKey'] as const) {
       if (typeof values[key] === 'string') draft[key] = values[key] as string;
     }
   }
@@ -72,8 +73,8 @@ async function dispatch(group: ProbeGroup, draft: ProbeDraft): Promise<ProbeOutc
   switch (group) {
     case 'currency':
       return probeCurrency();
-    case 'admin':
-      return probeAdminIdentity(draft);
+    case 'tencent':
+      return probeTencent(draft);
     default:
       return { ok: false, code: 'unsupported_group', message: '不支持的探测分组' };
   }

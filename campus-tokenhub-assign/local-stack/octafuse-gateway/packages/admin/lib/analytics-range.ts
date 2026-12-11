@@ -26,8 +26,8 @@ const CALENDAR_PRESET_ORDER: GatewayCalendarPreset[] = ['today', 'this_week', 't
 export const GATEWAY_TIME_RANGE_PRESETS = ROLLING_PRESET_ORDER;
 export const GATEWAY_CALENDAR_PRESETS = CALENDAR_PRESET_ORDER;
 
-/** Admin 各页时间范围选择器默认快捷项。 */
-export const DEFAULT_GATEWAY_TIME_RANGE_PRESET: GatewayCalendarPreset = 'today';
+/** Admin 各页时间范围选择器默认快捷项（看数默认最近 7 天）。 */
+export const DEFAULT_GATEWAY_TIME_RANGE_PRESET: Exclude<GatewayTimeRangePreset, 'custom'> = '7d';
 
 export function isRollingPreset(preset: string): preset is GatewayRollingPreset | '24h' {
 	return (

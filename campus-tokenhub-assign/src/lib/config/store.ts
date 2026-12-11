@@ -94,10 +94,10 @@ export type ConfigRepo = {
   setVerify(group: ProbeGroup, state: Omit<VerifyState, 'group'>): Promise<void>;
   transaction<T>(fn: (repo: ConfigRepo) => Promise<T>): Promise<T>;
   /**
-   * 首次种子：**仅当共享层里还没有部署管理员口令时**写入，返回是否真的写进去了。
+   * 首次种子：**仅当 `portal.login_config` 还没有部署管理员口令时**写入，返回是否真的写进去了。
    *
-   * 双站同域部署时两站共用 `portal_shared.login_config` 单行，靠这条条件写保证
-   * 「先启动的一侧把 env 写进去，另一侧读到同一行」——谁也不会覆盖谁。
+   * 整站只有一行登录配置，两种模式共用；靠这条条件写保证「先启动的副本把 env 写进去，
+   * 其他副本读到同一行」，不会互相覆盖。
    */
   seedIfEmpty(writes: FieldWrite[]): Promise<boolean>;
 };
@@ -133,7 +133,7 @@ function emptyVerify(group: ProbeGroup): VerifyState {
 export function emptyStoredConfig(): StoredConfig {
   return {
     ...emptyStoredValues(),
-    verify: { currency: emptyVerify('currency') },
+    verify: { tencent: emptyVerify('tencent'), currency: emptyVerify('currency') },
     brokenFields: [],
     secretPlaintexts: [],
     updatedBy: null,
@@ -189,7 +189,7 @@ function rawFromRow(
 
 function verifyFromRow(row: Record<string, unknown> | undefined): Record<ProbeGroup, VerifyState> {
   const result = {} as Record<ProbeGroup, VerifyState>;
-  for (const group of ['currency'] as const) {
+  for (const group of ['tencent', 'currency'] as const) {
     result[group] = {
       group,
       status: (row?.[`${group}_verify_status`] as VerifyStatus) ?? 'unverified',
@@ -404,6 +404,7 @@ export async function readStoredConfig(repo?: ConfigRepo): Promise<StoredConfig>
     app: app as StoredAppConfig,
     login: login as StoredLoginConfig,
     verify: {
+      tencent: normalizeVerify('tencent', raw.verify?.tencent),
       currency: normalizeVerify('currency', raw.verify?.currency),
     },
     brokenFields,

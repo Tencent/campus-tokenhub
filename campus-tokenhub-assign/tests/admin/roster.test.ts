@@ -39,7 +39,7 @@ afterEach(() => {
   resetAdminClaimCacheForTests();
 });
 
-describe('管理员名单（共享表 portal_shared.admins）', () => {
+describe('管理员名单（portal.admins）', () => {
   it('readAdminSubs 从注入的仓库读取', async () => {
     setAdminRosterRepoOverride(memoryRepo(['school_001:1001', 'school_001:1002']));
 

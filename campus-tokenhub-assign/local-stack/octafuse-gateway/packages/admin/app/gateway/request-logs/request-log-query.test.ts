@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { utcApiToZonedInput } from '@/lib/business-timezone-client';
 import {
 	customLogRange,
 	readRequestLogFilters,
@@ -8,11 +7,14 @@ import {
 	requestLogQuery,
 } from './request-log-query';
 
-test('default today starts at midnight in the configured business timezone', () => {
-	for (const timezone of ['Asia/Shanghai', 'America/New_York']) {
+test('default range is the rolling last 7 days', () => {
+	for (const timezone of ['Asia/Shanghai', 'America/New_York', 'UTC']) {
 		const filters = readRequestLogFilters('', timezone);
-		assert.equal(filters.range.preset, 'today');
-		assert.match(utcApiToZonedInput(filters.range.start_date, timezone), /T00:00$/);
+		assert.equal(filters.range.preset, '7d');
+		const startMs = Date.parse(`${filters.range.start_date.replace(' ', 'T')}Z`);
+		const endMs = Date.parse(`${filters.range.end_date.replace(' ', 'T')}Z`);
+		// 按日历减 7 天，跨夏令时可能差 1 小时，这里放宽到 ±2 小时。
+		assert.ok(Math.abs(endMs - startMs - 7 * 86_400_000) <= 2 * 3_600_000);
 	}
 });
 test('unbounded, one-sided and historical exact-ID lookups survive URL round trips', () => {

@@ -167,19 +167,21 @@ export async function validateCasTicket(input: {
 export async function completeCasAuthorization(input: {
   config: CasAuthConfig;
   auth: AppConfig['auth'];
+  /** 占位邮箱域名（`PORTAL_EMAIL_DOMAIN`），认证方不返回邮箱时用于派生 */
+  emailDomain?: string;
   tx: StoredLoginTransaction | null;
   callback: CallbackParams;
   redirectUri: string;
   deps?: CasDeps;
 }): Promise<Identity> {
-  const { config, auth, tx, callback, redirectUri, deps = {} } = input;
+  const { config, auth, emailDomain, tx, callback, redirectUri, deps = {} } = input;
   requireTransaction(tx, callback);
   if (!callback.ticket) throw new AuthFlowError('ticket_missing');
 
   const service = buildCasServiceUrl(redirectUri, tx?.state ?? '');
   const validate = deps.validateTicket ?? validateCasTicket;
   const claims = await validate({ config, ticket: callback.ticket, service });
-  return establishIdentity({ auth, claims });
+  return establishIdentity({ auth, claims, emailDomain });
 }
 
 /** 适配层入口：标准 CAS。 */
@@ -193,6 +195,7 @@ export const casAdapter: AuthAdapter = {
     completeCasAuthorization({
       config: config.auth.cas,
       auth: config.auth,
+      emailDomain: config.portal.emailDomain,
       tx,
       callback,
       redirectUri: authCallbackUrl(request),

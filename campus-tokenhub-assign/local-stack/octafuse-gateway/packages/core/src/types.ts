@@ -19,7 +19,12 @@ export type ApiKeyBudgetAuditEventType =
 	| 'key_deleted'
 	| 'user_created'
 	| 'user_deleted'
-	| 'wallet_credit';
+	| 'wallet_credit'
+	| 'model_grant'
+	| 'local_account_created'
+	| 'local_password_reset'
+	| 'local_password_changed'
+	| 'department_changed';
 
 export type ApiKeyBudgetAuditActorType = 'system' | 'admin' | 'service';
 
@@ -245,8 +250,10 @@ export interface RequestLogRow {
   standard_cost: number;
   /** 计入用户预算与日志展示的费用 */
   charged_cost: number;
-  /** 本次请求从永久池扣掉的部分；周期部分 = charged_cost − charged_wallet_cost */
+  /** 本次请求从永久池扣掉的部分；周期部分 = charged_cost − charged_wallet_cost − charged_grant_cost */
   charged_wallet_cost: number;
+  /** 本次请求从「按模型每日赠送池」扣掉的部分（Postgres-only 功能；其它驱动恒为 0） */
+  charged_grant_cost?: number;
   /** 请求当时选用的 `route_group` */
   route_group: string;
   status: string;

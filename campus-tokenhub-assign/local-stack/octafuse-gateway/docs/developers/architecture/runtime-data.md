@@ -188,7 +188,7 @@ sequenceDiagram
 | **`model_routes.weight`** | 同 priority 优先级层内权重（默认 `1`；策略用） |
 | **`model_routes.route_pool_id` / `upstream_operation` / `adapter`** | 上游目标所属路由池、上游 capability 与转换方式；同协议使用 `passthrough`，OpenAI Images / ASR / TTS 转 DashScope 使用注册表中的显式 adapter |
 | **`models.route_policy`** | 可选 TEXT JSON：`strategy` + `rules`；`NULL` = 回退全局 |
-| **`system_config.ROUTE_STRATEGY`** | 全局缺省策略（默认 `hash_affinity`；进程内缓存 30s） |
+| **`system_config.ROUTE_STRATEGY`** | 全局缺省策略（默认 `weighted_random`，本校定制；进程内缓存 30s） |
 | **`api_key_request_logs.audio_characters`** | TTS 上游返回的有效计费字符数；与 ASR 时长独立记录 |
 | **`admin_api_keys` / `admin_sessions`** | 具名管理 API Key 与持久化控制台会话；不再从 `system_config.MASTER_KEY` 鉴权 |
 | **`mcp_servers` / `mcp_server_items`** | 远程 MCP 服务及其目录快照；对外聚合入口 `POST /mcp`、`/mcp/{slug}` 只暴露已启用条目，计费规则存 `pricing` JSON（服务级默认，条目级整条覆盖） |
@@ -215,4 +215,4 @@ sequenceDiagram
 - **`user-model-circuit-breaker.ts`** — 按 **user + model**：敏感内容与普通上游 400 **共用**递增退避 **20s → 1min → 3min → 5min → 10min**（成功清零）；短路仅用 `circuit.sensitive_content` / `circuit.client_error` 区分。**Images / Audio** 不参与普通 400（`client_error`）熔断，仍参与敏感内容熔断（见 [proxy-request-lifecycle.md](./proxy-request-lifecycle.md) §2.2）。
 - **`failover-dispatch.ts`** — `attempts` 为空时 **429** + `Retry-After`（`circuit.upstream_capacity_exhausted`）；循环内复查已熔断供应商；否则按序打上游，全部失败返回最后一次上游响应。
 
-> **一致性注意**：熔断、加权轮询计数与 **按密钥 / 按用户 RPM 窗口、按密钥 / 按用户 TPM 窗口（`kt:` / `ut:` 前缀）** 均为**单实例进程内存**。Cloudflare Workers 多 isolate 各自独立，属软状态；Node 单进程更接近精确。默认 **`hash_affinity`** 在协议粒度上稳定首选供应商，以利于上游 prompt cache（affinityKey **不含** capability）。**供应商粘性**绑定存共享 DB（D1/Postgres/MySQL），跨 isolate 一致；读写失败 fail-open 到常规路由。
+> **一致性注意**：熔断、加权轮询计数与 **按密钥 / 按用户 RPM 窗口、按密钥 / 按用户 TPM 窗口（`kt:` / `ut:` 前缀）** 均为**单实例进程内存**。Cloudflare Workers 多 isolate 各自独立，属软状态；Node 单进程更接近精确。默认 **`weighted_random`**（本校定制）按 weight 加权随机分流；需要同用户稳定首选同一供应商、提高上游 prompt cache 命中时切到 **`hash_affinity`**（affinityKey **不含** capability）。**供应商粘性**绑定存共享 DB（D1/Postgres/MySQL），跨 isolate 一致；读写失败 fail-open 到常规路由。

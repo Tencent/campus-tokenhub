@@ -72,18 +72,12 @@ describe('探测分组：currency', () => {
   });
 });
 
-describe('探测分组：admin', () => {
-  it('查不到身份返回 unknown，不阻止操作', async () => {
-    setProbeDeps({ adminLookup: async () => null });
+describe('探测分组：admin 已移除', () => {
+  it('不再接受 admin 分组，返回 400 unsupported_group', async () => {
     const response = await POST(await request({ group: 'admin', draft: { sub: '7:404' } }));
     const body = await response.json();
-    expect(response.status).toBe(200);
-    expect(body.detail.status).toBe('unknown');
-  });
-
-  it('缺少 sub 返回 400', async () => {
-    const response = await POST(await request({ group: 'admin', draft: {} }));
     expect(response.status).toBe(400);
+    expect(body.code).toBe('unsupported_group');
   });
 });
 

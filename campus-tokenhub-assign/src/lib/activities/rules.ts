@@ -171,7 +171,14 @@ export function activityStatusLabel(activity: TokenActivityConfig, state: Activi
     case 'claimable':
       return null;
     case 'claimed':
-      return activity.period === 'once' ? '已叠加到永久额度' : '下个周期可再领';
+      // 已领取的事实由按钮本身表达（「已领取 / 今日已领」），这里只补结果与下次可领时间，
+      // 避免同一张卡里出现两句「已领」。
+      if (activity.period === 'once') {
+        return `已到账 ${formatPoints(activity.points)} 算力值，已计入永久额度`;
+      }
+      if (activity.period === 'daily') return '下次可领：明日 00:00';
+      if (activity.period === 'weekly') return '下次可领：下周一 00:00';
+      return '下次可领：下月 1 日 00:00';
     case 'not-started':
       return activity.startsOn ? `${activity.startsOn} 开始` : '活动还未开始';
     case 'ended':

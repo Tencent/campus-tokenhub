@@ -57,14 +57,14 @@
 --      「设置 → 登录认证」填一次（加密落库），不经过命令行、不进入本文件。
 --   3. provider 只接受 oauth2 / cas / wecom，其它值按未配置处理，避免带着非法协议启动。
 
-SELECT to_regclass('portal_shared.login_config') IS NOT NULL AS has_login_config \gset
+SELECT to_regclass('portal.login_config') IS NOT NULL AS has_login_config \gset
 
 \if :has_login_config
 
-INSERT INTO portal_shared.login_config (singleton) VALUES (true)
+INSERT INTO portal.login_config (singleton) VALUES (true)
   ON CONFLICT (singleton) DO NOTHING;
 
-UPDATE portal_shared.login_config SET
+UPDATE portal.login_config SET
   provider = COALESCE(provider,
     CASE WHEN :'school_auth_provider' IN ('oauth2', 'cas', 'wecom')
          THEN :'school_auth_provider' ELSE NULL END),
@@ -107,11 +107,11 @@ SELECT provider,
        CASE WHEN oauth2_client_secret_enc IS NULL
             THEN '未配置（需到设置页填一次）'
             ELSE '已加密落库' END                           AS client_secret
-  FROM portal_shared.login_config WHERE singleton;
+  FROM portal.login_config WHERE singleton;
 
 \else
 
-\echo '[seed] portal_shared.login_config 尚未创建，跳过登录配置种子'
+\echo '[seed] portal.login_config 尚未创建，跳过登录配置种子'
 
 \endif
 
@@ -122,7 +122,7 @@ SELECT provider,
 -- 只有 IdP 的字段名不标准（不叫 sub），或身份需要用 school_id:user_id 这类拼接才需要打开。
 -- 留空的映射会走内置兼容字段识别，用标准 IdP 的学校不要打开。
 --
--- UPDATE portal_shared.login_config SET
+-- UPDATE portal.login_config SET
 --   oauth2_token_auth_method        = COALESCE(oauth2_token_auth_method, 'client_secret_post'),
 --   oauth2_user_info_token_carrier  = COALESCE(oauth2_user_info_token_carrier, 'query'),
 --   oauth2_field_map_subject        = COALESCE(oauth2_field_map_subject, '{school_id}:{user_id}'),

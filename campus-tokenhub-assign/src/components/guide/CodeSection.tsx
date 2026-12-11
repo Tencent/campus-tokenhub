@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { SecretKey, maskSecret } from '@/components/ui/SecretKey';
 import { renderCurl, renderNode, renderPython } from '@/lib/playground/snippets';
 import type { GuideModel } from '@/lib/guide/workbuddy';
 import { ToolSnippet } from './ToolSnippet';
@@ -170,12 +171,7 @@ export function CodeSection({
 
           <InfoRow label="API Key" hint="仅本人可用">
             {keyState === 'ready' && apiKey ? (
-              <>
-                <code className="scroll-x min-w-0 flex-1 rounded-control border border-line bg-cream-100 px-3 py-2.5 font-mono text-xs text-ink-900">
-                  {apiKey}
-                </code>
-                <CopyButton value={apiKey} label="复制" />
-              </>
+              <SecretKey className="flex-1" masked={maskSecret(apiKey)} value={apiKey} />
             ) : (
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <span className="text-xs text-ink-500">

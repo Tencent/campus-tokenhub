@@ -30,7 +30,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 存储 / 查询 / 业务日界 / `BUSINESS_TIMEZONE` 的完整约定见 **[time-and-timezone.md](../reference/time-and-timezone.md)**。摘要：库内 UTC；API 时间字段返回 ISO 8601 UTC（`Z`）；Admin 墙钟与业务日界按 `BUSINESS_TIMEZONE`。
 
 - **计费币种**：`system_config.BILLING_CURRENCY` 仅允许 **`USD`** 或 **`CNY`**（各库的 **`0002_seed.sql`** 默认 `CNY`），与 `pricing_profile` / Key 预算数值单位一致；`GET /v1/me` 返回 `billing_currency`（见用户接口文档）。**`PUT /admin/config`** 写入该键时由服务端白名单校验。
-- **全局路由策略**：`system_config.ROUTE_STRATEGY`（默认 `hash_affinity`；四选一，见 [route-strategies.md](../reference/route-strategies.md)）。**`PUT /admin/config`** 白名单校验；Route Pool / 模型级配置可覆盖。
+- **全局路由策略**：`system_config.ROUTE_STRATEGY`（默认 `weighted_random`，本校定制；上游默认 `hash_affinity`。四选一，见 [route-strategies.md](../reference/route-strategies.md)）。**`PUT /admin/config`** 白名单校验；Route Pool / 模型级配置可覆盖。
 - **用户计费倍率合成**：`system_config.USER_CHARGED_COST_FACTOR_MODE`（默认 `multiply`；另允许 `min`）。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用。**`PUT /admin/config`** 白名单校验；Proxy 进程内缓存约 30s。
 - **Proxy 错误告警（可选）**：`ALERT_WEBHOOK_WECOM_URL`、`ALERT_WEBHOOK_FEISHU_URL` 存**完整**群机器人 Webhook URL（含 query `key` / hook id）。**未配置或值为空则不告警**。Proxy 在 **`api_key_request_logs.status = error`** 且用量写入成功后，分别向已配置的 URL 发送一条**按错误类型归类**的文本摘要（企业微信 `msgtype=text`、飞书 `msg_type=text`）：首行含类别与优先级（如上游超时、供应商鉴权、限流、5xx、敏感内容拦截、请求/模型错误、路由配置），并分组展示影响用户、路由/协议、供应商、原始 `error_message`、处理建议与发生时间（UTC+8）；发送失败只打日志，不影响请求。键名常量见 `@octafuse/core` 导出 `ALERT_WEBHOOK_WECOM_URL_KEY` / `ALERT_WEBHOOK_FEISHU_URL_KEY`。
 
@@ -52,6 +52,12 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | 路径 | 方法 | 主表 / 数据源 | 消费者 |
 |------|------|----------------|--------|
 | `/admin/users` | GET, POST | `users`（分页列表 / 按外部对幂等创建） | Admin UI、外部集成方 |
+| `/admin/users/import-template` | GET | 用户导入模板（`.xlsx`，RPM / TPM 预填门户默认值） | Admin UI |
+| `/admin/users/import/preview` | POST | 上传 `.xlsx` 做只读预览与逐行校验（不写库） | Admin UI |
+| `/admin/users/import` | POST | 批量导入本地账号（`.xlsx` 校验后执行并记任务；JSON `rows` 为兼容形态） | Admin UI、脚本 |
+| `/admin/users/import/jobs` | GET | 导入任务列表（分页，倒序） | Admin UI |
+| `/admin/users/import/jobs/:id` | GET | 任务明细（错误行在前） | Admin UI |
+| `/admin/users/import/jobs/:id/result` | GET | 结果文件（`.xlsx`，末列「结果」，错误行在前） | Admin UI、运维 |
 | `/admin/users/:id` | GET, PATCH, DELETE | `users`（`:id` 为 uuid 或 `ext:…` 外部路由，见下节） | Admin UI、外部集成方 |
 | `/admin/users/:id/display-discounts` | GET | 该用户 `charged_cost_factors` 叠进公开目录 `discounts`（只返回已配置倍率的模型） | 外部集成方 |
 | `/admin/users/:id/models` | GET | 按已保存倍率模拟 `GET /v1/models`（默认 `default,free` 文本模型，最多 40 条） | 管理后台 |
@@ -222,6 +228,60 @@ Authorization: Bearer sk-admin-<64 hex characters>
 `rate_limit` 与 `PATCH /admin/users/:id` 同形状（`{ rpm?, tpm? }` / `null` / JSON 字符串，见下方 Key PATCH 的字段说明）。它**只在本次真正建号时写入**：按外部对命中已存在用户时该字段被忽略，返回的用户保持原有限流。这样「每次登录都发同一个开户请求」的调用方不会覆盖管理员后来调整的值。
 
 `charged_cost_factors` 为 `{ "<models.id>": number | { "<route_group>" | "*": number } }`（倍率 ≥ 0）。数字覆盖该模型全部分组；对象先按本次 route group 匹配（trim 后小写），未命中再用 `"*"`。仅含 `"*"` 的对象写入时折叠成数字。`null` 或 `{}` 表示清空。未知目录模型 ID、未知 route group（`"*"` 除外，且须是该模型已有路由的分组）、负数或非对象会返回 **400**。创建后可在管理后台用户详情的用户专属倍率中按模型和路由组维护。
+
+### `GET /admin/users/import-template`
+
+下载用户导入模板（`.xlsx`，需 **`users.read`**）。
+
+- 工作表「用户导入」表头为中文：`登录账号,初始密码,姓名,邮箱,部门路径,RPM,TPM`（密码紧跟账号；导入按列名映射，旧模板的 `username,name,email,department_path,initial_password,rpm,tpm` 仍然可用）；**第二行账号留空**，`RPM` / `TPM` 按门户「开户默认限流」（`portal.app_config.default_rate_limit_rpm / tpm`）预填，门户未配置时留空——账号为空的行导入时会被跳过，因此那一行既可以删掉，也可以直接填上账号沿用默认值。
+- 下载文件名：`用户导入模板.xlsx`（`Content-Disposition` 同时带 ASCII 兜底名，见 RFC 5987 的 `filename*`）。
+- 工作表「填写说明」逐列写明规则与当前默认值。
+
+### `POST /admin/users/import/preview`
+
+上传 `.xlsx` 做**只读预览**（需 **`users.write`**）：解析 + 逐行校验，**不写任何数据、不建部门**。
+
+请求：`multipart/form-data` + `file`（`.xlsx`，≤ 5 MB）。
+
+响应：`{ success, fileName, summary: { total, valid, invalid }, rows: [...] }`，`rows` 每项为
+`{ row, username, name, email, department_path, has_password, rpm, tpm, ok, issues: string[] }`：
+
+- `row` 是该行在原 Excel 里的行号（表头为第 1 行）；
+- `issues` 是校验失败原因（账号格式 / 文件内重复 / 邮箱 / 部门路径 / 口令 / 限流），可多条；
+- 口令只回 `has_password`，**不回显明文**。
+
+校验规则与导入阶段完全一致（同一份 `lib/users-import-validate.ts`）。文件读不出、缺 `username` 列、没有数据行、超过 500 行返回 **400**。
+
+### `POST /admin/users/import`
+
+批量创建 / 补建本地账号（需 **`users.write`**）。两种请求形态：
+
+| 形态 | 说明 |
+|------|------|
+| `multipart/form-data` + `file` | `.xlsx`，≤ 5 MB；只读第一个工作表，按**列名**映射（中文表头 `登录账号…` 与旧英文表头 `username…` 都认，列顺序随意，多余列忽略）；缺 `登录账号`/`username` 列、文件不是 xlsx、没有任何数据行都返回 **400**；**任何一行校验不通过也返回 400（整批拦截，一行都不写）** |
+| `application/json` + `{"rows":[...]}` | 老形态（脚本 / 门户），字段同 `LocalUserImportRow`；逐行容错、**不记导入任务**，行为与改造前一致 |
+
+每行字段：`username`（必填）、`name`、`email`（留空按 `账号@school.local`）、`department_path`（斜线分级，逐级按名称复用或新建）、`initial_password` / 初始密码（8–128 位、至少两类字符）、`rpm`、`tpm`。
+
+- 同一账号重复导入只更新资料与部门，**不覆盖口令**；已存在但无本地凭据的用户会补建凭据。
+- `rpm` / `tpm` 留空表示**不修改**（新用户即不限），填 `0` 是显式「禁止调用」，非负整数以外整行失败；只填一维时保留库里另一维（含 `max_concurrency`）。
+- `.xlsx` 形态执行成功返回 `{ success, job, results }`：`job` 是本次任务摘要（同时写入 `user_import_jobs`），`results` 仍按行返回 `{ ok, row, username, status?, error? }`。执行阶段的失败（并发抢账号等）不会中断整批，会进 `job.error_count` 与结果文件。
+- 单次最多 500 行。
+
+### `GET /admin/users/import/jobs`
+
+导入任务列表（需 **`users.read`**），按创建时间倒序。query：`page`（默认 1）、`page_size`（默认 10，上限 100）。
+
+响应：`{ success, data: [{ id, fileName, actorId, actorName, totalRows, successCount, errorCount, status, createdAt }], total, page, page_size }`；`status` 为 `completed`（全部成功）/ `partial`（部分失败）/ `failed`（全部失败）。
+
+### `GET /admin/users/import/jobs/:id`
+
+任务明细（需 **`users.read`**）：在列表字段之外附 `rows`，**错误行在前、成功行在后**（各自按原行号升序），与下载到的结果文件顺序一致。口令不在明细里（只有 `has_password` 语义，未持久化）。
+
+### `GET /admin/users/import/jobs/:id/result`
+
+下载结果文件（需 **`users.read`**）：`.xlsx`，列 = 模板七列 + 最后一列「结果」；**错误行在前**。第二张表「说明」带文件名、时间、操作人、成功 / 失败数。口令列固定留空（不落库、不回显）。可反复下载，不依赖原始上传文件。
+
 
 ### `GET /admin/users/:id`
 

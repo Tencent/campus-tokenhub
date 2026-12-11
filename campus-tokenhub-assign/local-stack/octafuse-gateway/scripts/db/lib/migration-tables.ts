@@ -118,6 +118,30 @@ export const ETL_EXCLUDED_TABLES: Readonly<Record<string, string>> = {
 	oauth_authorization_requests: '授权请求与一次性授权码，10 分钟内过期；切换时未完成的授权让客户端重新发起即可',
 };
 
+/**
+ * 只在 Postgres 迁移链存在的业务表。
+ *
+ * 这些表是 Postgres-only 功能（部门、本地账号、部门用量），D1 / MySQL 没有对应实现，
+ * 也不参与 D1 → Postgres ETL。登记在这里，`migration-tables.test.ts` 会：
+ * - 允许它们不出现在 `migrations-d1` / `migrations-mysql`；
+ * - 要求它们确实出现在 `migrations-postgres`；
+ * - 不允许同时出现在 `ETL_TABLES` 或 `ETL_EXCLUDED_TABLES`（避免语义混淆）。
+ */
+export const POSTGRES_ONLY_TABLES: ReadonlySet<string> = new Set([
+	'departments',
+	'local_user_credentials',
+	'user_departments',
+	'department_usage_daily',
+	'department_usage_runs',
+	// 既有 Postgres-only 表：不参与 D1 ETL，也不在 D1/MySQL 迁移链中
+	'portal_usage_daily',
+	'portal_usage_watermark',
+	'request_content',
+	'user_model_grants',
+	// 用户批量导入任务（0044）：本地账号导入依赖部门表，本来也只在 Postgres 部署可用
+	'user_import_jobs',
+]);
+
 /** 迁移工具自己的元数据表，不属于业务表（测试解析时忽略）。 */
 export const MIGRATION_META_TABLES: readonly string[] = ['d1_migrations', 'schema_migrations'];
 

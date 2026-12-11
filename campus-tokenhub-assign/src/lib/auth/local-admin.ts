@@ -11,7 +11,7 @@
  *    自动关闭会在最需要排障的时候把人锁在门外，连改回来的入口都没有。
  *    因此保留一条随时可用的救急通道，由部署方确认调试通过后自己关。
  * 2. 凭据来源顺序固定：**共享配置（设置页保存的值 / 首次部署种子）> 环境变量**。
- *    库内没有口令时，启动期把 `.env` 这套加密写进 `portal_shared.login_config`
+ *    库内没有口令时，启动期把 `.env` 这套加密写进 `portal.login_config`
  *    （与设置页同一列，见 `seedLocalAdminCredentialFromEnv`）；一旦库内有值，
  *    env 不再参与校验。双站同域部署因此读的是同一行，不会出现
  *    「采买站能登、成员站登不上」而两边容器都 healthy 的悬案。
@@ -106,7 +106,7 @@ export function localAdminIdentity(
   cfg: AppConfig = getConfig()
 ): { sub: string; email: string; name: string } | null {
   const username = normalizeUsername(cfg.portal.localAdmin.username);
-  if (!username || !cfg.portal.localAdmin.password) return null;
+  if (!username) return null;
   return { sub: `local:${username}`, email: `${username}@local`, name: username };
 }
 

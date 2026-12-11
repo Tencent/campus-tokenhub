@@ -1,9 +1,8 @@
 /**
- * 全局管理员名单（共享表 `portal_shared.admins`）。
+ * 全局管理员名单（`portal.admins`）。
  *
- * **只有一份数据**：两站同时部署时，任一侧增删管理员，另一侧下一次请求立即生效
- * （见 openspec design D4）。这也是它必须放在 `portal_shared` 而不是侧内 schema 的原因——
- * 放在各自 schema 里，Cookie 一旦过期重新登录，两边判定就会分叉。
+ * **只有一份数据**：两种模式、多个副本读的都是同一张表，任一处增删，下一次请求立即生效。
+ * 不要把名单拆到别的 schema 或副本本地缓存里，否则会话过期重新登录后判定会分叉。
  *
  * 名单是「全局管理员」的唯一来源：名单里的人能审核成员、进设置、用网关后台，也能维护名单本身。
  * 判定口径：名单非空只认名单；名单为空回退初始化 owner（首登认领）。
@@ -115,7 +114,7 @@ function createPgRepo(): AdminRosterRepo {
     async remove(sub: string): Promise<void> {
       const db = await readyDb();
       await withTransaction(async (tx) => {
-        // 串行化：两个人同时互删时，后到的一定能看到对方的结果
+        // 串行化：两个人同时互删时，后到的一定能看到对方的结果（锁名沿用历史值，保证跨版本一致）
         await tx.query("SELECT pg_advisory_xact_lock(hashtext('portal_shared_admin_roster'))");
         const { rows } = await tx.query<{ count: number }>(
           `SELECT count(*)::int AS count FROM ${ADMINS_TABLE}`
@@ -223,8 +222,8 @@ export function resetAdminRosterCache(): void {
  *
  * 三条约束：
  * 1. 只接受 `school_id:user_id`（邮箱 / 纯数字身份不写进名单，避免不可靠身份获得管理权）；
- * 2. 锁名固定为 `portal_shared_admin_claim`——**两侧必须完全相同**，否则双站同时首登会各认领一个，
- *    直接违背「管理员一套」；
+ * 2. 锁名固定为 `portal_shared_admin_claim`（沿用历史值，保证新旧副本混跑时仍串行）——
+ *    所有副本必须用同一个锁名，否则同时首登会各认领一个，违背「管理员一套」；
  * 3. 写库异常按「未认领」处理，不抛错（登录不能因为认领失败而失败）。
  */
 export async function claimFirstAdmin(sub: string): Promise<boolean> {

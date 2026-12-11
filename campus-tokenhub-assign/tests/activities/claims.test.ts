@@ -49,23 +49,36 @@ describe('toActivityClaim', () => {
 });
 
 describe('listActivityClaims', () => {
-  it('只查 wallet_credit，并过滤掉非活动发放', async () => {
-    const client = fakeClient(() =>
-      wrap([
-        claimRow,
-        { id: 'audit-2', change_payload: JSON.stringify({ amount: 100, external_ref: 'stripe_abc' }) },
-      ])
-    );
+  it('同时查钱包加额与按模型赠送，合并去重并按领取时间倒序', async () => {
+    const grantRow = {
+      id: 'audit-2',
+      event_type: 'model_grant',
+      change_payload: JSON.stringify({
+        amount: 20,
+        kind: 'permanent',
+        external_ref: claimExternalRef('new-model-trial', 'user-1', 'once', now),
+      }),
+      created_at: '2026-11-19 09:00:00.000+00',
+    };
+    const client = fakeClient((call) => {
+      const eventType = (call.request?.query as { event_type?: string } | undefined)?.event_type;
+      if (eventType === 'wallet_credit') {
+        return wrap([
+          claimRow,
+          { id: 'audit-3', change_payload: JSON.stringify({ amount: 100, external_ref: 'stripe_abc' }) },
+        ]);
+      }
+      return wrap([grantRow]);
+    });
 
     const claims = await listActivityClaims('user-1', client);
 
-    expect(claims).toHaveLength(1);
-    expect(claims[0].activityId).toBe('daily-recharge');
-    expect(client.calls[0]).toMatchObject({
-      channel: 'admin',
-      path: '/api/admin/users/user-1/audit-logs',
-      request: { query: { event_type: 'wallet_credit', page_size: 100 } },
-    });
+    // 两类事件合并后按 claimedAt 倒序；非门户活动发放（充值）被过滤
+    expect(claims.map((claim) => claim.activityId)).toEqual(['new-model-trial', 'daily-recharge']);
+    expect(client.calls.map((call) => call.request?.query)).toEqual([
+      { event_type: 'wallet_credit', page_size: 100 },
+      { event_type: 'model_grant', page_size: 100 },
+    ]);
   });
 });
 

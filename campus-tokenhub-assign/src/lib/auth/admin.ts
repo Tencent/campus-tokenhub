@@ -3,7 +3,7 @@
  *
  * 两个来源，任一命中即为管理员：
  * 1. 引导期账号密码登录的本地身份（`local:<username>`，凭据只来自 env）；
- * 2. 命中数据库管理员名单（`portal_shared.admins`，设置页维护，按 `school_id:user_id` 判定）。
+ * 2. 命中数据库管理员名单（`portal.admins`，设置页维护，按 `school_id:user_id` 判定）。
  *
  * 为什么需要第 1 种：学校还没对接 SSO 的部署没有任何会话来源，而 `/settings` 要管理员才能进，
  * 没有这条就没有配置 SSO 的入口（详见 `auth/local-admin.ts`）。
@@ -14,7 +14,7 @@
  *   加上管理台读的是旧表，会出现「门户是管理员、管理台没权限」；
  * - `ADMIN_EMAILS` 邮箱白名单——IdP 不返回邮箱时整条失效，且邮箱可被改写，
  *   不该成为提权依据。
- * 现在管理员只有一个权威来源：`portal_shared.admins`。
+ * 现在管理员只有一个权威来源：`portal.admins`。
  *
  * 侧边栏入口、管理台 SSO 的 `admin` 声明、初始化相关接口共用这里，避免页面放行、接口拒绝。
  */
@@ -92,7 +92,7 @@ export async function claimFirstAdminOnLogin(sub: string): Promise<boolean> {
     // 认领是权限来源的变更，必须留痕：谁、什么时候、以什么方式拿到管理员
     audit('portal.admin', {
       actor_external_id: sub,
-      target: 'portal_shared.admins',
+      target: 'portal.admins',
       result: 'first_login_claim',
       detail: '管理员名单为空，首个登录身份自动认领',
     });
@@ -157,7 +157,7 @@ export async function syncAdminRolesOnLogin(identity: {
     const { audit } = await import('@/lib/audit');
     audit('portal.admin', {
       actor_external_id: identity.sub,
-      target: 'portal_shared.admins',
+      target: 'portal.admins',
       result: 'role_sync',
       detail: `登录角色命中自动同步规则：${matched.join(',')}`,
     });

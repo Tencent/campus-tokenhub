@@ -33,6 +33,7 @@ const ALIYUN_PRESET_BASE: OnboardingPreset = {
   systemConfig: {
     BILLING_CURRENCY: 'CNY',
     BUSINESS_TIMEZONE: 'Asia/Shanghai',
+    ROUTE_STRATEGY: 'weighted_random',
   },
   models: [
     chatModel({

@@ -4,10 +4,11 @@ import { appPath } from '@/lib/paths';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CopyButton } from '@/components/ui/CopyButton';
+import { SecretKey } from '@/components/ui/SecretKey';
 import type { GatewayKey } from '@/lib/gateway/types';
 import { formatDateTime } from '@/lib/gateway/format';
 import { invalidateActiveKey, loadActiveKey } from '@/lib/portal/key-cache';
+import { keyDisplayName } from '@/lib/portal/key-label';
 import { refreshAfterMutation } from '@/lib/portal/refresh-after-mutation';
 
 function IconKey() {
@@ -183,16 +184,6 @@ export function KeyManager({
 
         {activeKey && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <CopyButton
-              resolveValue={async () => {
-                // 明文不下发到页面，点复制时才按需取一次（/api/portal/key 带 no-store）
-                const result = await loadActiveKey();
-                if (!result.ok) throw new Error(result.error);
-                return result.key;
-              }}
-              label="复制"
-              className="flex h-8 items-center rounded-control border border-line bg-white px-3 text-xs font-medium text-ink-700 transition hover:border-ink-300 hover:text-ink-900"
-            />
             <Link
               href={`/playground?key=${encodeURIComponent(activeKey.id)}`}
               className="flex h-8 items-center rounded-control border border-line bg-white px-3 text-xs font-medium text-ink-700 transition hover:border-ink-300 hover:text-ink-900"
@@ -263,10 +254,17 @@ export function KeyManager({
         </p>
       ) : activeKey ? (
         <>
-          <div className="flex items-center gap-2 rounded-control bg-cream-100 px-3 py-2.5">
-            <code className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium leading-5 text-ink-900">
-              {activeKey.key || '—'}
-            </code>
+          <div className="flex items-center gap-2">
+            {/* 默认脱敏：明文只在点「显示 / 复制」时按需取一次（/api/portal/key 带 no-store） */}
+            <SecretKey
+              className="w-full"
+              masked={activeKey.key || '—'}
+              resolveValue={async () => {
+                const result = await loadActiveKey();
+                if (!result.ok) throw new Error(result.error);
+                return result.key;
+              }}
+            />
           </div>
           <p className="text-[11px] leading-4 text-ink-500">
             创建于 {formatDateTime(activeKey.created_at)} · 最近使用 {formatDateTime(activeKey.last_used_at)}
@@ -300,7 +298,9 @@ export function KeyManager({
             {historyKeys.map((key) => (
               <li key={key.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <div className="truncate text-ink-700">{key.name || key.id}</div>
+                  <div className="truncate font-mono text-ink-700">
+                    {keyDisplayName({ id: key.id, name: key.name, key: key.key })}
+                  </div>
                   <div className="text-[11px] text-ink-500">
                     {key.status} · {formatDateTime(key.created_at)}
                   </div>

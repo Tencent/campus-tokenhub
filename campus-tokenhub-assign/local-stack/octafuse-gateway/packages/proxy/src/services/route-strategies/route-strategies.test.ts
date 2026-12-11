@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GatewayRepositories } from '@octafuse/core';
@@ -7,6 +12,7 @@ import { isRouteStrategyName } from '@octafuse/core';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
+	DEFAULT_ROUTE_STRATEGY,
 	resolveRouteStrategy,
 	routeAffinityScore,
 	ROUTE_STRATEGIES,
@@ -214,7 +220,8 @@ describe('resolveRouteStrategy five-level', () => {
 				routeGroup: 'default',
 				repos: mockRepos(null),
 			}),
-			'hash_affinity'
+			// 全局缺省策略：断言常量而不是字面量，避免默认值调整时这条兜底断言变成假失败
+			DEFAULT_ROUTE_STRATEGY
 		);
 	});
 
