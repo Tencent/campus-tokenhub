@@ -527,7 +527,8 @@ export default function DepartmentUsagePage() {
 
 					<div className="admin-content-panel admin-table-surface overflow-hidden rounded-xl border border-gray-200 bg-white">
 						<div className="overflow-x-auto">
-							<table className="admin-data-table w-full table-fixed divide-y divide-gray-200">
+							{/* 窄屏不给数字列压缩到互相挤压：定最小宽度，让外层横向滚动 */}
+							<table className="admin-data-table w-full min-w-[760px] table-fixed divide-y divide-gray-200">
 								<thead className="bg-gray-50">
 									<tr>
 										{[
