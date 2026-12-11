@@ -40,6 +40,10 @@ openspec/changes/*/design-assets/
 # 本地视觉走查截图（仅本地留档，不入库）
 .tmp-evidence/
 
+# dev-hmr.sh 的运行产物在**上一级**（项目根 .tmp-dev/），不能放在本目录：
+# next dev 监听本目录，日志一写就触发整页 reload，页面会无限刷新。
+/.tmp-dev/
+
 # 成员账号申请单（本地运行产生）
 /.data/
 

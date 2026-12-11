@@ -21,8 +21,9 @@
  *   E2E_MODEL / E2E_OTHER_MODEL  默认 deepseek-v4.1-flash-1017 / glm-5.3
  *
  * 结束时会恢复被测用户的额度与赠送池（脚本自己造的 external_ref 会全部删除）。
- * 注意：F5 会故意发非法请求，可能触发上游 4xx 熔断；若下次探针直接 400
- * （`circuit.client_error`），先 `docker restart campus-tokenhub-both-gateway-proxy`。
+ * 注意：F5 的非法 `messages` 请求由网关本地 400 拦下，不打上游、不扣费，
+ * 但仍会写一条 `status=error` 的请求日志（provider=gateway、无上游正文），
+ * 因此不会再打开 user+model 熔断，跑完无需重启 gateway-proxy。
  *
  * 退出码：0 = 全部通过（跳过不算失败），1 = 有失败项。
  */
@@ -168,13 +169,15 @@ async function chat(model, extra = {}) {
 /** 最近一条请求日志（按模型过滤，避免读到其它调用的行） */
 function lastLog(model) {
   const rows = sql(
-    `select coalesce(model_id,''), charged_cost, coalesce(charged_grant_cost,0), coalesce(charged_wallet_cost,0), status
+    `select coalesce(model_id,''), charged_cost, coalesce(charged_grant_cost,0), coalesce(charged_wallet_cost,0), status,
+            coalesce(provider_id,''),
+            case when coalesce(upstream_request_body,'') = '' then 'none' else 'has' end
        from ${SCHEMA}.api_key_request_logs
       where user_id = '${USER_ID}' and model_id = '${model}'
       order by created_at desc limit 1;`
   );
   if (rows.length === 0) return null;
-  const [m, charged, grant, wallet, status] = rows[0].split('\t');
+  const [m, charged, grant, wallet, status, providerId, upstreamBody] = rows[0].split('\t');
   const chargedCost = Number(charged);
   const grantCost = Number(grant);
   const walletCost = Number(wallet);
@@ -185,6 +188,8 @@ function lastLog(model) {
     walletCost,
     budgetCost: Number((chargedCost - grantCost - walletCost).toFixed(6)),
     status,
+    providerId,
+    upstreamBody,
   };
 }
 
@@ -224,6 +229,9 @@ function grantRows() {
 
 function clearGrants() {
   sql(`delete from ${SCHEMA}.user_model_grants where user_id = '${USER_ID}' and external_ref like '${GRANT_TAG}%';`);
+  // 赠送行与审计行是同一次发放的两半：只删行不删审计，重跑时同一 external_ref 会先插成功、
+  // 再撞审计的 (user_id, dedup_key) 唯一键，返回 500 而不是 duplicate
+  sql(`delete from ${SCHEMA}.user_audit_logs where user_id = '${USER_ID}' and dedup_key like '${GRANT_TAG}%';`);
 }
 
 function setQuota({ budgetMax = 0, budgetSpent = 0, walletGranted = 0, walletSpent = 0 }) {
@@ -623,30 +631,52 @@ async function main() {
     clearGrants();
     const before = logCount(OTHER_MODEL);
     let status = 0;
+    let errorCode = '';
     let transportError = '';
     try {
       const res = await fetch(`${ORIGIN}/tokenhub/v1/chat/completions`, {
         method: 'POST',
         headers: { authorization: `Bearer ${PROXY_KEY}`, 'content-type': 'application/json' },
-        // JSON 合法但字段非法：网关自己就该拒绝，不必打到上游
+        // JSON 合法但 messages 非法：网关必须自己 400，不打上游（打到上游会换回 400 并触发 user+model 熔断）
         body: JSON.stringify({ model: OTHER_MODEL, messages: 'not-an-array' }),
       });
       status = res.status;
-      await res.text();
+      errorCode = res.headers.get('X-OctaFuse-Error-Code') ?? '';
+      const text = await res.text();
+      if (!errorCode) {
+        try {
+          errorCode = JSON.parse(text)?.code ?? '';
+        } catch {
+          errorCode = '';
+        }
+      }
     } catch (error) {
       transportError = error instanceof Error ? error.message : String(error);
     }
     await new Promise((resolve) => setTimeout(resolve, 400));
     const after = logCount(OTHER_MODEL);
-    // 网关会给 4xx 写一条 status=error 的日志（便于排查），但金额必须为 0
+    // 参数错误：不打上游、不扣费，但要写一条 status=error 的请求日志（provider=gateway、无上游正文）
     const log = lastLog(OTHER_MODEL);
-    const noCharge = !log || log.chargedCost === 0;
-    if ((status === 400 || status === 422) && noCharge) {
-      pass('F5', `非法请求体 ${status} 不扣费`, `logs ${before}→${after} 但 charged=0`);
-    } else if (transportError && noCharge) {
-      pass('F5', `非法请求被拒绝（${transportError}），未扣费`);
+    const wroteErrorLog =
+      after === before + 1 &&
+      log?.status === 'error' &&
+      log.chargedCost === 0 &&
+      log.grantCost === 0 &&
+      log.walletCost === 0 &&
+      log.providerId === 'gateway' &&
+      log.upstreamBody === 'none';
+    if (status === 400 && errorCode === 'gateway.invalid_request' && wroteErrorLog) {
+      pass(
+        'F5',
+        '非法 messages 网关本地 400，记错误日志不扣费',
+        `logs ${before}→${after} provider=${log?.providerId} charged=0`
+      );
     } else {
-      fail('F5', '非法请求体', `status=${status} log=${JSON.stringify(log)} ${transportError}`);
+      fail(
+        'F5',
+        '非法请求体',
+        `status=${status} code=${errorCode || '-'} logs ${before}→${after} log=${JSON.stringify(log)} ${transportError}`
+      );
     }
   }
 

@@ -120,10 +120,10 @@ describe('结构化字段模型与 DDL', () => {
 
   it('建表语句覆盖全部结构化列', () => {
     const appDdl = PORTAL_SCHEMA_STATEMENTS.find((sql) =>
-      sql.includes('CREATE TABLE IF NOT EXISTS portal_shared.app_config')
+      sql.includes('CREATE TABLE IF NOT EXISTS portal.app_config')
     );
     const loginDdl = PORTAL_SCHEMA_STATEMENTS.find((sql) =>
-      sql.includes('CREATE TABLE IF NOT EXISTS portal_shared.login_config')
+      sql.includes('CREATE TABLE IF NOT EXISTS portal.login_config')
     );
     for (const field of Object.keys(APP_FIELDS) as FieldId[]) {
       expect(appDdl).toContain(FIELDS[field].column);
@@ -135,10 +135,10 @@ describe('结构化字段模型与 DDL', () => {
 
   it('登录配置分表与迁移 SQL 仍覆盖旧 EAV 拆分', () => {
     expect(LOGIN_CONFIG_MIGRATION_SQL).toContain("LIKE 'auth.%'");
-    expect(LOGIN_CONFIG_CLEANUP_SQL).toContain('DELETE FROM portal_shared.app_config');
+    expect(LOGIN_CONFIG_CLEANUP_SQL).toContain('DELETE FROM portal.app_config');
     const migration = buildStructuredConfigMigrationSql();
-    expect(migration.app).toContain('portal_shared.app_config_eav_legacy');
-    expect(migration.login).toContain('portal_shared.login_config_eav_legacy');
+    expect(migration.app).toContain('portal.app_config_eav_legacy');
+    expect(migration.login).toContain('portal.login_config_eav_legacy');
   });
 
   it('加密辅助与字段模型使用同一前缀', () => {

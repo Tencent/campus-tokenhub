@@ -206,12 +206,14 @@ export async function fetchOAuth2UserInfo(input: {
 export async function completeOAuth2Authorization(input: {
   config: OAuth2AuthConfig;
   auth: AppConfig['auth'];
+  /** 占位邮箱域名（`PORTAL_EMAIL_DOMAIN`），认证方不返回邮箱时用于派生 */
+  emailDomain?: string;
   tx: StoredLoginTransaction | null;
   callback: CallbackParams;
   redirectUri: string;
   deps?: OAuth2Deps;
 }): Promise<Identity> {
-  const { config, auth, tx, callback, redirectUri, deps = {} } = input;
+  const { config, auth, emailDomain, tx, callback, redirectUri, deps = {} } = input;
   requireTransaction(tx, callback);
   if (!callback.code) throw new AuthFlowError('code_missing');
 
@@ -224,7 +226,12 @@ export async function completeOAuth2Authorization(input: {
     redirectUri,
   });
   const claims = await loadUserInfo({ config, accessToken });
-  return establishIdentity({ auth, claims, fieldMap: config.fieldMap });
+  return establishIdentity({
+    auth,
+    claims,
+    fieldMap: config.fieldMap,
+    emailDomain,
+  });
 }
 
 /** 适配层入口：标准 OAuth2 授权码。 */
@@ -238,6 +245,7 @@ export const oauth2Adapter: AuthAdapter = {
     completeOAuth2Authorization({
       config: config.auth.oauth2,
       auth: config.auth,
+      emailDomain: config.portal.emailDomain,
       tx,
       callback,
       redirectUri: authCallbackUrl(request),

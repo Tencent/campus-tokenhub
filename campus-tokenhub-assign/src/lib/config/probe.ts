@@ -3,17 +3,18 @@
  *
  * 探测只用「草稿值 + 当前已存值」，不写库、不写日志；失败一律映射成可读中文与稳定 code。
  *
- * 与成员站（member）的差异：统一采买站没有腾讯云 CAM 凭据，因此不存在账户凭据探测，
- * 只剩「计费币种」与「管理员身份是否存在」两项。
+ * 合并后只剩两个分组：网关计费币种（currency）与成员服务的腾讯云凭据（tencent）。
  */
 
 import { POINTS_BASE_CURRENCY, POINTS_PER_YUAN } from '@/lib/portal/points';
+import type { ProbeGroup } from './fields';
 
-export type ProbeGroup = 'currency' | 'admin';
+export type { ProbeGroup };
 
-/** 探测入参只列真正需要的字段 */
+/** 探测入参只列真正需要的字段：腾讯云凭据允许直接用草稿测，不必先保存 */
 export type ProbeDraft = {
-  sub?: string;
+  secretId?: string;
+  secretKey?: string;
 };
 
 export type ProbeOutcome = {
@@ -21,6 +22,17 @@ export type ProbeOutcome = {
   code?: string;
   message?: string;
   detail?: Record<string, unknown>;
+};
+
+export type TencentProbeResult = {
+  root: { nodeId: number; name: string } | null;
+  nodeCount: number;
+  multipleRoots: boolean;
+};
+
+export type TencentProbeInput = {
+  secretId: string;
+  secretKey: string;
 };
 
 const defaultCurrencyProvider = async (): Promise<string | null> => {
@@ -32,24 +44,57 @@ const defaultCurrencyProvider = async (): Promise<string | null> => {
   return config.get('BILLING_CURRENCY') ?? null;
 };
 
+/**
+ * 用给定凭据拉一页部门树，作为「凭据是否可用」的探活。
+ *
+ * 只取一页：探测只需要确认鉴权通过，不需要完整树；完整拉取留给建号流程。
+ */
+const defaultTencentProbe = async ({
+  secretId,
+  secretKey,
+}: TencentProbeInput): Promise<TencentProbeResult> => {
+  const [{ getConfig }, { createOrganizationClient }] = await Promise.all([
+    import('@/lib/config'),
+    import('@/lib/tencent/organization'),
+  ]);
+  const cfg = getConfig();
+  const client = createOrganizationClient({
+    secretId,
+    secretKey,
+    region: cfg.tencentCloud.region,
+    endpoint: cfg.tencentCloud.endpoint,
+  });
+  const { nodes } = await client.describeNodes({ maxPages: 1 });
+  const roots = nodes.filter((node) => node.parentId === 0);
+  const root = roots.reduce<{ nodeId: number; name: string } | null>(
+    (current, node) =>
+      current === null || node.nodeId < current.nodeId
+        ? { nodeId: node.nodeId, name: node.name }
+        : current,
+    null
+  );
+  return { root, nodeCount: nodes.length, multipleRoots: roots.length > 1 };
+};
+
 /** 网关计费币种；读不到返回 null */
 let currencyProvider: () => Promise<string | null> = defaultCurrencyProvider;
 
-/** 管理员身份是否存在；读不到返回 null（未知） */
-let adminLookup: (sub: string) => Promise<boolean | null> = async () => null;
+/** 腾讯云凭据探活；测试注入固定结论，避免真实请求 */
+let tencentProbe: (input: TencentProbeInput) => Promise<TencentProbeResult> =
+  defaultTencentProbe;
 
 export function setProbeDeps(deps: {
   currencyProvider?: () => Promise<string | null>;
-  adminLookup?: (sub: string) => Promise<boolean | null>;
+  tencentProbe?: (input: TencentProbeInput) => Promise<TencentProbeResult>;
 }): void {
   if (deps.currencyProvider) currencyProvider = deps.currencyProvider;
-  if (deps.adminLookup) adminLookup = deps.adminLookup;
+  if (deps.tencentProbe) tencentProbe = deps.tencentProbe;
 }
 
 /** 仅测试用：恢复默认探测依赖 */
 export function resetProbeDeps(): void {
   currencyProvider = defaultCurrencyProvider;
-  adminLookup = async () => null;
+  tencentProbe = defaultTencentProbe;
 }
 
 function readString(draft: ProbeDraft, key: keyof ProbeDraft): string {
@@ -79,32 +124,55 @@ export async function probeCurrency(): Promise<ProbeOutcome> {
   }
 }
 
-/** 管理员身份探测：查不到只提示「未知身份」，不阻止保存 */
-export async function probeAdminIdentity(draft: ProbeDraft = {}): Promise<ProbeOutcome> {
-  const sub = readString(draft, 'sub');
-  if (!sub) {
-    return { ok: false, code: 'invalid_sub', message: '缺少要检测的身份' };
+/**
+ * 腾讯云凭据探测。
+ *
+ * 优先级：草稿里的 SecretId/SecretKey → 当前生效配置。草稿只用于本次探测，
+ * 不写库；对已保存配置的探测结论由接口层写进分组验证状态（含时间戳）。
+ */
+export async function probeTencent(draft: ProbeDraft = {}): Promise<ProbeOutcome> {
+  const draftId = readString(draft, 'secretId');
+  const draftKey = readString(draft, 'secretKey');
+  const hasDraft = Boolean(draftId || draftKey);
+
+  if (hasDraft && (!draftId || !draftKey)) {
+    return {
+      ok: false,
+      code: 'not_configured',
+      message: 'SecretId 与 SecretKey 必须同时填写后才能检测',
+    };
+  }
+
+  const { getConfig } = await import('@/lib/config');
+  const cfg = getConfig();
+
+  const secretId = draftId || cfg.tencentCloud.secretId;
+  const secretKey = draftKey || cfg.tencentCloud.secretKey;
+  if (!secretId || !secretKey) {
+    return {
+      ok: false,
+      code: 'not_configured',
+      message: '请先填写腾讯云 CAM SecretId 与 SecretKey',
+    };
   }
 
   try {
-    const exists = await adminLookup(sub);
-    if (exists === null) {
-      return {
-        ok: true,
-        message: '暂时无法确认该身份是否登录过门户（网关不可用）',
-        detail: { status: 'unknown' },
-      };
-    }
+    const result = await tencentProbe({ secretId, secretKey });
+    const extra = result.multipleRoots ? '（检测到多个根节点，已取编号最小者）' : '';
     return {
       ok: true,
-      message: exists ? undefined : '该身份尚未登录过门户，第一次登录后才会生效',
-      detail: { status: exists ? 'found' : 'unknown' },
+      message: result.root
+        ? `凭据有效：根节点「${result.root.name}」（ID ${result.root.nodeId}），共 ${result.nodeCount} 个节点${extra}`
+        : '凭据有效，但组织下还没有部门节点',
+      detail: { ...result, status: 'ok' },
     };
-  } catch {
+  } catch (error) {
+    const reason = error instanceof Error && error.message ? error.message : '未知错误';
     return {
-      ok: true,
-      message: '暂时无法确认该身份是否登录过门户',
-      detail: { status: 'unknown' },
+      ok: false,
+      code: 'tencent_probe_failed',
+      message: `腾讯云凭据校验失败：${reason}`,
+      detail: { status: 'failed' },
     };
   }
 }

@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * MySQL：`model_routes`。
  */
@@ -123,9 +128,11 @@ export function createMySqlModelRoutesRepository(db: MySqlDatabaseClient): Model
 			try {
 				await conn.beginTransaction();
 				await conn.execute(
+					// 新建路由池默认开启 Provider 粘性（本校定制，与上游差异）：
+					// 初始化向导建出来的路由池在管理台「Provider 粘性」里应默认勾选。
 					`INSERT INTO route_pools
-					 (id, model_id, route_group, name, strategy, status, created_at, updated_at)
-					 VALUES (?, ?, ?, ?, NULL, 'active', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
+					 (id, model_id, route_group, name, strategy, sticky_enabled, status, created_at, updated_at)
+					 VALUES (?, ?, ?, ?, NULL, 1, 'active', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))`,
 					[params.poolId, params.modelId, params.routeGroup, params.poolName]
 				);
 				await conn.execute(

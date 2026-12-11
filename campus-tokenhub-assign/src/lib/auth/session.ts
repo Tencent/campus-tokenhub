@@ -36,6 +36,10 @@ export type SessionIdentity = {
    * 请求期据此判断该会话是否已随「SSO 配齐」而失效（见 `isPasswordSessionAllowed`）。
    */
   loginMethod?: 'password';
+  /** 强制首登改密 */
+  pwdChangeRequired?: boolean;
+  /** 门户会话标识，用于绑定改密票据 */
+  sid?: string;
 };
 
 export type SessionPayload = {
@@ -49,6 +53,8 @@ export type SessionPayload = {
   admin: boolean;
   /** 登录方式；只有引导期账号密码登录的会话带 `password` */
   login_method?: 'password';
+  pwd_change_required?: boolean;
+  sid?: string;
   iat: number;
   exp: number;
 };
@@ -100,6 +106,8 @@ export async function signSession(
     ...(identity.admin === true ? { admin: true } : {}),
     // 只有引导期账号密码登录才写：SSO 会话保持缺席，避免多一个可伪造语义的字段
     ...(identity.loginMethod === 'password' ? { login_method: 'password' } : {}),
+    ...(identity.pwdChangeRequired === true ? { pwd_change_required: true } : {}),
+    ...(identity.sid ? { sid: identity.sid } : {}),
   })
     .setProtectedHeader({ alg: ALG })
     .setIssuedAt(Math.floor(now.getTime() / 1000))
@@ -139,6 +147,8 @@ export async function verifySession(
       admin: payload.admin === true,
       // 严格字面量：只认 'password'，其余（含 'sso' 之类臆造值）当缺席，按 SSO 会话处理
       ...(payload.login_method === 'password' ? { login_method: 'password' as const } : {}),
+      ...(payload.pwd_change_required === true ? { pwd_change_required: true } : {}),
+      ...(typeof payload.sid === 'string' && payload.sid ? { sid: payload.sid } : {}),
       iat: Number(payload.iat),
       exp: Number(payload.exp),
     };

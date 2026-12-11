@@ -11,9 +11,14 @@
  */
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
-import { userModelGrantsTable } from '../../storage/drizzle/schema.pg';
+import {
+	userAuditLogsTable as pgUserAuditLogsTable,
+	userModelGrantsTable,
+} from '../../storage/drizzle/schema.pg';
 import type { GrantKind, ModelDailyGrant } from '../../services/model-grant';
 import { roundGatewayMoney } from '../../lib/money-precision';
+import { buildModelGrantAuditRow } from '../model-grant-audit';
+import { toUserAuditLogDrizzleInsert } from '../user-audit-drizzle-insert';
 
 export type ModelDailyGrantInsert = {
 	id: string;
@@ -30,6 +35,8 @@ export type ModelDailyGrantInsert = {
 	/** 幂等键，与门户领取的 `external_ref` 一致 */
 	externalRef: string;
 	reason?: string | null;
+	/** 触发方（管理端会话 / 集成密钥），写进审计 `actor_id` */
+	actorId?: string | null;
 	createdAt?: string | null;
 };
 
@@ -83,50 +90,69 @@ export async function listActiveModelGrantsForUser(
 
 /**
  * 幂等写入：同 `(user_id, external_ref)` 重放返回 `duplicate`，与钱包加额判重口径一致。
+ *
+ * 首次写入时在同一事务里补一条 `model_grant` 审计（`dedup_key = external_ref`）：
+ * 门户的「已领取 / 近一年累计」只认审计流水，赠送池不写审计会导致领完仍显示可领。
  */
 export async function insertModelDailyGrant(
 	client: PostgresDatabaseClient,
 	input: ModelDailyGrantInsert
 ): Promise<{ status: 'applied' | 'duplicate'; grant: ModelDailyGrant }> {
 	const createdAt = input.createdAt ?? new Date().toISOString();
-	const inserted = await client.drizzle
-		.insert(userModelGrantsTable)
-		.values({
-			id: input.id,
-			userId: input.userId,
-			kind: input.kind,
-			businessDay: input.businessDay,
-			modelIds: [...input.modelIds],
-			granted: String(roundGatewayMoney(input.granted)),
-			spent: '0',
-			expiresAt: input.expiresAt,
-			externalRef: input.externalRef,
-			reason: input.reason ?? null,
-			createdAt,
-		})
-		.onConflictDoNothing({
-			target: [userModelGrantsTable.userId, userModelGrantsTable.externalRef],
-		})
-		.returning();
+	const amount = roundGatewayMoney(input.granted);
 
-	if (inserted.length > 0) {
-		return { status: 'applied', grant: toModelDailyGrant(inserted[0]) };
-	}
+	return client.drizzle.transaction(async (tx) => {
+		const inserted = await tx
+			.insert(userModelGrantsTable)
+			.values({
+				id: input.id,
+				userId: input.userId,
+				kind: input.kind,
+				businessDay: input.businessDay,
+				modelIds: [...input.modelIds],
+				granted: String(amount),
+				spent: '0',
+				expiresAt: input.expiresAt,
+				externalRef: input.externalRef,
+				reason: input.reason ?? null,
+				createdAt,
+			})
+			.onConflictDoNothing({
+				target: [userModelGrantsTable.userId, userModelGrantsTable.externalRef],
+			})
+			.returning();
 
-	const existing = await client.drizzle
-		.select()
-		.from(userModelGrantsTable)
-		.where(
-			and(
-				eq(userModelGrantsTable.userId, input.userId),
-				eq(userModelGrantsTable.externalRef, input.externalRef)
+		if (inserted.length > 0) {
+			const audit = buildModelGrantAuditRow({
+				grantId: input.id,
+				userId: input.userId,
+				kind: input.kind,
+				amount,
+				modelIds: input.modelIds,
+				externalRef: input.externalRef,
+				reason: input.reason,
+				actorId: input.actorId,
+			});
+			// 与赠送行同事务：审计写不进去就不算发放成功，避免账实不符
+			await tx.insert(pgUserAuditLogsTable).values(toUserAuditLogDrizzleInsert(audit, createdAt));
+			return { status: 'applied', grant: toModelDailyGrant(inserted[0]) };
+		}
+
+		const existing = await tx
+			.select()
+			.from(userModelGrantsTable)
+			.where(
+				and(
+					eq(userModelGrantsTable.userId, input.userId),
+					eq(userModelGrantsTable.externalRef, input.externalRef)
+				)
 			)
-		)
-		.limit(1);
-	if (existing.length === 0) {
-		throw new Error(`model grant insert conflicted but row is missing: ${input.externalRef}`);
-	}
-	return { status: 'duplicate', grant: toModelDailyGrant(existing[0]) };
+			.limit(1);
+		if (existing.length === 0) {
+			throw new Error(`model grant insert conflicted but row is missing: ${input.externalRef}`);
+		}
+		return { status: 'duplicate', grant: toModelDailyGrant(existing[0]) };
+	});
 }
 
 /** 事务句柄：与 `client.drizzle.transaction(cb)` 的 cb 参数同型。 */

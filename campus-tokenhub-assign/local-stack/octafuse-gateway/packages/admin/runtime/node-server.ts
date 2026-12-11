@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import next from 'next';
 import { dispatchAdminUiRequest } from '../lib/admin-ui-dispatch';
 import { maybeStartPortalUsageWorker } from '../lib/portal-usage/worker';
+import { maybeStartDepartmentUsageWorker } from '../lib/services/admin/department-usage-worker';
 import { maybeStartRequestContentMaintenanceWorker } from '../lib/request-content/maintenance';
 import {
 	handleAdminNodeRealtimeUpgrade,
@@ -215,6 +216,7 @@ export async function startAdminNodeServer(
 	console.log(`[octafuse-admin] Node listening on http://${displayHost}:${port} (UI + Next API)`);
 	// 门户用量补算（独立模块；PORTAL_USAGE_WORKER=off 可关闭）
 	maybeStartPortalUsageWorker();
+	maybeStartDepartmentUsageWorker();
 	// 正文分区维护（独立模块；REQUEST_CONTENT_MAINTENANCE=off 可关闭）
 	maybeStartRequestContentMaintenanceWorker();
 }

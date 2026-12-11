@@ -450,7 +450,7 @@
   <ul class="notes">
     <li><b>门户从不存学生身份。</b>IdP 返回的 <code>sub</code> 只进会话 Cookie；网关侧的用户 ID 由第 ⑨ 步 get-or-create 拿到，也进 Cookie，不落门户库。</li>
     <li><b>开户失败不阻断登录。</b>第 ⑨ 步失败时降级为「账号开通中」，页面提示、审计记 <code>provision.fail</code>，下次登录自动重试。</li>
-    <li><b>管理员声明在签发时判定。</b>门户按 <code>portal_shared.admins</code> 名单往会话写 <code>admin: true</code>，管理台每次请求再按当前名单复核，撤权不必等会话过期。</li>
+    <li><b>管理员声明在签发时判定。</b>门户按 <code>portal.admins</code> 名单往会话写 <code>admin: true</code>，管理台每次请求再按当前名单复核，撤权不必等会话过期。</li>
     <li><b>首次部署没有 SSO 时</b>可以用 <code>PORTAL_ADMIN_USERNAME/PASSWORD</code> 走账号密码登录完成对接，<code>AUTH_PROVIDER</code> 配齐后自动关闭。</li>
   </ul>
 </section>

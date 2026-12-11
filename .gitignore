@@ -7,6 +7,8 @@ node_modules/
 .codebuddy/marketplace/
 .tmp-oss/
 .tmp-evidence/
+# dev-hmr.sh 的运行产物（日志 / 渲染后的 nginx 配置 / 本地数据目录）
+.tmp-dev/
 .playwright-mcp/
 
 # 一次性评审 / 排查报告：仅本地留档，不入库

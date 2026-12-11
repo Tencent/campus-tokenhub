@@ -3,9 +3,9 @@
 /**
  * 设置页「登录认证」分组。
  *
- * 顺序：部署管理员（账号密码登录）→ SSO 协议 → 协议参数 → 登录限制。
- * 部署管理员放最前：先有能登进来的入口，才谈得上配 SSO。
- * 先选 SSO 协议，只显示当前协议需要的标准协议参数；
+ * 顺序：部署管理员通道 → 用户登录方式（大按钮选择）→ 方式参数 → 登录限制。
+ * 部署管理员放最前：先有能登进来的入口，才谈得上配用户的登录方式。
+ * 先选用户登录方式，下面只显示该方式需要的标准协议参数；
  * OAuth2 额外支持「字段映射」：把 userinfo 里任意字段（支持 `data.user_id` 级联）
  * 映射到门户身份，不写死厂商 claim 名；
  * 最后是通用「登录限制」：开关 + 条件列表，条件之间是「且」，两种协议共用。
@@ -28,6 +28,16 @@ const PROVIDER_LABELS: Record<string, string> = {
   oauth2: 'OAuth2（标准授权码）',
   cas: 'CAS（标准服务票据）',
   wecom: '企业微信（自建应用）',
+  // 值仍是 local（落库口径不变），界面统一叫「账号密码」，避免和「本地部署」混淆
+  local: '账号密码',
+};
+
+/** 每种登录方式的一句话说明：大按钮里的副标题，避免用户只看到技术名词 */
+const PROVIDER_HINTS: Record<string, string> = {
+  local: '门户内直接输账号密码，账号由管理员在网关开设',
+  oauth2: '跳转学校统一认证，标准 OAuth2 授权码流程',
+  cas: '跳转学校统一认证，CAS 服务票据校验',
+  wecom: '企业微信自建应用，扫码或在企微内免密进入',
 };
 
 /** 端点参数：三个 URL + 端点认证方式 / token 携带方式，都是「怎么和 IdP 通信」 */
@@ -140,22 +150,33 @@ export type LoginAuthTabProps = {
 };
 
 /** 当前生效的登录方式说明：解释「登录页为什么长这样」，避免运维误判 */
-function LoginModeNotice({ state }: { state: LoginAuthState }) {
+function LoginModeNotice({ state, provider }: { state: LoginAuthState; provider: string }) {
+  // 选了「账号密码」时，账号密码表单就是正式登录入口，不能再按「救急通道」的口径描述
+  if (provider === 'local') {
+    return (
+      <div className="rounded-card border border-line bg-white px-4 py-3 text-[13px] leading-relaxed text-ink-700">
+        <span className="font-medium">登录方式</span>
+        <span className="mx-1.5 text-ink-300">|</span>
+        账号密码登录 · 登录页直接显示账号密码表单，不跳转学校统一认证
+      </div>
+    );
+  }
+
   const text =
     state.password === 'available'
       ? state.ssoConfigured
-        ? 'SSO 已配置 · 账号密码登录仍可用（救急通道；确认 SSO 调通后可改为「关闭」）'
-        : 'SSO 未配置完成 · 账号密码登录可用（仅用于继续配置）'
+        ? '统一认证已配置 · 部署管理员通道仍开启（救急用；确认学校账号能登录后，把「通道状态」改为「关闭」）'
+        : '统一认证未配置完成 · 目前只能用部署管理员通道进设置页完成配置'
       : state.password === 'disabled_by_switch'
-        ? '账号密码登录已关闭（「账号密码登录」设为「关闭」）'
+        ? state.ssoConfigured
+          ? '统一认证已配置 · 部署管理员通道已关闭'
+          : '统一认证未配置，且部署管理员通道已关闭：当前无人能登录'
         : state.ssoConfigured
-          ? 'SSO 已配置 · 未设置引导账号'
-          : 'SSO 未配置，且未设置 PORTAL_ADMIN_USERNAME / PORTAL_ADMIN_PASSWORD：当前无人能登录';
+          ? '统一认证已配置 · 部署管理员通道未设置账号'
+          : '统一认证未配置，部署管理员通道也没有账号口令：当前无人能登录';
 
-  // 只有两种「需要注意」的状态用琥珀色：引导入口还开着，或者根本没人能登录
-  const warn =
-    state.password === 'available' ||
-    (state.password === 'unconfigured' && !state.ssoConfigured);
+  // 琥珀色只给两种「需要在意的状态」：还没配好统一认证（只能靠这条通道），或通道在本该收口时还开着
+  const warn = !state.ssoConfigured || state.password === 'available';
 
   return (
     <div
@@ -165,7 +186,7 @@ function LoginModeNotice({ state }: { state: LoginAuthState }) {
           : 'border-line bg-white text-ink-700'
       }`}
     >
-      <span className="font-medium">登录方式</span>
+      <span className="font-medium">当前登录状态</span>
       <span className="mx-1.5 text-ink-300">|</span>
       {text}
     </div>
@@ -256,16 +277,23 @@ export function LoginAuthTab({
 
   return (
     <div className="max-w-2xl space-y-5">
-      <LoginModeNotice state={loginState} />
+      <LoginModeNotice state={loginState} provider={provider} />
 
-      {/* 部署管理员：引导期账号密码登录，放在最上面——先有能登进来的入口，才谈得上配 SSO。
-          原来只能靠环境变量，改一次要重启容器；SSO 调通后把它改成 auto/off 即可收口。 */}
-      <div className="space-y-4 border-t border-line pt-4">
-        <h3 className="text-sm font-semibold text-ink-900">部署管理员（账号密码登录）</h3>
-        <p className="text-xs leading-relaxed text-ink-500">
-          用于第一次配置 SSO，以及统一认证临时不可用时救急。
-          默认「自动」不会自动关闭：SSO 参数填齐不等于调得通（密钥错、回调未登记都会失败），
-          确认学校账号能登录之后，再手动改成「关闭」。
+      {/* 部署管理员通道：和下面「登录方式」是两套独立的东西，用卡片 + 角标把它隔开。
+          放在最上面是因为「先有能登进来的入口，才谈得上配登录方式」；
+          原来只能靠环境变量，改一次要重启容器，现在统一在设置页维护。 */}
+      <div className="space-y-4 rounded-card border border-line bg-cream px-4 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-semibold text-ink-900">部署管理员通道</h3>
+          <span className="rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-700">
+            引导 / 救急
+          </span>
+        </div>
+        <p className="text-xs leading-relaxed text-ink-600">
+          这条通道只用部署方自己的账号，不经过学校统一认证，和下面的「登录方式」互不影响：
+          第一次部署还没配好登录方式、或统一认证临时不可用时，靠它进设置页。
+          默认「自动」不会自动关闭——统一认证参数填齐不等于调得通（密钥错、回调未登记都会失败），
+          确认学校账号能登录之后，再把「通道状态」改成「关闭」。
         </p>
         {renderField('localAdminMode')}
         {renderField('localAdminUsername')}
@@ -273,8 +301,10 @@ export function LoginAuthTab({
         {loginState.password === 'available' ? (
           <>
             <p className="text-xs text-ink-500">
-              当前状态：<span className="font-medium text-ink-800">可用</span>
-              {loginState.ssoConfigured ? '（SSO 已配齐，调试通过后可改为「关闭」）' : ''}
+              通道当前状态：<span className="font-medium text-ink-800">可用</span>
+              {loginState.ssoConfigured
+                ? '（统一认证已配置，确认学校账号能登录后可改为「关闭」）'
+                : ''}
             </p>
             {(draft.localAdminMode || 'auto') === 'auto' ? (
               <p className="mt-1 text-xs leading-relaxed text-amber-700">{PASSWORD_LOGIN_RISK_NOTICE}</p>
@@ -282,25 +312,81 @@ export function LoginAuthTab({
           </>
         ) : (
           <p className="text-xs text-ink-500">
-            当前状态：<span className="font-medium text-ink-800">不可用</span>
+            通道当前状态：<span className="font-medium text-ink-800">不可用</span>
             {loginState.password === 'disabled_by_switch'
-              ? '（被设置为「关闭」）'
+              ? '（「通道状态」被设置为「关闭」）'
               : '（还没填账号或密码）'}
           </p>
         )}
       </div>
 
-      <div className="space-y-4 border-t border-line pt-4">
-        <FieldRow label="SSO 协议" hint="先选协议，下面只显示该协议需要的参数">
-          <SelectInput
-            value={provider}
-            onChange={(next) => onChange('provider', next)}
-            options={providerOptions}
-          />
-        </FieldRow>
+      {/* 这一整块的标题：用户（师生）在登录页用哪种方式进来。
+          用大按钮直接选，避免藏在下拉里看不全；选完下面才显示该方式需要的参数。 */}
+      <div className="space-y-3 border-t border-line pt-4">
+        <div>
+          <h3 className="text-base font-semibold text-ink-900">用户登录方式</h3>
+          <p className="mt-1 text-xs leading-relaxed text-ink-500">
+            师生在登录页用哪种方式进来；选完后，下面只显示该方式需要的参数。
+          </p>
+        </div>
+        <div role="radiogroup" aria-label="用户登录方式" className="grid gap-2 sm:grid-cols-2">
+          {providerOptions.map((option) => {
+            const checked = option.value === provider;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                onClick={() => onChange('provider', option.value)}
+                className={`rounded-control border px-4 py-3 text-left transition ${
+                  checked
+                    ? 'border-brand-orange bg-brand-orange-soft ring-2 ring-brand-orange/25'
+                    : 'border-line bg-white hover:border-ink-300'
+                }`}
+              >
+                <span
+                  className={`block text-sm font-medium ${checked ? 'text-ink-900' : 'text-ink-800'}`}
+                >
+                  {option.label}
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                  {PROVIDER_HINTS[option.value] ?? ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {fieldErrors.provider ? (
+          <p role="alert" className="text-xs text-danger">
+            {fieldErrors.provider}
+          </p>
+        ) : null}
       </div>
 
-      {provider === 'wecom' ? null : (
+      {/* 账号密码登录不经过任何 IdP，因此没有协议参数可填：
+          这里只说明账号从哪来，避免误以为「没配完」又去填 OAuth2 端点。 */}
+      {provider === 'local' ? (
+        <div className="space-y-3 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold text-ink-900">账号密码登录</h3>
+          <p className="text-xs leading-relaxed text-ink-500">
+            登录页直接显示账号密码表单，不跳转学校统一认证，所以不需要填写任何 SSO 参数。
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-ink-700">
+            <li>
+              师生账号在网关管理台「用户」页新建或批量导入：用户名即登录名，初始口令由管理员设置。
+            </li>
+            <li>账号首次登录会被要求修改初始口令；同一 IP 15 分钟内连续输错 5 次会临时锁定。</li>
+            <li>
+              上方的「部署管理员通道」只是部署方自己的引导账号，与这里给师生用的账号互不影响，可继续保留或关闭。
+            </li>
+            <li>「管理员角色同步」与「登录限制」只对 SSO 登录生效，账号密码登录按网关账号直接放行。</li>
+            <li>切换回 OAuth2 / CAS / 企业微信后，原先填写的参数仍然保留，不会被清空。</li>
+          </ul>
+        </div>
+      ) : null}
+
+      {provider === 'wecom' || provider === 'local' ? null : (
         <div className="space-y-4 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink-900">
             {provider === 'cas' ? 'CAS 参数' : 'OAuth2 端点'}
@@ -374,8 +460,9 @@ export function LoginAuthTab({
       ) : null}
 
       {/* 企微自建应用身份没有角色字段、且 snsapi_base 下企业成员均可登录；
-          这两块通用配置在 wecom 下不显示（oauth2 / cas 保留）。 */}
-      {provider === 'wecom' ? null : (
+          账号密码登录不走 IdP，既没有角色也没有可校验的声明字段。
+          这两块通用配置在 wecom / local 下不显示（oauth2 / cas 保留）。 */}
+      {provider === 'wecom' || provider === 'local' ? null : (
       <>
       <div className="space-y-4 border-t border-line pt-4">
         <h3 className="text-sm font-semibold text-ink-900">管理员角色同步</h3>

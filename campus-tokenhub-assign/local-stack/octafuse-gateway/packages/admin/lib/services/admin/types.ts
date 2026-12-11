@@ -45,6 +45,9 @@ export type AdminUserCreateInput = {
 	 * 因此调用方（例如门户每次登录都发的开户请求）不必担心覆盖管理员后来调整的值。
 	 */
 	rate_limit?: unknown;
+	/** 部门路径；本地导入默认自动建，SSO 开户只匹配 */
+	department_path?: string | null;
+	department_match_only?: boolean;
 };
 
 export type AdminUserUpdateInput = {

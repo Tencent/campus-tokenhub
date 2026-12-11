@@ -8,6 +8,7 @@ import type { ActivityOverview, ActivityView } from '@/lib/activities/types';
 
 type ClaimResponse = {
   error?: string;
+  code?: string;
   status?: 'applied' | 'duplicate';
   points?: number;
   amount_yuan?: number;
@@ -74,6 +75,23 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [pending, busyId]);
 
+  /** 本地先把卡片置为已领，避免刷新回来之前还能再点一次 */
+  function markClaimed(view: ActivityView): void {
+    setViews((prev) =>
+      prev.map((item) =>
+        item.id === view.id
+          ? {
+              ...item,
+              state: 'claimed',
+              disabled: true,
+              buttonLabel: activityButtonLabel(item, 'claimed'),
+              statusLabel: activityStatusLabel(item, 'claimed'),
+            }
+          : item
+      )
+    );
+  }
+
   async function claim(view: ActivityView): Promise<void> {
     if (busyId) return;
     setBusyId(view.id);
@@ -86,6 +104,15 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
         body: JSON.stringify({ activityId: view.id }),
       });
       const body = (await response.json().catch(() => ({}))) as ClaimResponse;
+
+      // 409「本周期已领」也要落到已领状态：并发点两次或页面状态过期时，
+      // 只弹错误会让按钮继续可点，学生就会反复撞同一个提示
+      if (!response.ok && body.code === 'activity_already_claimed') {
+        markClaimed(view);
+        setNotice(`${view.title} 这个周期已经领过了，额度不会重复发放。`);
+        router.refresh();
+        return;
+      }
       if (!response.ok) throw new Error(body.error ?? '领取失败，请稍后重试');
 
       if (body.status === 'duplicate') {
@@ -95,19 +122,7 @@ export function ActivityRewards({ overview }: { overview: ActivityOverview }) {
         setNotice(`已到账 ${formatPoints(points)} 算力值。`);
       }
 
-      setViews((prev) =>
-        prev.map((item) =>
-          item.id === view.id
-            ? {
-                ...item,
-                state: 'claimed',
-                disabled: true,
-                buttonLabel: activityButtonLabel(item, 'claimed'),
-                statusLabel: activityStatusLabel(item, 'claimed'),
-              }
-            : item
-        )
-      );
+      markClaimed(view);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '领取失败');

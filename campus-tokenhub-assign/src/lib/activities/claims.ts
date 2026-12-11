@@ -3,8 +3,9 @@
  *
  * 防重复领取的核心在网关：加额接口 `POST /api/admin/users/:id/wallet/credit` 用
  * `external_ref` 作为幂等键（`user_audit_logs.dedup_key`，同用户唯一），
- * 同一周期重放只会返回 `duplicate`，不会重复加钱。门户不另存领取记录，
- * 一律以网关审计流水为准，避免两份数据对不上。
+ * 按模型赠送接口 `POST /api/admin/users/:id/model-grants` 用
+ * `user_model_grants (user_id, external_ref)` 判重；两者都会写一条 `user_audit_logs`。
+ * 门户不另存领取记录，一律以网关审计流水为准，避免两份数据对不上。
  */
 
 import { GatewayError, getGatewayClient, type GatewayClient } from '@/lib/gateway/client';
@@ -12,7 +13,14 @@ import type { GatewayListResponse } from '@/lib/gateway/types';
 import { claimExternalRef, parseClaimRef, pointsToYuan } from './rules';
 import type { TokenActivityConfig } from './types';
 
-/** 一次活动发放（来自 `user_audit_logs` 的 wallet_credit 行） */
+/**
+ * 活动领取会落成的审计事件：钱包加额（`wallet_credit`）与按模型赠送池（`model_grant`）。
+ *
+ * 只看 `wallet_credit` 会漏掉「每日赠送 / 限定模型」这类领取，导致领完卡片仍显示可领。
+ */
+const CLAIM_EVENT_TYPES = ['wallet_credit', 'model_grant'] as const;
+
+/** 一次活动发放（`user_audit_logs` 里 wallet_credit / model_grant 的发放行） */
 export type ActivityClaimRecord = {
   externalRef: string;
   activityId: string;
@@ -61,8 +69,10 @@ export function toActivityClaim(raw: RawAuditLog): ActivityClaimRecord | null {
 }
 
 /**
- * 读该用户的加额流水（最多 100 条，网关单页上限）。
+ * 读该用户的领取流水（每类事件最多 100 条，网关单页上限）。
  *
+ * 两类事件各查一次再合并：钱包加额与按模型赠送池分属不同接口，
+ * 只读其中一类会让另一类活动的「已领取」标记丢失。
  * 只用来渲染「已领取 / 近一年累计」，读失败不影响领取：接口侧还会再查一次，
  * 真正兜底的是网关幂等键。
  */
@@ -71,14 +81,28 @@ export async function listActivityClaims(
   client: GatewayClient = getGatewayClient(),
   pageSize = 100
 ): Promise<ActivityClaimRecord[]> {
-  const response = await client.admin<GatewayListResponse<RawAuditLog>>(
-    `/api/admin/users/${encodeURIComponent(userId)}/audit-logs`,
-    { query: { event_type: 'wallet_credit', page_size: pageSize } }
+  const responses = await Promise.all(
+    CLAIM_EVENT_TYPES.map((eventType) =>
+      client.admin<GatewayListResponse<RawAuditLog>>(
+        `/api/admin/users/${encodeURIComponent(userId)}/audit-logs`,
+        { query: { event_type: eventType, page_size: pageSize } }
+      )
+    )
   );
 
-  return (response?.data ?? [])
-    .map(toActivityClaim)
-    .filter((claim): claim is ActivityClaimRecord => claim !== null);
+  const seen = new Set<string>();
+  const claims: ActivityClaimRecord[] = [];
+  for (const response of responses) {
+    for (const raw of response?.data ?? []) {
+      const claim = toActivityClaim(raw);
+      if (!claim || seen.has(claim.externalRef)) continue;
+      seen.add(claim.externalRef);
+      claims.push(claim);
+    }
+  }
+
+  // 网关按各自事件类型分页返回，合并后按领取时间倒序，保证「近一年累计」取到最近的记录
+  return claims.sort((a, b) => (b.claimedAt ?? '').localeCompare(a.claimedAt ?? ''));
 }
 
 export type ActivityCreditResult = {

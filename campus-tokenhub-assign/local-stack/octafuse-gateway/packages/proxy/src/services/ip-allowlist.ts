@@ -6,7 +6,8 @@
  *
  * 语义：
  * - 只在「已通过 API Key 鉴权」的模型接口上校验，`/v1/me`、`/v1/models` 不拦；
- * - 命中拒绝时返回 403 `gateway.ip_restricted`，并打一条带 IP 与 keyId 的告警日志；
+ * - 命中拒绝时返回 403 `gateway.ip_restricted`，`error` 文案回显被拦截的来源 IP，
+ *   同时打一条带 IP 与 keyId 的告警日志；
  * - 客户端 IP 取 `cf-connecting-ip` → `x-real-ip` → `x-forwarded-for` 首段，
  *   与 `routes/oauth-server.ts` 的取法保持一致。
  *
@@ -87,6 +88,15 @@ export function clientIpFromHeaders(headers: {
 		headers.forwardedFor?.split(',')[0]?.trim(),
 	];
 	return candidates.find((value) => value && isIP(value) !== 0) ?? '';
+}
+
+/**
+ * 403 拒绝文案：回显被拦截的来源 IP。
+ *
+ * 用户多在校内 NAT 后面，自己并不知道出口 IP；不带这条，用户报障时只能凭猜。
+ */
+export function ipRestrictedMessage(ip: string): string {
+	return `Access from this IP is not allowed: ${ip || 'unknown'}`;
 }
 
 type ConfigReader = { systemConfig: { getConfig(key: string): Promise<string | null | undefined> } };

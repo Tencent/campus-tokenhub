@@ -77,12 +77,12 @@ PORTAL_ADMIN_LOGIN=auto
 
 ## 4. 登录方式（可选）
 
-登录协议在「设置 → 登录认证」选，四选一：`oauth2` / `cas` / `wecom`（企业微信）/ `local`（本地账号）。
+登录协议在「设置 → 登录认证」选，四选一：`oauth2` / `cas` / `wecom`（企业微信）/ `local`（账号密码）。
 
 - **不接 SSO、也不建本地账号**：直接用引导账号登录，跳过本节。
 - **接 SSO**：改 `deploy/init/010-login-config.sql` 顶部「学校对接参数」（provider / 端点 / client_id），`portal-seed` 建库后写入；`client_secret` 只能在启动后到设置页填一次。
 - **企业微信**：填 CorpID / AgentID / 应用 Secret，授权范围留空即 `snsapi_base`。
-- **本地账号**：账号在网关管理台「用户」页建或 CSV 导入，登录页变成账号 + 口令，首次登录需改密（`/account/password`）。
+- **账号密码**：账号在网关管理台「用户」页建或 CSV 导入，登录页变成账号 + 口令，首次登录需改密（`/account/password`）。
 - 回调地址：`http://localhost:3000/tokenhub/portal/api/auth/callback`，需登记到 IdP 白名单。CAS 需要学校把 `localhost` 加进 service 白名单；加不了就先不接，上线再用正式域名验。
 
 ## 5. 启动门户
@@ -92,7 +92,51 @@ npm ci
 npm run dev:local     # http://localhost:3000/tokenhub/portal
 ```
 
-本地 profile 已把成员模式设为 `mock`（`MEMBER_ACCOUNT_PROVIDER=mock` + `PORTAL_ALLOW_LOCAL_MOCK=1`），不用腾讯云凭据也能走通成员入口。
+成员链路只对接真实腾讯云接口（没有本地 mock）：本地要跑成员入口，在「设置 → 成员组织」填一套真实 CAM 凭据即可；不填则该模式不可见，采买侧不受影响。
+
+### 5.1 完整链路：门户 + 网关都本地热更新，nginx 仍占 8088
+
+只想改代码、不想每次 `docker compose build` 时用这条链路。它把**门户与管理台/网关进程都放到宿主机**，
+nginx 保留容器形态占 8088，反向转发到本机端口。入口与线上一致（`/tokenhub/...`），所以
+Cookie 路径（`/tokenhub`）、管理台入口、学生端接入地址全都对得上，不用改任何前缀配置。
+
+```bash
+./scripts/dev-hmr.sh          # 或 npm run dev:hmr；前台运行，Ctrl+C 停
+./scripts/dev-hmr.sh supervise   # 守护模式：进程掉线/链路退出后自动重建（tmux 里跑这个）
+./scripts/dev-hmr.sh status
+./scripts/dev-hmr.sh stop     # 只停本地链路，Postgres 容器保持
+./scripts/dev-hmr.sh restore  # 停本地链路并恢复 docker 全栈
+```
+
+拓扑与热更新范围：
+
+| 入口（nginx 8088） | 转发到 | 进程 | 改代码 |
+| --- | --- | --- | --- |
+| `/tokenhub/portal/**` | 本机 3000 | `next dev`（turbopack） | 门户 `src/` 即时生效 |
+| `/tokenhub/admin/**` | 本机 8789（剥前缀） | `tsx packages/admin/runtime/node-server.ts` | 服务端代码自动重启；**UI 需手动重建 ui-dist** |
+| `/tokenhub/**` | 本机 8790（剥 `/tokenhub`） | `tsx packages/proxy` | 自动重启 |
+
+要点：
+
+- nginx 配置不是另抄一份：每次启动从 `deploy/nginx.conf.template` 渲染，只把三个后端地址换成
+  `host.docker.internal:<本机端口>`，location / 转发头 / SSE 超时与线上完全一致。
+- 网关 proxy 在宿主机用 **8790**（8787 常被其它本地代理占用），端口在脚本里固定，不要改。
+- 管理台 UI 是 Vite 静态产物，前缀在构建期注入；脚本会检查 `ui-dist/ui-version.json` 的
+  `publicPath` 是否等于 `/tokenhub/admin`，不一致就自动重建一次。之后改 `packages/admin/ui/**`
+  要自己重建：`cd local-stack/octafuse-gateway && ADMIN_UI_PUBLIC_PATH=/tokenhub/admin npm run build:ui -w @octafuse/admin`。
+- 这条链路会先 `docker compose stop` 掉 portal / gateway-admin / gateway-proxy / nginx，
+  只留 postgres。**期间别在别的终端跑 `docker compose up`**：容器会把 8790 的映射抢回去
+  （IPv4 走容器、IPv6 走本地进程，现象是网关代码改了不生效），脚本启动时会检测并报错。
+- 运行产物（日志 / pid / 渲染后的 nginx 配置 / 本地数据目录）放在**项目根** `.tmp-dev/`，
+  **不能**放在门户目录 `campus-tokenhub-assign/` 里：`next dev` 监听该目录，日志每写一行就算
+  「源码变更」→ 整页 reload → 又产生日志，页面会无限刷新（现象：骨架屏一直闪，nginx 侧每秒
+  一套 `_next/static` 304 + 新的 `_next/hmr` 101 + 页面 GET）。
+- 页面仍然反复刷新（dev 侧整页 reload 循环）时按顺序查：① 门户目录里有没有别的文件在被持续写；
+  ② 清门户的 `.next` —— `DEV_HMR_RESET_CACHE=1 ./scripts/dev-hmr.sh`。`.next` 里是 production
+  build 产物时 `next dev` 复用它会死循环，脚本现在会自动把它挪到 `.tmp-dev/next-prod-build`。
+- 需要长期挂着时用 `supervise`（建议放 tmux）：每 15 秒检查 3000/8789/8790 是否有本地进程在服务，
+  掉线（被别人 kill、或别的会话 `docker compose up` 抢端口）就清场重建；脚本自身退出也会重来。
+  停止用 `tmux kill-session -t tokenhub-dev`（Ctrl+C 只会让守护循环重开一轮）。
 
 ## 6. 自检
 

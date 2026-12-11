@@ -56,7 +56,8 @@ export async function createAdminModelDailyGrant(
 	repos: GatewayRepositories,
 	userId: string,
 	body: ModelDailyGrantRequest,
-	now: Date = new Date()
+	now: Date = new Date(),
+	actorId: string | null = null
 ): Promise<{ status: 'applied' | 'duplicate'; grant: ModelDailyGrant }> {
 	const amount = roundGatewayMoney(Number(body.amount));
 	if (!Number.isFinite(amount) || amount <= 0) {
@@ -90,6 +91,7 @@ export async function createAdminModelDailyGrant(
 		expiresAt,
 		externalRef,
 		reason,
+		actorId,
 	});
 }
 

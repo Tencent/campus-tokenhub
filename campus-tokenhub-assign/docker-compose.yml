@@ -212,6 +212,8 @@ services:
       #   PORTAL_COOKIE_DOMAIN：留空 = host-only（同域最安全）；跨子域才设父域
       PORTAL_COOKIE_PATH: ${PORTAL_COOKIE_PATH:-}
       PORTAL_COOKIE_DOMAIN: ${PORTAL_COOKIE_DOMAIN:-}
+      # 占位邮箱域名：认证方不返回真实邮箱时，开户邮箱派生成「外部用户ID@该域名」；留空 = school.local
+      PORTAL_EMAIL_DOMAIN: ${PORTAL_EMAIL_DOMAIN:-}
       # 引导期账号密码登录：只在 SSO 必填项未配齐时可用（见 README「首次部署没有 SSO 时」）。
       # 留空 = 不启用；env_file 已经会带上这三项，这里显式列出是为了 `docker compose config` 能直接看到。
       PORTAL_ADMIN_USERNAME: ${PORTAL_ADMIN_USERNAME:-}

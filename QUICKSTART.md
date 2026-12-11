@@ -73,7 +73,7 @@ grep -E '^(PUBLIC_BASE_URL|POSTGRES_PASSWORD|SESSION_SECRET|CONFIG_ENCRYPTION_KE
 
 登录参数不写 env：支持 OAuth2 / CAS / 企业微信 / 本地账号四种协议。前三种可由 `portal-seed` 从 `campus-tokenhub-assign/deploy/init/010-login-config.sql` 写入初始值（只补空值、不覆盖），本地账号直接在设置页选、到网关管理台建号；`client_secret` 只能部署后在设置页填一次。
 
-成员自购模式另需腾讯云 CAM 凭据（`MEMBER_ACCOUNT_PROVIDER` + `TENCENTCLOUD_SECRET_ID/KEY`，或部署后在「成员组织」页填）。不配则该模式不可见，统一采买不受影响。
+成员自购模式只对接真实腾讯云 organization 接口：在「设置 → 成员组织」填 CAM 凭据（或部署前设 `TENCENTCLOUD_SECRET_ID/KEY`）后该模式才可用。不配则该模式不可见，统一采买不受影响。
 
 ---
 
@@ -139,7 +139,7 @@ Cookie 从浏览器开发者工具复制（`/api/auth/login` 默认关闭，账�
 | health 的 `gateway` 为 false | 集成密钥缺失、示例值或权限不足：`docker compose logs gateway-admin`，重新签发 Key 后重启 portal |
 | 管理台 401 | `ADMIN_UI_PUBLIC_PATH` 与门户前缀不一致，或会话密钥不一致 |
 | 接入指南显示 `/v1/...` 或 `localhost:8790` | `NEXT_PUBLIC_PROXY_BASE` 没配或配成容器内地址，改完 `--build` |
-| 成员模式不出现 | 缺 `MEMBER_ACCOUNT_PROVIDER` 或腾讯云凭据 |
+| 成员模式不出现 | 未填腾讯云 CAM 凭据（设置 → 成员组织） |
 | 构建失败 | `docker compose build <服务名>` 看完整输出，不要改 Dockerfile 绕开 |
 
 ---

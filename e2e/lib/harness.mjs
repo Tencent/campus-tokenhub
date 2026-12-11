@@ -57,8 +57,10 @@ function pick(options, flag, envName, fallback) {
 /**
  * 目标地址解析。
  *
- * 默认按项目根 docker-compose 的形态：单端口 8088 + 两站前缀。
- * 线上或多机部署时用 --origin 指域名，或分别用 --portal / --member / --gateway 覆盖。
+ * 默认按项目根 docker-compose 的形态：单端口 8088 + 门户前缀。
+ * 线上或多机部署时用 --origin 指域名，或用 --portal / --gateway 覆盖。
+ * 单一应用合并后没有独立成员站：--member / E2E_MEMBER_BASE 仅作兼容开关，
+ * 默认与门户同基址（/tokenhub/portal），成员相关用例通过模式切换进入。
  */
 export function resolveTargets(options = {}) {
   const origin = trimSlash(pick(options, 'origin', 'E2E_ORIGIN', 'http://127.0.0.1:8088'));
@@ -66,7 +68,8 @@ export function resolveTargets(options = {}) {
   // 门户挂在 /portal 时，网关前缀就是它的上级目录
   const gatewayFallback = /\/portal$/.test(portal) ? portal.replace(/\/portal$/, '') : `${origin}/tokenhub`;
   const gateway = trimSlash(pick(options, 'gateway', 'E2E_GATEWAY_BASE', gatewayFallback));
-  const member = trimSlash(pick(options, 'member', 'E2E_MEMBER_BASE', `${origin}/tokenhub/member`));
+  // 成员模式与统一采买共用同一个门户基址；旧的独立成员站前缀已由 nginx 302 映射
+  const member = trimSlash(pick(options, 'member', 'E2E_MEMBER_BASE', portal));
   const rawCookie = pick(options, 'cookie', 'E2E_SESSION_COOKIE', '').trim();
   const cookie = rawCookie && !rawCookie.includes('=') ? `${SESSION_COOKIE}=${rawCookie}` : rawCookie;
   const timeout = Number(pick(options, 'timeout', 'E2E_TIMEOUT_MS', '15000')) || 15_000;
@@ -233,7 +236,7 @@ export async function runSuite({ title, description, targets, cases }) {
   console.log(bold(title));
   if (description) console.log(dim(description));
   console.log(dim(`门户 ${targets.portal}`));
-  console.log(dim(`成员站 ${targets.member}`));
+  console.log(dim(`成员模式 ${targets.member}`));
   console.log(dim(`网关 ${targets.gateway}`));
   if (!targets.cookie) console.log(dim('会话 Cookie：未提供（已登录检查将跳过）'));
   console.log('');

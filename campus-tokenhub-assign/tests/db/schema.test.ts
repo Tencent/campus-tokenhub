@@ -8,22 +8,19 @@ import {
   SETTINGS_TABLE,
   ownSchema,
   ownTable,
-  sharedSchema,
-  sharedTable,
   tables,
 } from '@/lib/config/tables';
 
-describe('数据层 schema 常量（assign 侧）', () => {
+describe('数据层 schema 常量（合并后单 portal）', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it('共享层固定为 portal_shared，本侧固定为 portal_assign', () => {
-    expect(sharedSchema()).toBe('portal_shared');
-    expect(ownSchema()).toBe('portal_assign');
+  it('schema 固定为 portal', () => {
+    expect(ownSchema()).toBe('portal');
   });
 
-  it('共享层六张表全部带 portal_shared 前缀', () => {
+  it('六张共享表全部带 portal 前缀', () => {
     const shared = [
       ADMINS_TABLE,
       APP_CONFIG_TABLE,
@@ -33,24 +30,24 @@ describe('数据层 schema 常量（assign 侧）', () => {
       CONFIG_AUDIT_TABLE,
     ];
     for (const name of shared) {
-      expect(name.startsWith('portal_shared.')).toBe(true);
+      expect(name.startsWith('portal.')).toBe(true);
     }
   });
 
-  it('tables() 产出共享六表 + 本侧 activity_configs', () => {
+  it('tables() 产出全部业务表且都在 portal 下', () => {
     const all = tables();
-    expect(all.admins).toBe('portal_shared.admins');
-    expect(all.appConfig).toBe('portal_shared.app_config');
-    expect(all.loginConfig).toBe('portal_shared.login_config');
-    expect(all.settings).toBe('portal_shared.settings');
-    expect(all.sessionRevocations).toBe('portal_shared.session_revocations');
-    expect(all.configAudit).toBe('portal_shared.config_audit');
-    expect(all.activityConfigs).toBe('portal_assign.activity_configs');
+    expect(all.admins).toBe('portal.admins');
+    expect(all.appConfig).toBe('portal.app_config');
+    expect(all.loginConfig).toBe('portal.login_config');
+    expect(all.settings).toBe('portal.settings');
+    expect(all.sessionRevocations).toBe('portal.session_revocations');
+    expect(all.configAudit).toBe('portal.config_audit');
+    expect(all.activityConfigs).toBe('portal.activity_configs');
+    expect(all.memberApplications).toBe('portal.member_applications');
   });
 
-  it('本侧表名拼接走 ownTable，不写死 schema', () => {
-    expect(ownTable('anything')).toBe('portal_assign.anything');
-    expect(sharedTable('anything')).toBe('portal_shared.anything');
+  it('表名拼接走 ownTable，不写死 schema', () => {
+    expect(ownTable('anything')).toBe('portal.anything');
   });
 
   it('环境变量不能改变 schema 名（防止运行期配置与静态 DDL 不一致）', async () => {
@@ -58,8 +55,7 @@ describe('数据层 schema 常量（assign 侧）', () => {
     vi.stubEnv('PORTAL_SHARED_SCHEMA', 'hacked');
     vi.resetModules();
     const mod = await import('@/lib/config/tables');
-    expect(mod.sharedSchema()).toBe('portal_shared');
-    expect(mod.ownSchema()).toBe('portal_assign');
+    expect(mod.ownSchema()).toBe('portal');
   });
 });
 

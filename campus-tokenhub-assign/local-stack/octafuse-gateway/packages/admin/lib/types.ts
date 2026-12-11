@@ -610,6 +610,8 @@ export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   message?: string;
+  /** 业务错误码（如 `local_credentials_missing`），前端按码分支时使用。 */
+  code?: string;
   count?: number;
   total?: number;
   page?: number;

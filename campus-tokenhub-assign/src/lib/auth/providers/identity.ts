@@ -9,6 +9,7 @@
 import type { AppConfig, OAuth2FieldMap } from '@/lib/config';
 import type { Identity } from './types';
 import { AuthFlowError } from './types';
+import { placeholderEmail } from '../placeholder-email';
 
 /** claims 里可能承载单个值或数组；数组按顺序取第一个非空项 */
 export function claim(claims: Record<string, unknown>, names: readonly string[]): string {
@@ -81,6 +82,7 @@ const SCHOOL_CODE_CLAIMS = [
   'tenantId',
 ] as const;
 const ROLE_CLAIMS = ['roles', 'role', 'role_list', 'roleList', 'authorities', 'groups'] as const;
+const DEPARTMENT_CLAIMS = ['department', 'department_name', 'departmentName', 'dept', 'org_unit', 'orgUnit'] as const;
 
 /** 解析后的身份字段：既是 Identity 的来源，也是登录限制的取值池 */
 export type MappedClaims = {
@@ -90,6 +92,7 @@ export type MappedClaims = {
   schoolCode: string;
   schoolName: string;
   roles: string[];
+  department: string;
 };
 
 /** 按 `.` 逐层取值，支持数组下标（如 `data.members.0.id`） */
@@ -171,20 +174,25 @@ export function resolveMappedClaims(
     schoolCode: pick(map.schoolCode, SCHOOL_CODE_CLAIMS),
     schoolName: pick(map.schoolName, SCHOOL_NAME_CLAIMS),
     roles,
+    department: pick(map.department, DEPARTMENT_CLAIMS),
   };
 }
 
-/** 身份来自 IdP：sub 必填；邮箱缺失时用 sub 派生，避免网关开户拿到空邮箱 */
+/**
+ * 身份来自 IdP：sub 必填；邮箱缺失时用 `外部用户 ID @ 邮箱域名` 派生，
+ * 避免网关开户拿到空邮箱（域名由 `PORTAL_EMAIL_DOMAIN` 配置，默认 `school.local`）。
+ */
 export function identityFromClaims(
   claims: Record<string, unknown>,
-  fieldMap?: Partial<OAuth2FieldMap>
+  fieldMap?: Partial<OAuth2FieldMap>,
+  emailDomain?: string
 ): Identity {
-  return toIdentity(resolveMappedClaims(claims, fieldMap));
+  return toIdentity(resolveMappedClaims(claims, fieldMap), emailDomain);
 }
 
-function toIdentity(mapped: MappedClaims): Identity {
+function toIdentity(mapped: MappedClaims, emailDomain?: string): Identity {
   if (!mapped.subject) throw new AuthFlowError('identity_invalid', '身份信息缺少用户标识');
-  const email = mapped.email || `${mapped.subject.replace(/[:@\s/]+/g, '-')}@school.local`;
+  const email = mapped.email || placeholderEmail(mapped.subject, emailDomain);
   const name = mapped.name || mapped.subject;
   return {
     sub: mapped.subject,
@@ -193,6 +201,7 @@ function toIdentity(mapped: MappedClaims): Identity {
     ...(mapped.schoolName ? { schoolName: mapped.schoolName } : {}),
     // 角色只在存在时挂上：不改变既有身份的字段形状（老单测/日志都按四字段比对）
     ...(mapped.roles.length > 0 ? { roles: mapped.roles } : {}),
+    ...(mapped.department ? { department: mapped.department } : {}),
   };
 }
 
@@ -269,8 +278,10 @@ export function establishIdentity(input: {
   auth: AppConfig['auth'];
   claims: Record<string, unknown>;
   fieldMap?: Partial<OAuth2FieldMap>;
+  /** 占位邮箱域名（`PORTAL_EMAIL_DOMAIN`），留空用默认 `school.local` */
+  emailDomain?: string;
 }): Identity {
   const mapped = resolveMappedClaims(input.claims, input.fieldMap);
   assertLoginRestriction(input.auth, input.claims, mapped);
-  return toIdentity(mapped);
+  return toIdentity(mapped, input.emailDomain);
 }

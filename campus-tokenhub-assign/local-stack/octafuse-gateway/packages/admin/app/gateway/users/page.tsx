@@ -15,9 +15,12 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 import { AdaptiveFilterGroup } from '@/components/adaptive-filter-group';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { buildUserCreatePayload } from './user-detail-form';
+import { DepartmentTreeSidebar } from './department-tree-sidebar';
+import { UserImportDialog } from './user-import-dialog';
+import { ImportRecordsDialog } from './import-records-dialog';
 import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import { useRouter } from '@/ui/navigation';
+import { useRouter, useSearchParams } from '@/ui/navigation';
 import {
   PlusIcon,
   XMarkIcon,
@@ -28,7 +31,7 @@ import {
   AdjustmentsHorizontalIcon,
 } from '@heroicons/react/24/outline';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
-import { readApiJson } from '@/lib/api-json';
+import { readApiJson, readJson } from '@/lib/api-json';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { summarizeChargedCostFactors } from '@/lib/summarize-charged-cost-factors';
 import { summarizeMetadata } from '@/lib/summarize-metadata';
@@ -151,8 +154,13 @@ export default function GatewayUsersPage() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [isLoading, setIsLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showImportRecords, setShowImportRecords] = useState(false);
   const [createForm, setCreateForm] = useState({
     email: '',
+    username: '',
+    initial_password: '',
+    department_path: '',
     external_system: '',
     external_user_id: '',
     budget_max: '',
@@ -173,6 +181,8 @@ export default function GatewayUsersPage() {
     setFactorsViewUser(null)
   );
   const requestSequence = useRef(0);
+  const searchParams = useSearchParams();
+  const departmentId = searchParams.get('department_id') ?? '';
   const { currency: billingCurrency } = useBillingCurrency();
   const { formatDateTime, formatDate, formatTime } = useGatewayDateTime();
 
@@ -192,6 +202,11 @@ export default function GatewayUsersPage() {
       if (filterExternalUserId.trim())
         params.append('external_user_id', filterExternalUserId.trim());
       if (filterStatus) params.append('status', filterStatus);
+      if (departmentId) {
+        // 选中部门固定含子部门，不再暴露开关
+        params.append('department_id', departmentId);
+        params.append('include_descendants', '1');
+      }
       params.append('sort', sortKey);
       params.append('order', sortDir);
 
@@ -217,6 +232,7 @@ export default function GatewayUsersPage() {
     filterExternalSystem,
     filterExternalUserId,
     filterStatus,
+    departmentId,
     sortKey,
     sortDir,
     tCommon,
@@ -243,6 +259,9 @@ export default function GatewayUsersPage() {
   const openCreate = () => {
     setCreateForm({
       email: '',
+      username: '',
+      initial_password: '',
+      department_path: '',
       external_system: '',
       external_user_id: '',
       budget_max: '',
@@ -303,11 +322,29 @@ export default function GatewayUsersPage() {
 
   return (
     <div className="admin-content-workspace content-tone-accounts min-w-0 p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <DepartmentTreeSidebar />
+        <div className="min-w-0 flex-1">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <AdminPageTitle>{t('title')}</AdminPageTitle>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">{t('subtitle')}</p>
         </div>
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowImportRecords(true)}
+          className="inline-flex items-center gap-2 h-9 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+        >
+          {t('importRecords')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowImport(true)}
+          className="inline-flex items-center gap-2 h-9 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+        >
+          {t('importUsers')}
+        </button>
         <button
           type="button"
           onClick={openCreate}
@@ -316,10 +353,11 @@ export default function GatewayUsersPage() {
           <PlusIcon className="h-4 w-4" />
           {t('newUser')}
         </button>
+        </div>
       </div>
 
-      <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 flex flex-wrap items-end gap-3">
-        <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
+      <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 flex-1 basis-64 sm:max-w-md">
           <MagnifyingGlassIcon
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
@@ -333,7 +371,7 @@ export default function GatewayUsersPage() {
               setPage(1);
             }}
             placeholder={t('filters.emailPlaceholder')}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 outline-none placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
         </div>
         <select
@@ -343,7 +381,7 @@ export default function GatewayUsersPage() {
             setFilterStatus(event.target.value);
             setPage(1);
           }}
-          className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
+          className="h-10 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-600 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
         >
           <option value="">{t('ui.allStatuses')}</option>
           {statusFilterOptions
@@ -357,66 +395,68 @@ export default function GatewayUsersPage() {
         <AdaptiveFilterGroup
           label={t('ui.moreFilters')}
           activeCount={[filterExternalSystem, filterExternalUserId].filter(Boolean).length}
+          inlineClassName="flex flex-wrap items-center gap-2 sm:border-l sm:border-gray-200 sm:pl-3"
         >
           {([
             { label: t('filters.externalSystem'), value: filterExternalSystem, set: setFilterExternalSystem, placeholder: t('filters.externalSystemPlaceholder') },
             { label: t('filters.externalUserId'), value: filterExternalUserId, set: setFilterExternalUserId, placeholder: t('filters.externalUserIdPlaceholder') },
           ]).map(field => (
-            <label key={field.label} className="admin-identity-field block space-y-2 text-xs text-gray-500">
-              {field.label}
-              <input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder}
-                className="block h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-100" />
+            <label key={field.label} className="admin-identity-field">
+              <span className="admin-identity-field-label">{field.label}</span>
+              <input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder} />
             </label>
           ))}
         </AdaptiveFilterGroup>
-        <div className="ml-auto flex items-center gap-2">
-          <select
-            aria-label={t('ui.sort')}
-            value={sortKey}
-            onChange={(event) => {
-              setSortKey(event.target.value as UserListSortKey);
-              setPage(1);
-            }}
-            className="h-10 max-w-48 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
-          >
-            {(
-              [
-                'created_at',
-                'budget_spent',
-                'budget_max',
-                'budget_base',
-                'budget_reset_at',
-                'wallet_granted',
-                'wallet_spent',
-              ] as const
-            ).map((key) => (
-              <option key={key} value={key}>
-                {t(`ui.sortOptions.${key}`)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => {
-              setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
-              setPage(1);
-            }}
-            aria-label={t(sortDir === 'asc' ? 'ui.ascending' : 'ui.descending')}
-            title={t(sortDir === 'asc' ? 'ui.ascending' : 'ui.descending')}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500"
-          >
-            <ArrowsUpDownIcon className="h-4 w-4" aria-hidden />
-          </button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="h-10 shrink-0 rounded-lg px-2.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+            >
+              {tCommon('clearFilters')}
+            </button>
+          )}
+          <div className="flex shrink-0 items-stretch">
+            <select
+              aria-label={t('ui.sort')}
+              value={sortKey}
+              onChange={(event) => {
+                setSortKey(event.target.value as UserListSortKey);
+                setPage(1);
+              }}
+              className="h-10 max-w-48 rounded-l-lg border border-r-0 border-gray-200 bg-white pl-3 pr-2 text-sm text-gray-600 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
+            >
+              {(
+                [
+                  'created_at',
+                  'budget_spent',
+                  'budget_max',
+                  'budget_base',
+                  'budget_reset_at',
+                  'wallet_granted',
+                  'wallet_spent',
+                ] as const
+              ).map((key) => (
+                <option key={key} value={key}>
+                  {t(`ui.sortOptions.${key}`)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+                setPage(1);
+              }}
+              aria-label={t(sortDir === 'asc' ? 'ui.ascending' : 'ui.descending')}
+              title={t(sortDir === 'asc' ? 'ui.ascending' : 'ui.descending')}
+              className="flex h-10 w-10 items-center justify-center rounded-r-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
+            >
+              <ArrowsUpDownIcon className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
         </div>
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="text-xs text-gray-500 hover:text-gray-900"
-          >
-            {tCommon('clearFilters')}
-          </button>
-        )}
       </section>
 
       {listError && (
@@ -738,6 +778,18 @@ export default function GatewayUsersPage() {
         )}
       </div>
 
+      <UserImportDialog
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        onImported={() => void fetchUsers()}
+        onOpenRecords={() => {
+          setShowImport(false);
+          setShowImportRecords(true);
+        }}
+      />
+
+      <ImportRecordsDialog open={showImportRecords} onClose={() => setShowImportRecords(false)} />
+
       {showCreate && (
         <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
           <div
@@ -786,13 +838,57 @@ export default function GatewayUsersPage() {
                 <input
                   id="create-user-email"
                   type="email"
-                  required
-                  aria-required="true"
+                  required={!createForm.username.trim()}
+                  aria-required={!createForm.username.trim()}
                   autoComplete="email"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   placeholder="user@example.com"
+                />
+              </div>
+              <div>
+                <label htmlFor="create-user-username" className="block text-sm font-medium text-gray-700 mb-1">
+                  {t('fields.username')}{' '}
+                  <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                </label>
+                <input
+                  id="create-user-username"
+                  type="text"
+                  autoComplete="off"
+                  value={createForm.username}
+                  onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                  placeholder="student01"
+                />
+              </div>
+              <div>
+                <label htmlFor="create-user-initial-password" className="block text-sm font-medium text-gray-700 mb-1">
+                  {t('fields.initialPassword')}{' '}
+                  <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                </label>
+                <input
+                  id="create-user-initial-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={createForm.initial_password}
+                  onChange={(e) => setCreateForm({ ...createForm, initial_password: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                  placeholder="8–128 个字符，至少两类字符"
+                />
+              </div>
+              <div>
+                <label htmlFor="create-user-department" className="block text-sm font-medium text-gray-700 mb-1">
+                  {t('fields.departmentPath')}{' '}
+                  <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                </label>
+                <input
+                  id="create-user-department"
+                  type="text"
+                  value={createForm.department_path}
+                  onChange={(e) => setCreateForm({ ...createForm, department_path: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                  placeholder="计算机学院/软件工程系"
                 />
               </div>
               <details className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
@@ -1111,6 +1207,8 @@ export default function GatewayUsersPage() {
             </div>
           );
         })()}
+        </div>
+      </div>
     </div>
   );
 }

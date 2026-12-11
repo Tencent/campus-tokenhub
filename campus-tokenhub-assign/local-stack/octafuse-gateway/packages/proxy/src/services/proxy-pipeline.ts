@@ -9,6 +9,7 @@
  * 记账路径：dispatch → outcome → buildAccountingEvent → sink.flush（默认直接 recordUsage）。
  */
 import type { Context } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
 import { sumModelGrantRemaining } from './model-grant-charge';
 import type { Env } from '../app';
@@ -25,8 +26,9 @@ import { createPostgresRequestContentRepository } from '@octafuse/core/db/postgr
 import { createContentSink, type ContentSink } from './accounting/content-sink';
 import { buildCapturedContent } from './content-capture/extract';
 import { resolveContentMaxChars } from './content-capture/limits';
-import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-codes';
+import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE, type GatewayErrorCodeValue } from './gateway-error-codes';
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
+import { recordUsage } from './usage-tracker';
 import { resolveModelRouting } from './resolve-model-route-group';
 import { resolveRoutesForSurface, type RouteResult } from './model-router';
 import {
@@ -73,12 +75,26 @@ export type PipelineDispatchContext<TBody> = {
 	context: Context<AuthedEnv>;
 };
 
+/**
+ * 请求体字段级校验结果：非 null 表示不合法，由流水线在**网关侧**返回 400，
+ * 同时仍写一条 `status=error` 的请求日志（不打上游、不扣费）。
+ */
+export type RequestValidationError = {
+	message: string;
+	code?: GatewayErrorCodeValue;
+};
+
 export interface ProxyEndpointSpec<TBody> {
 	requestProtocol: Extract<UpstreamProtocol, 'openai' | 'anthropic' | 'gemini'>;
 	requestOperation: string;
 	strategyCapability: string;
 	logTag: string;
 	parseRequest: (c: Context<AuthedEnv>) => Promise<PipelineParseResult<TBody> | Response>;
+	/**
+	 * 解析通过、模型已解析后的字段级校验（如 Chat 的 `messages`）。
+	 * 返回非 null 时网关侧直接 400，仍会写一条 error 请求日志，但绝不打上游。
+	 */
+	validateRequest?: (body: TBody) => RequestValidationError | null;
 	dispatch: (ctx: PipelineDispatchContext<TBody>) => Promise<ProxyResult>;
 	accounting: ProxyEndpointAccounting<TBody>;
 	afterRoutesResolved?: (
@@ -256,6 +272,71 @@ function getContentSink(repos: GatewayRepositories): ContentSink | null {
 	return sink;
 }
 
+/**
+ * 本地拒绝（未出网关）也要留痕：写一条 `status=error` 的请求日志，
+ * `provider_id=gateway`、金额与 token 均为 0，与熔断短路同一形状。
+ *
+ * 为什么不是「不写日志」：参数不对是使用者最常遇到的问题，日志页只留一片空白，
+ * 管理员与用户都无法自查；而写日志又绝不能扣费或计入上游延迟，所以单独走这条路径。
+ */
+function recordLocalRejectionLog(
+	c: Context<AuthedEnv>,
+	repos: GatewayRepositories,
+	apiKey: ApiKeyContext,
+	input: {
+		baseModelId: string;
+		modelName: string;
+		requestBodyForLog: string | null;
+		requestProtocol: UpstreamProtocol;
+		requestOperation: string;
+		status: ContentfulStatusCode;
+		code: GatewayErrorCodeValue;
+		message: string;
+		startMs: number;
+		timing: RequestTimingCollector;
+	}
+): Response {
+	const requestLogId = allocateRequestLogId();
+	const latencyMs = Date.now() - input.startMs;
+	input.timing.markGatewayComplete();
+	scheduleBackgroundWork(
+		c,
+		recordUsage(repos, {
+			requestLogId,
+			api_key_id: apiKey.keyId,
+			user_id: apiKey.userId,
+			user_email: apiKey.userEmail,
+			ingress_host: apiKey.ingressHost ?? null,
+			model_id: input.baseModelId,
+			provider_id: 'gateway',
+			model_name: input.modelName,
+			request_body: input.requestBodyForLog,
+			request_protocol: input.requestProtocol,
+			request_operation: input.requestOperation,
+			upstream_protocol: input.requestProtocol,
+			upstream_operation: input.requestOperation,
+			usage: EMPTY_USAGE,
+			user_charged_cost_factors_json: apiKey.chargedCostFactors,
+			request_started_at_ms: input.startMs,
+			route_group: 'default',
+			status: 'error',
+			latency_ms: latencyMs,
+			timing: input.timing.snapshot(),
+			error_message: input.message,
+			suppress_error_alert: true,
+		}).catch((err) => {
+			console.error(
+				'[Gateway] local rejection recordUsage failed',
+				err instanceof Error ? err.message : String(err)
+			);
+		})
+	);
+	return withGatewayRequestIdHeader(
+		gatewayErrorJson(c, { status: input.status, code: input.code, message: input.message }),
+		requestLogId
+	);
+}
+
 export async function runProxyPipeline<TBody>(
 	c: Context<AuthedEnv>,
 	spec: ProxyEndpointSpec<TBody>
@@ -303,6 +384,26 @@ export async function runProxyPipeline<TBody>(
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
+	const nameForLog = modelDisplayName(model, baseModelId);
+	const requestBodyForLog = spec.accounting.requestBodyForLog(body);
+
+	// 字段级校验放在预算与选路之前：参数不对就是 400，不该先被余额/路由挡住，
+	// 但仍要写一条 error 请求日志（不扣费、不打上游）。
+	const invalidRequest = spec.validateRequest?.(body);
+	if (invalidRequest) {
+		return recordLocalRejectionLog(c, repos, apiKey, {
+			baseModelId,
+			modelName: nameForLog,
+			requestBodyForLog,
+			requestProtocol: spec.requestProtocol,
+			requestOperation: spec.requestOperation,
+			status: 400,
+			code: invalidRequest.code ?? GatewayErrorCode.invalidRequest,
+			message: invalidRequest.message,
+			startMs: start,
+			timing,
+		});
+	}
 
 	// 赠送额度按模型限定：周期/永久都为 0 时，只有「该模型」有可用赠送才放行，
 	// 否则「只给 A 送了额度」的用户去调 B 会被放行并透支。
@@ -375,8 +476,6 @@ export async function runProxyPipeline<TBody>(
 		);
 	}
 
-	const nameForLog = modelDisplayName(model, baseModelId);
-	const requestBodyForLog = spec.accounting.requestBodyForLog(body);
 	const circuitBlocked = maybeBlockUserModelCircuit(c, repos, apiKey, {
 		baseModelId,
 		modelNameForLog: nameForLog,

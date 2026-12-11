@@ -52,9 +52,8 @@ import {
 } from '@/lib/departments/store';
 import {
 	createLocalUser,
-	importLocalUsers,
-	type LocalUserImportRow,
 } from '@/lib/services/admin/local-users-service';
+import { registerUserImportRoutes } from './users-import-routes';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
 
 export const adminUsersRoutes = new Hono<AdminEnv>();
@@ -62,6 +61,8 @@ export const adminUsersRoutes = new Hono<AdminEnv>();
 adminUsersRoutes.use('*', requireAdminPrincipal);
 
 registerLocalCredentialRoutes(adminUsersRoutes);
+// 必须在 `/:id` 之前注册：模板与导入的路径都落在 `/users` 这一层
+registerUserImportRoutes(adminUsersRoutes);
 
 adminUsersRoutes.get('/', async (c) => {
 	try {
@@ -131,25 +132,6 @@ adminUsersRoutes.post('/', async (c) => {
 		);
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to create user');
-	}
-});
-
-adminUsersRoutes.post('/import', async (c) => {
-	let body: { rows?: LocalUserImportRow[] };
-	try {
-		body = (await c.req.json()) as { rows?: LocalUserImportRow[] };
-	} catch {
-		return jsonErr(c, 400, 'Invalid JSON body');
-	}
-	try {
-		const results = await importLocalUsers(
-			c.get('repositories'),
-			body.rows ?? [],
-			c.get('principal').id
-		);
-		return c.json({ success: true as const, results });
-	} catch (error) {
-		return handleAdminRouteError(c, error, 'Failed to import users');
 	}
 });
 
@@ -433,7 +415,13 @@ adminUsersRoutes.post('/:id/model-grants', async (c) => {
 		return jsonErr(c, 400, 'Invalid JSON body');
 	}
 	try {
-		const data = await createAdminModelDailyGrant(c.get('repositories'), c.req.param('id'), body);
+		const data = await createAdminModelDailyGrant(
+			c.get('repositories'),
+			c.req.param('id'),
+			body,
+			new Date(),
+			c.get('principal').id
+		);
 		return c.json(
 			normalizeApiTimeFields({
 				success: true as const,

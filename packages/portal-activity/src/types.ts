@@ -9,11 +9,11 @@
 export type ActivitySite = 'assign' | 'member';
 
 /** 登录方式：SSO 取 `adapter.kind`，引导期账密固定 `password` */
-export type LoginMethod = 'oauth2' | 'cas' | 'wecom' | 'password';
+export type LoginMethod = 'oauth2' | 'cas' | 'wecom' | 'password' | 'local';
 
 /** 一条登录事件的业务字段（站点与时间由 recorder 补齐） */
 export type LoginEventInput = {
-  /** 身份唯一标识（external_user_id），两站同源 */
+  /** 身份唯一标识（external_user_id），双模式同源 */
   sub: string;
   name?: string | null;
   email?: string | null;

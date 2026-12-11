@@ -9,6 +9,16 @@ import { appPath } from '@/lib/paths';
 import { signSession } from './session';
 import { claimFirstAdminOnLogin, syncAdminRolesOnLogin, withAdminClaim } from './admin';
 import { getConfig } from '@/lib/config';
+import type { ModeConfig } from '@/lib/config/fields';
+import {
+  isSharedPath,
+  modeForPath,
+  modeHome,
+  parseMode,
+  resolveLandingMode,
+  type PortalMode,
+} from '@/lib/portal/modes';
+import { readModePreference } from '@/lib/portal/mode-cookie';
 import type { Identity } from './providers/types';
 
 export type ProvisionOutcome =
@@ -36,7 +46,8 @@ async function provisionSafely(
 
 export async function establishSession(
   identity: Identity,
-  provision?: Provisioner
+  provision?: Provisioner,
+  extra?: { pwdChangeRequired?: boolean; sid?: string }
 ): Promise<string> {
   const { octafuseUserId, gatewayName } = await provisionSafely(identity, provision);
   // 全新部署（名单为空）时，首个合法登录者自动成为管理员。
@@ -53,6 +64,50 @@ export async function establishSession(
       name: gatewayName || identity.name,
       schoolName: identity.schoolName,
       octafuseUserId,
+      pwdChangeRequired: extra?.pwdChangeRequired,
+      sid: extra?.sid,
+    })
+  );
+}
+
+/**
+ * 登录成功后的偏好写入决策。
+ *
+ * - 目标路径能直接确定模式（`/members`、`/overview`）→ 写入该模式；
+ * - 共享页（`/settings`）→ 保留既有合法偏好，不覆盖；偏好已失效时才写回落值；
+ * - 没有目标路径 → 按 `resolveLandingMode()` 的落地模式写入。
+ */
+export type LoginModePreference = { mode: PortalMode; persist: boolean };
+
+export function resolveLoginModePreference(input: {
+  next?: string | null;
+  cookie?: string | null;
+  modes?: ModeConfig;
+}): LoginModePreference {
+  const nextMode = modeForPath(input.next ?? '');
+  if (nextMode) return { mode: nextMode, persist: true };
+
+  const preference = parseMode(readModePreference(input.cookie ?? null));
+  const mode = resolveLandingMode({ preference, modes: input.modes });
+
+  // 共享页：用户已经明确选过模式时，登录只沿用，不把偏好改写成 mode_default。
+  // `mode === preference` 说明偏好仍处于开启状态；偏好失效时 resolveLandingMode 已回落。
+  if (isSharedPath(input.next ?? '') && preference && mode === preference) {
+    return { mode, persist: false };
+  }
+
+  return { mode, persist: true };
+}
+
+/** 登录页/站点入口的默认落地首页：只在 `resolveLandingMode()` 一处决定。 */
+export function loginLandingHome(input: {
+  cookie?: string | null;
+  modes?: ModeConfig;
+}): string {
+  return modeHome(
+    resolveLandingMode({
+      preference: readModePreference(input.cookie ?? null),
+      modes: input.modes,
     })
   );
 }
@@ -61,8 +116,7 @@ export async function establishSession(
  * 登录后跳转目标只允许站内相对路径，防开放重定向。
  * `//evil.com`、`https://evil.com`、反斜杠变形统一回落到 `fallback`。
  *
- * `fallback` 默认 `/overview`（统一采买首页）。门户有双模式后，登录入口会传入
- * 当前模式首页（`/members`），让「上次停在成员自购」的用户登录后直接落到成员账号；
+ * `fallback` 由调用方传入 `loginLandingHome()` 的结果（落地模式首页）；
  * 显式合法的 `next` 永远优先。
  */
 export function sanitizeNextPath(

@@ -43,6 +43,8 @@ export function getAdminAuthorizationDecision(method: string, pathname: string):
 	if (/^\/admin\/users\/[^/]+\/(?:keys|oauth-access-tokens)(?:\/|$)/.test(pathname)) {
 		return readOrWrite(normalizedMethod, 'user_keys');
 	}
+	if (pathname.startsWith('/admin/departments')) return readOrWrite(normalizedMethod, 'users');
+	if (pathname.startsWith('/admin/local-auth')) return readOrWrite(normalizedMethod, 'users');
 	if (pathname.startsWith('/admin/users')) return readOrWrite(normalizedMethod, 'users');
 	if (pathname.startsWith('/admin/keys') || pathname.startsWith('/admin/oauth-access-tokens')) {
 		return readOrWrite(normalizedMethod, 'user_keys');

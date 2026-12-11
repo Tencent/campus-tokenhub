@@ -10,8 +10,8 @@
  *   5. 运行期配置：改 loginSubtitle → 读回 → 还原
  *   6. 运营活动配置：追加一个测试活动 → 读回 → 还原
  *   7. 管理员名单：添加 → 读回 → 移除
- *   8. 成员站配置写入（跨站共享同一份配置）
- *   9. 成员站申请单据（默认关闭，需 --with-member-application）
+ *   8. 成员配置写入（同一门户、同一份配置）
+ *   9. 成员申请单据（默认关闭，需 --with-member-application）
  *
  * 用法：
  *   node e2e/write.mjs                          # 默认读 campus-tokenhub-assign/.env.dual 的引导账号
@@ -52,7 +52,7 @@ const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0', '[::1]'
 
 /** 写入用例的第一道防线：默认只允许打本机 */
 function assertLocalTargets() {
-  const remote = [targets.portal, targets.member]
+  const remote = [...new Set([targets.portal, targets.member])]
     .map((url) => new URL(url).hostname)
     .filter((host) => !LOCAL_HOSTS.has(host));
   if (remote.length === 0) return;
@@ -438,32 +438,32 @@ const cases = [
   },
   {
     id: 'W9',
-    name: '成员站配置写入（跨站共享）',
+    name: '成员配置写入（同一门户）',
     run: async (ctx) => {
       if (!ctx.cookie) skip('未登录（W2 未通过）');
       const field = 'footerContact';
       const read = async () => {
         const res = await ctx.http(ctx.member('/api/portal/settings'));
         if (res.status === 401) {
-          throw Object.assign(new Error('成员站不认这份会话（HTTP 401）'), {
+          throw Object.assign(new Error('门户不认这份会话（HTTP 401）'), {
             hint: '两站 SESSION_SECRET / PORTAL_COOKIE_PATH 不一致，跨站会话互认没生效',
           });
         }
-        expectStatus(res, 200, '读取成员站配置');
-        return jsonOf(res, '读取成员站配置');
+        expectStatus(res, 200, '读取成员配置');
+        return jsonOf(res, '读取成员配置');
       };
 
       const before = await read();
       const original = before.values?.[field];
-      const marker = `E2E 成员站 ${new Date().toISOString().slice(11, 19)}`;
+      const marker = `E2E 成员模式 ${new Date().toISOString().slice(11, 19)}`;
       try {
         const put = await ctx.http(ctx.member('/api/portal/settings'), {
           method: 'PUT',
           body: { values: { [field]: marker }, clear: [] },
         });
-        expectStatus(put, 200, '写成员站配置');
+        expectStatus(put, 200, '写成员配置');
         const after = await read();
-        need(after.values?.[field] === marker, `成员站写入后读回不一致（实际「${String(after.values?.[field])}」）`);
+        need(after.values?.[field] === marker, `成员配置写入后读回不一致（实际「${String(after.values?.[field])}」）`);
       } finally {
         const restoreBody =
           typeof original === 'string'
@@ -471,17 +471,17 @@ const cases = [
             : { values: {}, clear: [field] };
         const restore = await ctx.http(ctx.member('/api/portal/settings'), { method: 'PUT', body: restoreBody });
         if (restore.status !== 200) {
-          throw Object.assign(new Error(`还原成员站 ${field} 失败：HTTP ${restore.status}`), {
+          throw Object.assign(new Error(`还原成员配置 ${field} 失败：HTTP ${restore.status}`), {
             hint: `原值：${typeof original === 'string' ? original : '（未显式配置，应 clear）'}`,
           });
         }
       }
-      return `${field} 成员站写入 → 读回 → 还原`;
+      return `${field} 成员配置写入 → 读回 → 还原`;
     },
   },
   {
     id: 'W10',
-    name: '成员站申请单据：提交 → 读回 → 驳回',
+    name: '成员申请单据：提交 → 读回 → 驳回',
     enabled: () => options['with-member-application'] === true,
     skipReason: '默认关闭（会留下一条 rejected 记录）：需要时加 --with-member-application',
     run: async (ctx) => {
@@ -520,7 +520,7 @@ const cases = [
       });
       if (reject.status === 503) {
         throw Object.assign(new Error('单据已提交但审核接口不可用，单据留在 pending'), {
-          hint: `请到成员站「审核」页驳回 id=${app.id}（备注：E2E 自动用例）`,
+          hint: `请到门户「成员审核」页驳回 id=${app.id}（备注：E2E 自动用例）`,
         });
       }
       expectStatus(reject, 200, '驳回申请');

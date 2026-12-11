@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { utcApiToZonedInput } from '@/lib/business-timezone-client';
 import { API_KEY_BUDGET_AUDIT_EVENT_TYPES } from '@/lib/types';
 import { ACTOR_KINDS, DEFAULT_EVENTS, auditQuery, readAuditFilters } from './audit-log-query';
 
 test('default hides per-request charges in API queries but omits defaults from URLs', () => {
   const filters = readAuditFilters('', 'Asia/Shanghai');
   assert.deepEqual(filters.events, DEFAULT_EVENTS);
-  assert.match(utcApiToZonedInput(filters.range.start_date, 'Asia/Shanghai'), /T00:00$/);
+  // 默认看数窗口是滚动最近 7 天（按日历减 7 天，跨夏令时可能差 1 小时）。
+  assert.equal(filters.range.preset, '7d');
+  const startMs = Date.parse(`${filters.range.start_date.replace(' ', 'T')}Z`);
+  const endMs = Date.parse(`${filters.range.end_date.replace(' ', 'T')}Z`);
+  assert.ok(Math.abs(endMs - startMs - 7 * 86_400_000) <= 2 * 3_600_000);
   assert.equal(auditQuery(filters, 'url').has('event_type'), false);
-  assert.equal(auditQuery(filters, 'api').getAll('event_type').length, 8);
+  assert.equal(
+    auditQuery(filters, 'api').getAll('event_type').length,
+    API_KEY_BUDGET_AUDIT_EVENT_TYPES.filter((type) => type !== 'usage_charge').length
+  );
   assert.equal(auditQuery(filters, 'api').getAll('event_type').includes('usage_charge'), false);
 });
 test('all events and usage-only scopes retain their meaning on reload', () => {

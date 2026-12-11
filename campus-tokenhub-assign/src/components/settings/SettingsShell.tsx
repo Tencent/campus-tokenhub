@@ -19,6 +19,7 @@ import {
   type ConfigField,
   type SettingsGroup,
 } from '@/lib/config/fields';
+import { REQUIRED_PERMISSION_IDS } from '@/lib/config/parse';
 import {
   ColorInput,
   FieldRow,
@@ -49,6 +50,7 @@ const STATUS_CLASS: Record<string, string> = {
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'school', label: '首页配置' },
   { key: 'quota', label: '额度与限流' },
+  { key: 'member', label: '成员组织' },
   { key: 'auth', label: '登录认证' },
 ];
 
@@ -75,6 +77,15 @@ const PERMISSION_LABELS: Record<number, string> = {
 
 function withClearField(prev: ConfigField[], field: ConfigField): ConfigField[] {
   return prev.includes(field) ? prev : [...prev, field];
+}
+
+/** 草稿里的权限 ID 是逗号分隔字符串；必选项（1、2）不允许取消 */
+function parsePermissionIds(raw: string): number[] {
+  return raw
+    .split(',')
+    .map((item) => Number(item.trim()))
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .sort((a, b) => a - b);
 }
 
 function toDraft(initial: SettingsPayload): Draft {
@@ -112,7 +123,6 @@ export function SettingsShell({
   const [clearKeys, setClearKeys] = useState<ConfigField[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const [applyingRateLimit, setApplyingRateLimit] = useState(false);
   const [overwriteRateLimit, setOverwriteRateLimit] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ConfigField, string>>>({});
   const [probing, setProbing] = useState(false);
@@ -124,6 +134,8 @@ export function SettingsShell({
   const hasChanges =
     dirty.size > 0 ||
     clearKeys.length > 0 ||
+    // 勾了「同时刷新已配置限流的用户」也是一次待执行的动作：只勾选不改字段也要能保存
+    overwriteRateLimit ||
     Object.values(secretDraft).some((value) => value.trim().length > 0);
 
   const set = (field: ConfigField, value: string) => {
@@ -156,20 +168,35 @@ export function SettingsShell({
     });
   };
 
+  /** 财务权限多选：必选项固定勾选，其余按草稿增删 */
+  const togglePermission = (id: number) => {
+    if ((REQUIRED_PERMISSION_IDS as readonly number[]).includes(id)) return;
+    const current = new Set(parsePermissionIds(draft['tencentPermissionIds'] ?? ''));
+    if (current.has(id)) current.delete(id);
+    else current.add(id);
+    set('tencentPermissionIds', [...current].sort((a, b) => a - b).join(', '));
+  };
+
   /**
-   * 探测网关计费币种（统一采买站只剩这一个外部依赖）。
+   * 外部依赖探活：腾讯云 CAM 凭据。
    *
-   * 只在用户点按钮时触发：结论由服务端记进分组验证状态，刷新后徽标同步。
+   * 只在用户点按钮时触发：结论由服务端记进分组验证状态（含时间戳），刷新后徽标同步。
+   * 允许直接用未保存的草稿凭据试一次，失败不会改写已保存配置的状态。
+   * 网关计费币种由网关写死 CNY（额度也按「元」展示），不再需要探测。
    */
-  async function runProbe(group: 'currency'): Promise<void> {
+  async function runProbe(): Promise<void> {
     setProbing(true);
     setProbe(null);
     try {
-      const draft = {};
+      const draftPayload: { secretId?: string; secretKey?: string } = {};
+      const secretId = secretDraft.tencentSecretId?.trim();
+      const secretKey = secretDraft.tencentSecretKey?.trim();
+      if (secretId) draftPayload.secretId = secretId;
+      if (secretKey) draftPayload.secretKey = secretKey;
       const response = await fetch(appPath('/api/portal/settings/probe'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ group, draft }),
+        body: JSON.stringify({ group: 'tencent', draft: draftPayload }),
       });
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -178,28 +205,21 @@ export function SettingsShell({
           root?: { nodeId: number; name: string };
           nodeCount?: number;
           multipleRoots?: boolean;
-          currency?: string;
         };
       };
       if (!response.ok) {
         setProbe({ kind: 'error', text: body.error ?? '探测失败，请稍后重试' });
         return;
       }
-      if (group === 'currency') {
-        const currency = body.detail?.currency ?? 'CNY';
-        setProbe({
-          kind: 'ok',
-          text: body.message ?? `网关计费币种为 ${currency}，默认额度按该币种填写`,
-        });
-        return;
-      }
       const root = body.detail?.root;
       const extra = body.detail?.multipleRoots ? '（检测到多个根节点，已取编号最小者）' : '';
       setProbe({
         kind: 'ok',
-        text: root
-          ? `凭据有效：根节点「${root.name}」（ID ${root.nodeId}），共 ${body.detail?.nodeCount ?? 0} 个节点${extra}`
-          : '凭据有效',
+        text:
+          body.message ??
+          (root
+            ? `凭据有效：根节点「${root.name}」（ID ${root.nodeId}），共 ${body.detail?.nodeCount ?? 0} 个节点${extra}`
+            : '凭据有效'),
       });
     } catch {
       setProbe({ kind: 'error', text: '网络异常，请稍后重试' });
@@ -227,40 +247,6 @@ export function SettingsShell({
       router.refresh();
     } catch {
       setMessage({ kind: 'error', text: '网络异常，请稍后重试' });
-    }
-  }
-
-  /** 把默认限流补写到存量用户：只补没有限流的，已配置的跳过。 */
-  async function applyDefaultRateLimit(): Promise<void> {
-    setApplyingRateLimit(true);
-    setMessage(null);
-    try {
-      const response = await fetch(appPath('/api/portal/settings/apply-default-rate-limit'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ overwrite: overwriteRateLimit }),
-      });
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        updated?: number;
-        overwritten?: number;
-        skipped?: number;
-        failed?: number;
-      };
-      if (!response.ok) {
-        setMessage({ kind: 'error', text: body.error ?? '补写失败，请稍后重试' });
-        return;
-      }
-      const parts = [`已写入 ${body.updated ?? 0} 个用户`];
-      if (body.overwritten) parts.push(`其中覆盖 ${body.overwritten} 个已有配置`);
-      if (body.skipped) parts.push(`跳过 ${body.skipped} 个（已配置限流）`);
-      if (body.failed) parts.push(`失败 ${body.failed} 个`);
-      setMessage({ kind: 'ok', text: parts.join('，') });
-      router.refresh();
-    } catch {
-      setMessage({ kind: 'error', text: '网络异常，请稍后重试' });
-    } finally {
-      setApplyingRateLimit(false);
     }
   }
 
@@ -294,12 +280,15 @@ export function SettingsShell({
       const response = await fetch(appPath('/api/portal/settings'), {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ values, clear: [...clear] }),
+        // 勾了「同时刷新已配置限流的用户」就一并写网关：不需要再点第二个按钮
+        body: JSON.stringify({ values, clear: [...clear], overwriteRateLimit }),
       });
 
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
         login_closed?: boolean;
+        rate_limit?: { updated?: number; overwritten?: number; failed?: number };
+        rate_limit_error?: string;
       };
       if (!response.ok) {
         setMessage({ kind: 'error', text: body.error ?? '保存失败，请稍后重试' });
@@ -316,7 +305,26 @@ export function SettingsShell({
       setSecretDraft({});
       setClearKeys([]);
       setDirty(new Set());
-      setMessage({ kind: 'ok', text: '已保存，新配置立即生效（多副本部署最迟 30 秒）' });
+
+      if (body.rate_limit_error) {
+        // 配置已落库，只是批量写网关没成功：保留勾选，管理员再点一次保存即可重试
+        setMessage({
+          kind: 'error',
+          text: `配置已保存，但刷新存量用户失败：${body.rate_limit_error}`,
+        });
+        router.refresh();
+        return;
+      }
+
+      setOverwriteRateLimit(false);
+      if (body.rate_limit) {
+        const parts = [`已保存，并刷新 ${body.rate_limit.updated ?? 0} 个存量用户的限流`];
+        if (body.rate_limit.overwritten) parts.push(`其中覆盖 ${body.rate_limit.overwritten} 个已有配置`);
+        if (body.rate_limit.failed) parts.push(`失败 ${body.rate_limit.failed} 个`);
+        setMessage({ kind: 'ok', text: parts.join('，') });
+      } else {
+        setMessage({ kind: 'ok', text: '已保存，新配置立即生效（多副本部署最迟 30 秒）' });
+      }
       router.refresh();
     } catch {
       setMessage({ kind: 'error', text: '网络异常，请稍后重试' });
@@ -426,6 +434,39 @@ export function SettingsShell({
               />
             </FieldRow>
             <FieldRow
+              label="统一采买模式"
+              hint="关闭后算力、模型集市等采买入口隐藏，访问对应页面会被重定向"
+            >
+              <Toggle
+                label="启用统一采买模式"
+                checked={(draft['modeAssignEnabled'] ?? 'true') !== 'false'}
+                onChange={(next) => set('modeAssignEnabled', String(next))}
+              />
+            </FieldRow>
+            <FieldRow
+              label="成员自购模式"
+              hint="关闭后成员账号与成员审核入口隐藏，访问对应页面会被重定向"
+            >
+              <Toggle
+                label="启用成员自购模式"
+                checked={(draft['modeMemberEnabled'] ?? 'true') !== 'false'}
+                onChange={(next) => set('modeMemberEnabled', String(next))}
+              />
+            </FieldRow>
+            <FieldRow
+              label="默认模式"
+              hint="未带模式偏好时落地到该模式；必须是已开启的模式，且两个模式不能同时关闭"
+            >
+              <SelectInput
+                value={draft['modeDefault'] ?? 'assign'}
+                onChange={(next) => set('modeDefault', next)}
+                options={[
+                  { value: 'assign', label: '统一采买' },
+                  { value: 'member', label: '成员自购' },
+                ]}
+              />
+            </FieldRow>
+            <FieldRow
               label="主题色"
               hint="十六进制颜色，例如 #2557D6"
               error={fieldErrors['brandColor']}
@@ -456,7 +497,7 @@ export function SettingsShell({
           <div className="max-w-2xl space-y-5">
             <FieldRow
               label="开户默认额度"
-              hint="新用户首次登录开户时写入的周期额度。按网关计费币种填写（默认人民币元）；门户里按 1 元 = 100 算力值展示"
+              hint="新用户首次登录开户时写入的周期额度，单位人民币元；门户里按 1 元 = 100 算力值展示"
             >
               {/* 额度是个小数值，跑满整行会让右侧的「元」离数字太远 */}
               <div className="max-w-[220px]">
@@ -507,49 +548,106 @@ export function SettingsShell({
             </FieldRow>
             <FieldRow
               label="应用到存量用户"
-              hint="把上面两个默认值补写到「当前没有限流配置」的用户；已配置的会被跳过，不会覆盖管理员改过的值"
+              hint="勾选这一项后，点「保存」会把上面两个默认值刷新到全部存量用户（没有限流的补上，已有的被覆盖）；不勾选时保存只改默认值，不动已开户用户"
             >
-              <div className="space-y-3">
-                <Toggle
-                  label="同时刷新已配置限流的用户（覆盖它们的现有值）"
-                  checked={overwriteRateLimit}
-                  onChange={setOverwriteRateLimit}
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void applyDefaultRateLimit()}
-                    disabled={applyingRateLimit}
-                    className={
-                      overwriteRateLimit
-                        ? 'rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs text-amber-800 transition hover:border-amber-400 disabled:cursor-not-allowed disabled:opacity-50'
-                        : 'rounded-full border border-line px-3.5 py-1.5 text-xs text-ink-700 transition hover:border-ink-300 disabled:cursor-not-allowed disabled:opacity-50'
-                    }
-                  >
-                    {applyingRateLimit
-                      ? '写入中…'
-                      : overwriteRateLimit
-                        ? '覆盖全部用户'
-                        : '补写到存量用户'}
-                  </button>
-                  <span className="text-xs text-ink-400">
-                    {overwriteRateLimit
-                      ? '会把所有用户的限流改成上面的默认值，管理员在此之外的调整会被覆盖'
-                      : '先保存上面的默认值，再点这里；只影响本门户开户的用户，已配置的会跳过'}
-                  </span>
-                </div>
+              <Toggle
+                label="同时刷新已配置限流的用户（覆盖它们的现有值）"
+                checked={overwriteRateLimit}
+                onChange={(next) => {
+                  setOverwriteRateLimit(next);
+                  setMessage(null);
+                }}
+              />
+            </FieldRow>
+          </div>
+        ) : null}
+
+        {activeTab === 'member' ? (
+          <div className="max-w-2xl space-y-5">
+            <FieldRow
+              label="腾讯云 CAM SecretId"
+              hint="用于调用 organization 接口创建成员账号；留空表示不修改已保存的值"
+            >
+              <SecretInput
+                value={secretDraft.tencentSecretId ?? ''}
+                onChange={(next) => {
+                  setSecretDraft((prev) => ({ ...prev, tencentSecretId: next }));
+                  if (next.trim()) {
+                    setClearKeys((prev) => prev.filter((item) => item !== 'tencentSecretId'));
+                  }
+                }}
+                configured={initial.secrets.tencentSecretId?.configured ?? false}
+                hint={initial.secrets.tencentSecretId?.hint ?? ''}
+                disabled={saving}
+                onClear={() => {
+                  setSecretDraft((prev) => ({ ...prev, tencentSecretId: '' }));
+                  setClearKeys((prev) => withClearField(prev, 'tencentSecretId'));
+                }}
+              />
+            </FieldRow>
+            <FieldRow
+              label="腾讯云 CAM SecretKey"
+              hint="与 SecretId 成对使用；密钥落库加密，页面只回显尾号"
+            >
+              <SecretInput
+                value={secretDraft.tencentSecretKey ?? ''}
+                onChange={(next) => {
+                  setSecretDraft((prev) => ({ ...prev, tencentSecretKey: next }));
+                  if (next.trim()) {
+                    setClearKeys((prev) => prev.filter((item) => item !== 'tencentSecretKey'));
+                  }
+                }}
+                configured={initial.secrets.tencentSecretKey?.configured ?? false}
+                hint={initial.secrets.tencentSecretKey?.hint ?? ''}
+                disabled={saving}
+                onClear={() => {
+                  setSecretDraft((prev) => ({ ...prev, tencentSecretKey: '' }));
+                  setClearKeys((prev) => withClearField(prev, 'tencentSecretKey'));
+                }}
+              />
+            </FieldRow>
+            <FieldRow
+              label="财务权限"
+              hint="成员账号开通时授予的财务权限：1=查看账单、2=查看余额为必选；3、10 需在腾讯云侧开通后才能勾选"
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                {Object.entries(PERMISSION_LABELS).map(([rawId, label]) => {
+                  const id = Number(rawId);
+                  const checked = parsePermissionIds(draft['tencentPermissionIds'] ?? '').includes(id);
+                  const required = (REQUIRED_PERMISSION_IDS as readonly number[]).includes(id);
+                  return (
+                    <label
+                      key={id}
+                      className="flex items-center gap-2 text-sm text-ink-800"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={saving || required}
+                        onChange={() => togglePermission(id)}
+                        className="h-4 w-4 rounded border-line text-brand-orange focus:ring-brand-orange disabled:opacity-60"
+                      />
+                      <span>
+                        {id}. {label}
+                        {required ? <span className="ml-1 text-xs text-ink-400">（必选）</span> : null}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </FieldRow>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => runProbe('currency')}
-                disabled={probing}
+                onClick={() => void runProbe()}
+                disabled={probing || saving}
                 className="rounded-full border border-line px-3.5 py-1.5 text-xs text-ink-700 transition hover:border-ink-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {probing ? '检测中…' : '检测网关币种'}
+                {probing ? '检测中…' : '检测腾讯云凭据'}
               </button>
-              <span className="text-xs text-ink-400">读取网关当前计费币种，核对默认额度单位</span>
+              <span className="text-xs text-ink-400">
+                用草稿里的 SecretId/SecretKey 试连一次，不必先保存；结论会记入「成员组织」徽标
+              </span>
             </div>
             {probe ? (
               <p role="status" className={`text-xs ${probe.kind === 'ok' ? 'text-success' : 'text-danger'}`}>

@@ -1,3 +1,4 @@
+import { departmentSql } from '../../departments/store';
 import { dashboardOverviewWindow } from './dashboard-window';
 import { DASHBOARD_ACTIVITY_LIMIT } from '@/lib/dashboard-constants';
 /**
@@ -1041,10 +1042,33 @@ export async function getProviderAnalyticsService(
  */
 export async function getUserAnalyticsService(
 	repos: GatewayRepositories,
-	input: { start_date?: string; end_date?: string; email?: string }
+	input: { start_date?: string; end_date?: string; email?: string; department_id?: string }
 ): Promise<AdminUserAnalyticsRow[]> {
 	const { start, end } = clampAnalyticsRange(input.start_date ?? undefined, input.end_date ?? undefined);
-	const rows = await repos.analytics.queryUserAnalytics({ start, end, email: input.email });
+	let rows = await repos.analytics.queryUserAnalytics({ start, end, email: input.email });
+	if (input.department_id) {
+		const sql = departmentSql(repos);
+		const ids = (
+			await sql.unsafe<{ userId: string }[]>(
+				`WITH RECURSIVE subtree AS (
+				   SELECT id FROM departments WHERE id = $1
+				   UNION ALL SELECT d.id FROM departments d JOIN subtree s ON d.parent_id = s.id
+				 )
+				 SELECT ud.user_id AS "userId" FROM user_departments ud JOIN subtree s ON s.id = ud.department_id`,
+				[input.department_id]
+			)
+		).map((row) => row.userId);
+		if (ids.length === 0) return [];
+		const emails = new Set(
+			(
+				await sql.unsafe<{ email: string }[]>(
+					'SELECT email FROM users WHERE id = ANY($1::text[])',
+					[ids]
+				)
+			).map((row) => row.email)
+		);
+		rows = rows.filter((row) => emails.has(row.user_email));
+	}
 	return rows.map((r) => {
 		const reqCount = Number(r.request_count);
 		const successCount = Number(r.success_count);

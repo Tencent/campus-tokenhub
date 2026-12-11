@@ -17,6 +17,7 @@ import {
   type ConfigField,
   type ConfigValue,
   type LoginField,
+  type PortalMode,
 } from './fields';
 import { setRuntimeSecretProvider } from './secrets';
 import { toList } from './parse';
@@ -72,6 +73,7 @@ export function emptyOverlayStored(): StoredConfig {
   return {
     ...emptyStoredValues(),
     verify: {
+      tencent: { group: 'tencent', status: 'unverified', message: null, verifiedAt: null },
       currency: { group: 'currency', status: 'unverified', message: null, verifiedAt: null },
     },
     brokenFields: [],
@@ -248,6 +250,9 @@ function applyLocalAdminField(
 export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
   const portal = { ...base.portal, localAdmin: { ...base.portal.localAdmin } };
   const defaults = { ...base.defaults };
+  const memberAccount = { ...base.memberAccount, permissionIds: [...base.memberAccount.permissionIds] };
+  const tencentCloud = { ...base.tencentCloud };
+  const modes = { ...base.modes };
   const auth: AppConfig['auth'] = {
     ...base.auth,
     oauth2: { ...base.auth.oauth2, fieldMap: { ...base.auth.oauth2.fieldMap } },
@@ -268,6 +273,12 @@ export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
   if (app.defaultBudgetPeriod !== null) defaults.budgetPeriod = app.defaultBudgetPeriod;
   if (app.defaultRateLimitRpm !== null) defaults.rateLimitRpm = app.defaultRateLimitRpm;
   if (app.defaultRateLimitTpm !== null) defaults.rateLimitTpm = app.defaultRateLimitTpm;
+  if (app.modeAssignEnabled !== null) modes.assignEnabled = app.modeAssignEnabled;
+  if (app.modeMemberEnabled !== null) modes.memberEnabled = app.modeMemberEnabled;
+  if (app.modeDefault !== null) modes.defaultMode = app.modeDefault as PortalMode;
+  if (app.tencentSecretId !== null) tencentCloud.secretId = app.tencentSecretId;
+  if (app.tencentSecretKey !== null) tencentCloud.secretKey = app.tencentSecretKey;
+  if (app.tencentPermissionIds !== null) memberAccount.permissionIds = [...app.tencentPermissionIds];
 
   for (const field of LOGIN_FIELD_NAMES) {
     const value = stored.login[field];
@@ -283,7 +294,7 @@ export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
     applyLoginField(auth, field, value as ConfigValue);
   }
 
-  return { ...base, portal, defaults, auth };
+  return { ...base, portal, defaults, memberAccount, tencentCloud, auth, modes };
 }
 
 export function setOverlayLoader(next: OverlayLoader | null): void {

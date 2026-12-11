@@ -1,7 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getConfig } from '@/lib/config';
-import { adminReturnUrl, establishSession, portalUrl, sanitizeNextPath } from '@/lib/auth/login';
+import {
+  adminReturnUrl,
+  establishSession,
+  portalUrl,
+  resolveLoginModePreference,
+  sanitizeNextPath,
+} from '@/lib/auth/login';
 import { buildSessionCookie, clearLegacyRootSessionCookie } from '@/lib/auth/session';
+import { setModeCookie } from '@/lib/portal/mode-cookie';
 import { audit, clientIp } from '@/lib/audit';
 import { provisionUser } from '@/lib/gateway/users';
 import {
@@ -64,6 +71,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const sessionToken = await establishSession(identity, provisionUser);
     const sessionCookie = buildSessionCookie(sessionToken);
 
+    // 登录成功按本次落地模式写偏好；从共享页登录保留既有 portal_mode
+    const modePreference = resolveLoginModePreference({
+      next: tx?.next,
+      cookie: request.headers.get('cookie'),
+      modes: cfg.modes,
+    });
+
     audit('auth.login', {
       actor_email: identity.email,
       actor_external_id: identity.sub,
@@ -80,6 +94,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         name: identity.name,
         email: identity.email,
         method: adapter.kind,
+        site: modePreference.mode,
       });
     } catch {
       // 静默：统计缺失优于登录失败
@@ -114,6 +129,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // next 在签发时已 sanitize，这里再兜一次，避免 tx 被篡改成站外地址
     const response = NextResponse.redirect(portalUrl(request, target), 303);
     response.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
+    if (modePreference.persist) setModeCookie(response, modePreference.mode);
 
     response.cookies.set(txCookie.name, txCookie.value, txCookie.options);
     // 顺手清掉旧版本写在根路径的那条（必须排在各 cookies.set 之后）

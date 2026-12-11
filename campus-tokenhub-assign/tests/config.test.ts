@@ -112,19 +112,12 @@ describe('loadConfig', () => {
     );
   });
 
-  it('MEMBER_PUBLIC_BASE_URL 留空表示单站部署，配置时去掉尾斜杠', () => {
-    expect(loadConfig(base).portal.memberPublicBaseUrl).toBe('');
+  it('MEMBER_PUBLIC_BASE_URL 已废弃：即使残留也不进入 AppConfig.portal', () => {
     const cfg = loadConfig({
       ...base,
       MEMBER_PUBLIC_BASE_URL: 'https://ai.school.edu.cn/tokenhub/member/',
     });
-    expect(cfg.portal.memberPublicBaseUrl).toBe('https://ai.school.edu.cn/tokenhub/member');
-  });
-
-  it('MEMBER_PUBLIC_BASE_URL 不是合法 URL 要拒绝', () => {
-    expect(() => loadConfig({ ...base, MEMBER_PUBLIC_BASE_URL: 'tokenhub/member' })).toThrow(
-      'MEMBER_PUBLIC_BASE_URL'
-    );
+    expect(Object.prototype.hasOwnProperty.call(cfg.portal, 'memberPublicBaseUrl')).toBe(false);
   });
 
   it('http 的 PUBLIC_BASE_URL 不改 Cookie Secure 默认值', () => {

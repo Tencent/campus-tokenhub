@@ -1,13 +1,13 @@
 /**
- * 新增两张共享表的 DDL。
+ * 活动埋点两张表的 DDL。
  *
- * 两站的 `src/lib/db/shared-schema.ts` 直接展开本常量，因此这两张表
- * 只有一份定义；老表仍由两站各自复制，靠 `npm run check:shared-ddl` 校验。
+ * 合并为单一应用后由 `src/lib/db/portal-schema.ts` 展开本常量，写入唯一的 `portal` schema；
+ * 与活动记录相关的方法同在此包，门户通过 `file:` 依赖同步进来。
  *
- * 语句必须以 CREATE / ALTER / UPDATE / DELETE 开头（两侧共享层测试的既有断言）。
+ * 语句必须以 CREATE / ALTER / UPDATE / DELETE 开头。
  */
 
-const SHARED_SCHEMA = 'portal_shared';
+const SHARED_SCHEMA = 'portal';
 
 /** 留存天数，写进清理语句与文档口径 */
 export const ACTIVITY_RETENTION_DAYS = 180;

@@ -2,6 +2,7 @@
 
 import { getConfig } from '@/lib/config';
 import { readDefaultRateLimit, toGatewayRateLimit } from '@/lib/config/quota';
+import { isPlaceholderEmail, placeholderEmail } from '@/lib/auth/placeholder-email';
 import { getGatewayClient, type GatewayClient } from './client';
 import type { GatewayListResponse, GatewayUser } from './types';
 import type { Identity } from '@/lib/auth/providers/types';
@@ -9,28 +10,6 @@ import type { Identity } from '@/lib/auth/providers/types';
 export type ProvisionResult =
   | { ok: true; octafuseUserId: string; name: string | null }
   | { ok: false; error: string };
-
-/** 外部 ID 归一化成邮箱本地部分：`100051:10131002` → `100051-10131002` */
-function idSuffix(identity: Identity): string {
-  return identity.sub.replace(/[:@\s]+/g, '-');
-}
-
-/**
- * 只有 ID 的占位邮箱（`100051-10131002@school.local`）。
- *
- * 认证方不返回邮箱时，`toIdentity()` 会派生出这个地址占位，它**不代表真实邮箱**。
- * 开户时必须当成「没有邮箱」处理，否则 `gatewayUserEmail()` 走早返回分支，
- * 姓名永远拼不进去（配置化改造把兜底从 provider 挪进 `toIdentity()` 后踩过这个坑）。
- */
-function isPlaceholderEmail(identity: Identity): boolean {
-  const email = (identity.email ?? '').trim().toLowerCase();
-  if (!email) return true;
-  return (
-    email === `${idSuffix(identity)}@school.local`.toLowerCase() ||
-    // 早期兜底用的是带冒号的原始 sub
-    email === `${identity.sub}@school.local`.toLowerCase()
-  );
-}
 
 /**
  * 可用的姓名：`toIdentity()` 会把 name 兜底成 sub，纯 ID 不能当姓名上报。
@@ -49,14 +28,13 @@ function usableName(identity: Identity): string {
  * 开户用的邮箱。
  *
  * 姓名已独立成 `users.name`，邮箱只承担「同一 external_system 内唯一标识」的职责：
- * 认证方给了真实邮箱就原样用，否则兜底成纯 ID 的 `{sub}@school.local`。
- * 不再把姓名拼进邮箱——那样既受 local part 合法性约束，也让下游必须反解字符串。
+ * 认证方给了真实邮箱就原样用，否则派生成 `{外部用户ID}@{PORTAL_EMAIL_DOMAIN}`
+ * （默认 `school.local`，冒号等非法字符在 local part 里换成点）。
  */
-export function gatewayUserEmail(identity: Identity): string {
+export function gatewayUserEmail(identity: Identity, emailDomain?: string): string {
   const email = identity.email?.trim();
-  if (email && !isPlaceholderEmail(identity)) return email;
-  // 姓名不再拼进邮箱：`users.name` 已独立成列，邮箱只承担唯一标识
-  return `${idSuffix(identity)}@school.local`;
+  if (email && !isPlaceholderEmail(identity.sub, email, emailDomain)) return email;
+  return placeholderEmail(identity.sub, emailDomain);
 }
 
 /**
@@ -79,7 +57,7 @@ export async function provisionUser(
     }>('/api/admin/users', {
       method: 'POST',
       body: {
-        email: gatewayUserEmail(identity),
+        email: gatewayUserEmail(identity, cfg.portal.emailDomain),
         // 姓名独立上报；网关侧负责清洗与「已存在且为空才补写」的自愈
         name: usableName(identity) || null,
         external_system: cfg.octafuse.externalSystem,
@@ -228,14 +206,21 @@ export async function searchGatewayUsers(
   return { users: users.slice(0, limit), total };
 }
 
-/** 当日按模型赠送池（`GET /api/admin/users/:id/model-grants`，时间字段为 ISO 串） */
+/**
+ * 按模型赠送池（`GET /api/admin/users/:id/model-grants`，网关返回 camelCase、时间字段为 ISO 串）
+ *
+ * `kind` 区分两种池：`daily` 当天有效（次日 00:00 清零），`permanent` 不过期。
+ * 展示口径必须分开：只有 daily 能算进「今日赠送额度」，permanent 属于永久额度。
+ */
 export type GatewayModelGrant = {
   id: string;
-  business_day: string;
-  model_ids: string[];
+  kind: 'daily' | 'permanent';
+  businessDay: string;
+  modelIds: string[];
   granted: number;
   spent: number;
-  expires_at: string;
+  /** daily 才有值；permanent 为 null */
+  expiresAt: string | null;
 };
 
 /**

@@ -5,16 +5,45 @@
  * 校验失败抛中文错误，直接暴露给运维看，不做二次包装。
  */
 
-import { DEFAULT_WECOM_SCOPE, type RestrictCondition, type WecomScope } from './config/fields';
+import { parsePermissionIds } from './config/parse';
+import {
+  DEFAULT_MODES,
+  DEFAULT_WECOM_SCOPE,
+  type ModeConfig,
+  type RestrictCondition,
+  type WecomScope,
+} from './config/fields';
 import {
   applyOverlay,
   emptyOverlayStored,
   getOverlaySnapshot,
   resetOverlayForTests,
 } from './config/overlay';
+import { normalizeEmailDomain } from './auth/placeholder-email';
 
 /** SSO 协议：OAuth2（校内 AI 门户授权码）、CAS（学校统一认证）、企业微信（自建应用） */
-export type AuthProvider = 'oauth2' | 'cas' | 'wecom';
+export type AuthProvider = 'oauth2' | 'cas' | 'wecom' | 'local';
+
+export type TencentCloudConfig = {
+  /** CAM 子账号；留空时成员账号功能整体降级为「暂未开放」 */
+  secretId: string;
+  secretKey: string;
+  /** organization 接口所在区域，文档标注该接口不需要 Region，传了不影响 */
+  region: string;
+  endpoint: string;
+};
+
+export type MemberAccountConfig = {
+  /**
+   * 关系策略，腾讯云目前只支持 Financial
+   *
+   * 成员链路只对接真实腾讯云 organization 接口：没有 provider 开关，也没有假实现，
+   * 能不能用只取决于 CAM 凭据是否配齐（见 `isMemberAccountConfigured`）。
+   */
+  policyType: 'Financial';
+  /** 财务权限 ID：1=查看账单、2=查看余额 必选 */
+  permissionIds: number[];
+};
 
 /** 品牌默认值：与 tailwind.config.ts 的 brand 主色、登录页既有文案保持一致 */
 const DEFAULT_LOGIN_TITLE = '登录 MaaS工作台';
@@ -36,6 +65,8 @@ export type OAuth2FieldMap = {
   schoolName: string;
   /** 角色字段，支持数组 / 逗号分隔字符串 */
   roles: string;
+  /** 部门路径字段，如 `学院/系` */
+  department?: string;
 };
 
 /** 通用登录限制：开关 + 条件列表；条件之间是「且」，全部满足才放行 */
@@ -164,6 +195,13 @@ export type AppConfig = {
      * 注意不能设成各自的 basePath，那样两站各存一份，互认就断了。
      */
     cookiePath: string;
+    /**
+     * 占位邮箱域名（`PORTAL_EMAIL_DOMAIN`，默认 `school.local`）。
+     *
+     * 认证方不返回真实邮箱时，开户邮箱派生成 `{外部用户ID}@{emailDomain}`。
+     * 只影响新开户，存量用户按 `(external_system, external_user_id)` 幂等命中，邮箱不变。
+     */
+    emailDomain: string;
     /** 登录页与页脚文案（运行期配置，见 `src/lib/config/fields.ts`） */
     loginTitle: string;
     loginSubtitle: string;
@@ -184,14 +222,16 @@ export type AppConfig = {
      * 不回落到容器内网地址（浏览器打不开）。
      */
     adminPublicBaseUrl: string;
-    /**
-     * 成员自购站的公网基址（含 basePath，如 https://host/tokenhub/member）。
-     * 仅同时部署两站时配置；留空时侧边栏不显示「成员账号」跳转入口。
-     */
-    memberPublicBaseUrl: string;
     /** 引导期管理员账号（仅 env）：SSO 未配齐时的唯一登录入口 */
     localAdmin: LocalAdminConfig;
   };
+  /** 腾讯云组织接口凭据（成员账号开通用；base 读 env，配置表覆盖） */
+  tencentCloud: TencentCloudConfig;
+  memberAccount: MemberAccountConfig;
+  /** 门户模式：两个开关 + 默认模式（运行期配置，见 `config/fields.ts`） */
+  modes: ModeConfig;
+  /** 成员账号申请单旧 JSON 的落盘目录，容器里由命名卷挂载 */
+  portalDataDir: string;
 };
 
 function required(env: EnvSource, key: string): string {
@@ -369,6 +409,7 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
         name: '',
         schoolCode: '',
         schoolName: '',
+        department: '',
         roles: '',
       },
     },
@@ -392,7 +433,7 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
     adminRoles: [],
   };
 
-  // SSO 参数（端点 / Client ID / Secret / CAS 地址）只在设置页维护，存 `portal_shared.login_config`。
+  // SSO 参数（端点 / Client ID / Secret / CAS 地址）只在设置页维护，存 `portal.login_config`。
   // 启动期不再对它们做必填校验：全新部署的库是空的，必须先能起来才能进设置页配置。
   // 最终生效值由 overlay 覆盖后交给 auth-validate 判定（见 instrumentation）。
 
@@ -401,11 +442,8 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
     ? assertUrl('ADMIN_PUBLIC_BASE_URL', adminPublicBaseUrlRaw)
     : '';
 
-  const memberPublicBaseUrlRaw = optional(env, 'MEMBER_PUBLIC_BASE_URL');
-  const memberPublicBaseUrl = memberPublicBaseUrlRaw
-    ? assertUrl('MEMBER_PUBLIC_BASE_URL', memberPublicBaseUrlRaw)
-    : '';
-
+  // MEMBER_PUBLIC_BASE_URL 已废弃：不再解析、不再参与 URL 校验，
+  // 老部署里残留该变量只会由 instrumentation 的 RETIRED_ENV_KEYS 给出启动告警。
   const localAdmin = parseLocalAdmin(env);
 
   // 这里**不能**根据 `localAdmin.mode` 打印「是否允许账号密码登录」的结论：
@@ -419,6 +457,14 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
   const octafuseAdminApiKey = assertGatewayAdminApiKey(
     required(env, 'OCTAFUSE_ADMIN_API_KEY')
   );
+
+  // 成员链路只对接真实腾讯云 organization 接口：不再读 MEMBER_ACCOUNT_PROVIDER，
+  // 也没有 mock 放行开关（老部署残留这两个变量只由 instrumentation 的 RETIRED_ENV_KEYS 提示）。
+  // 成员模式是否可用只看 CAM 凭据是否配齐，采买侧完全不受影响。
+  const policyType = optional(env, 'MEMBER_ACCOUNT_POLICY_TYPE', 'Financial');
+  if (policyType !== 'Financial') {
+    throw new Error(`MEMBER_ACCOUNT_POLICY_TYPE 只支持 Financial，当前是 ${policyType}`);
+  }
 
   return {
     octafuse: {
@@ -441,6 +487,7 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
       schoolName: '学校',
       cookieDomain: optional(env, 'PORTAL_COOKIE_DOMAIN', '').trim().replace(/^\.+/, '.'),
       cookiePath: normalizeCookiePath(optional(env, 'PORTAL_COOKIE_PATH', '/')),
+      emailDomain: normalizeEmailDomain(optional(env, 'PORTAL_EMAIL_DOMAIN')),
 
       loginTitle: DEFAULT_LOGIN_TITLE,
       loginSubtitle: '',
@@ -449,9 +496,25 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
       logo: '',
       publicBaseUrl,
       adminPublicBaseUrl,
-      memberPublicBaseUrl,
       localAdmin,
     },
+    tencentCloud: {
+      secretId: optional(env, 'TENCENTCLOUD_SECRET_ID'),
+      secretKey: optional(env, 'TENCENTCLOUD_SECRET_KEY'),
+      region: optional(env, 'TENCENTCLOUD_ORGANIZATION_REGION', 'ap-guangzhou'),
+      endpoint: optional(
+        env,
+        'TENCENTCLOUD_ORGANIZATION_ENDPOINT',
+        'organization.tencentcloudapi.com'
+      ),
+    },
+    memberAccount: {
+      policyType: 'Financial',
+      permissionIds: parsePermissionIds(optional(env, 'MEMBER_ACCOUNT_PERMISSION_IDS')),
+    },
+    // 模式只由数据库配置（设置页）；base 用「两模式开启 + 默认采买」兜底，overlay 加载后覆盖。
+    modes: { ...DEFAULT_MODES },
+    portalDataDir: optional(env, 'PORTAL_DATA_DIR', './.data'),
   };
 }
 

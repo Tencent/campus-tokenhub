@@ -1,7 +1,7 @@
 /**
  * Postgres：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
@@ -110,6 +110,8 @@ export type UsersListFilterInput = {
 	externalUserId?: string;
 	maxBudget?: UserMaxBudgetFilter;
 	status?: string;
+	/** 仅返回这些用户 ID（部门过滤在 Admin 层先解析成 ID 列表） */
+	ids?: string[];
 };
 
 /**
@@ -125,6 +127,7 @@ export function buildUsersListConditions(options?: UsersListFilterInput): SQL[] 
 	if (options?.externalSystem) conditions.push(eq(pgUsersTable.externalSystem, options.externalSystem));
 	if (options?.externalUserId) conditions.push(eq(pgUsersTable.externalUserId, options.externalUserId));
 	if (options?.status) conditions.push(eq(pgUsersTable.status, options.status));
+	if (options?.ids) conditions.push(inArray(pgUsersTable.id, options.ids));
 	if (options?.maxBudget === 'positive') {
 		conditions.push(and(isNotNull(pgUsersTable.budgetMax), gt(pgUsersTable.budgetMax, '0'))!);
 	} else if (options?.maxBudget === 'zero_or_negative') {

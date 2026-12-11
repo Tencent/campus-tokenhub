@@ -31,9 +31,9 @@ EXCLUDES=(
   ":!*/env/profiles/online.env"
 )
 
-REPOS=(campus-tokenhub-assign campus-tokenhub-member)
-# git 操作的对象：两个子项目同属一个仓库，外加两站共用的共享包。
-# `packages/portal-activity` 必须进包：两站 package.json 依赖
+REPOS=(campus-tokenhub-assign)
+# git 操作的对象：一个门户应用，外加它与网关共用的活动埋点包。
+# `packages/portal-activity` 必须进包：门户 package.json 依赖
 # `file:../packages/portal-activity`，Dockerfile 也靠 `COPY --from=activity` 挂载，
 # 缺了它学校侧 `npm ci` 与 `docker compose build` 都会直接失败。
 TRACKED_PATHS=("${REPOS[@]}" packages/portal-activity)
@@ -172,18 +172,18 @@ cat > "$TMP/交付说明.md" <<EOF
 
 | 目录 | 说明 |
 | --- | --- |
-| \`campus-tokenhub-assign/\` | 成员分配 / TokenHub 门户与网关 |
-| \`campus-tokenhub-member/\` | 成员门户 |
-| \`packages/portal-activity/\` | 两站共用的活动埋点包（登录事件 / 页面访问），以 \`file:\` 依赖引入，必须与两站同级保留 |
+| \`campus-tokenhub-assign/\` | TokenHub 门户（统一采买 / 成员自购双模式）与推理网关 |
+| \`packages/portal-activity/\` | 门户与网关共用的活动埋点包（登录事件 / 页面访问），以 \`file:\` 依赖引入，必须与门户同级保留 |
 | \`LICENSE\` | 仓库根许可证（MIT，仅覆盖门户代码，不含网关目录） |
 | \`THIRD-PARTY-NOTICES.md\` | 第三方组件与许可证地图（含 octafuse-gateway 的 AGPL-3.0 边界说明） |
 
-两者同属一个仓库（campus-tokenhub monorepo）的两个子项目，分别安装依赖、分别启动；
-\`packages/portal-activity\` 通过 \`file:../packages/portal-activity\` 被两站引用，目录层级不能改动。
+门户只有**一个应用、一个镜像、一个进程**：统一采买与成员自购是同一应用内的两种模式，
+由「设置 → 首页配置」的开关决定是否开放，顶栏切换，共享一套登录、会话、管理员名单与数据库。
+\`packages/portal-activity\` 通过 \`file:../packages/portal-activity\` 被门户引用，目录层级不能改动。
 
 ## 许可证
 
-- \`campus-tokenhub-assign/\`（除 \`local-stack/octafuse-gateway/\`）与 \`campus-tokenhub-member/\`：MIT
+- \`campus-tokenhub-assign/\`（除 \`local-stack/octafuse-gateway/\`）：MIT
 - \`campus-tokenhub-assign/local-stack/octafuse-gateway/\`：**AGPL-3.0**（上游 OctaFuse Gateway 的修改版）
 
 网关目录内自带 \`LICENSE\`（AGPL-3.0 全文）与 \`MODIFICATIONS.md\`（修改说明、修改日期与基线），
@@ -195,7 +195,7 @@ cat > "$TMP/交付说明.md" <<EOF
 - \`.env\`、\`.env.local\`、\`.env.dual\`：**部署方自己的密钥与口令**，不随代码交付
 - 交付包只包含 \`*.example\` 模板
 
-## 快速开始（每个目录分别执行）
+## 快速开始（在门户目录执行）
 
 \`\`\`bash
 npm ci
@@ -212,19 +212,18 @@ npm start
 
 - \`POSTGRES_PASSWORD\` / \`SESSION_SECRET\`：**改成你自己的强随机值**
 - \`PUBLIC_BASE_URL\` / \`NEXT_PUBLIC_PROXY_BASE\` / \`ADMIN_PUBLIC_BASE_URL\`：改成你的实际访问地址
-- 同时部署成员自购站时，在统一采买站的 \`.env\` 里填 \`MEMBER_PUBLIC_BASE_URL\`（如 \`https://域名/tokenhub/member\`），侧边栏「用户入口」才会出现「成员账号 ↗」；只部署统一采买站时留空
+- 需要成员自购时，在「设置 → 首页配置」打开成员模式，并在「设置 → 成员组织」填腾讯云 CAM 凭据（成员链路只对接真实接口，不填则模式不可见）
 - 管理员初始账号口令：首次启动前设置
 - TokenHub API Key / 腾讯云 AK：在你的腾讯云账号下申请后填入
 
-配置项完整说明见各自目录的 \`README.md\`。
+配置项完整说明见 \`campus-tokenhub-assign/README.md\`。
 
-## 部署管理员账号（只有一套，两站共用）
+## 部署管理员账号（只有一套，全站管理员唯一）
 
 \`PORTAL_ADMIN_USERNAME\` / \`PORTAL_ADMIN_PASSWORD\` 是**给运维用的唯一一套账号**：
 
-- 统一采买站、成员自购站、网关管理后台（\`ADMIN_AUTH_MODE=portal\`）**都用这一套登录**，不存在第二个口令；
-- 首次启动会把这两项加密写进共享配置（\`portal_shared.login_config\`），此后以库内为准、改 \`.env\` 不再生效；
-  同库双站部署两站读同一行、口令天然一致；分栈部署（两套库）没有共享行，必须把两处写成同一个值；
+- 两种模式、网关管理后台（\`ADMIN_AUTH_MODE=portal\`）**都用这一套登录**，不存在第二个口令；
+- 首次启动会把这两项加密写进配置（\`portal.login_config\`），此后以库内为准、改 \`.env\` 不再生效；
 - SSO 参数填齐后这个入口**不会自动关闭**，请确认学校账号能登录后，再把 \`PORTAL_ADMIN_LOGIN\` 置 \`off\` 并清空口令；
 - \`OCTAFUSE_ADMIN_API_KEY\` 是门户调用网关 admin API 的**集成密钥**（\`Authorization: Bearer\`），不对人使用；门户不再持有网关管理员账密。
 

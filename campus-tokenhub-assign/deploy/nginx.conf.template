@@ -77,7 +77,6 @@ server {
 
     # 后端地址：`set` 只能写在 server/location 里，不能放在 http 层
     set $portal_backend  portal:3000;
-    set $member_backend  portal-member:3000;
     set $proxy_backend   gateway-proxy:8787;
     set $admin_backend   gateway-admin:8789;
 
@@ -167,15 +166,40 @@ server {
         proxy_pass http://$portal_backend;
     }
 
-    # 成员自购站：/tokenhub/member/** 原样透传给 portal-member:3000
-    # 与门户同理：Next 自带 basePath，剥前缀会让浏览器去域名根取 _next 资源。
-    # 注意 `/tokenhub/member` 必须写在 `/tokenhub/` 兜底之前——虽然 nginx 前缀匹配
-    # 会优先选更长的 location，但显式靠前更不容易被后人误改。
+    # 旧成员站前缀：成员站已并入统一门户的「成员自购」模式，这里按子路径映射到门户。
+    # 不能一把压平到成员列表页：旧前缀下原本有独立页面、登录页、/api/** 与 _next/**，
+    # 压平会把 /settings 变成成员列表、把 /api 的 POST 转成 GET 并丢掉 body，且 301 会被
+    # 浏览器永久缓存。这里统一用 302，先观察一个版本，稳定后再评估 301。
+    #   302：/member、/member/members/** → /portal/members（保留剩余子路径）
+    #   302：/member/settings/**        → /portal/settings（保留剩余子路径）
+    #   302：/member/admins             → /portal/settings/admins
+    #   302：/member/login              → /portal/login
+    #   410：/member/api/**（旧接口不存在，绝不能返回 HTML 让客户端误解析）
+    #   404：/member/_next/**（旧静态资源已随旧镜像删除）
+    #   302：其余 /member/**            → /portal
     location = /tokenhub/member {
-        proxy_pass http://$member_backend;
+        return 302 /tokenhub/portal/members$is_args$args;
+    }
+    location ~ ^/tokenhub/member/members(/.*)?$ {
+        return 302 /tokenhub/portal/members$1$is_args$args;
+    }
+    location ~ ^/tokenhub/member/settings(/.*)?$ {
+        return 302 /tokenhub/portal/settings$1$is_args$args;
+    }
+    location = /tokenhub/member/admins {
+        return 302 /tokenhub/portal/settings/admins$is_args$args;
+    }
+    location = /tokenhub/member/login {
+        return 302 /tokenhub/portal/login$is_args$args;
+    }
+    location ~ ^/tokenhub/member/api(/|$) {
+        return 410;
+    }
+    location ~ ^/tokenhub/member/_next(/|$) {
+        return 404;
     }
     location /tokenhub/member/ {
-        proxy_pass http://$member_backend;
+        return 302 /tokenhub/portal$is_args$args;
     }
 
     # 推理网关：/tokenhub/** 剥掉前缀后转给 gateway-proxy:8787/**

@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * D1：`model_routes`。
  */
@@ -115,9 +120,10 @@ export function createD1ModelRoutesRepository(db: D1DatabaseClient): ModelRoutes
 			await raw.batch([
 				raw
 					.prepare(
+						// 新建路由池默认开启 Provider 粘性（本校定制，与上游差异）
 						`INSERT INTO route_pools
-						 (id, model_id, route_group, name, strategy, status, created_at, updated_at)
-						 VALUES (?, ?, ?, ?, NULL, 'active', datetime('now'), datetime('now'))`
+						 (id, model_id, route_group, name, strategy, sticky_enabled, status, created_at, updated_at)
+						 VALUES (?, ?, ?, ?, NULL, 1, 'active', datetime('now'), datetime('now'))`
 					)
 					.bind(params.poolId, params.modelId, params.routeGroup, params.poolName),
 				raw

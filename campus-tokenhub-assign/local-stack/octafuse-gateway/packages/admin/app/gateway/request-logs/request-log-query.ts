@@ -1,4 +1,4 @@
-import { createRangeValue, detectRollingPreset, GATEWAY_CALENDAR_PRESETS, GATEWAY_TIME_RANGE_PRESETS, type GatewayTimeRangeValue } from '@/lib/analytics-range';
+import { createRangeValue, DEFAULT_GATEWAY_TIME_RANGE_PRESET, detectRollingPreset, GATEWAY_CALENDAR_PRESETS, GATEWAY_TIME_RANGE_PRESETS, type GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { zonedInputToUtcApi } from '@/lib/business-timezone-client';
 import { parseGroupedSelection, type GroupedSelection } from '@/lib/grouped-selection';
 import { isInvocationModelId, readRequestLogKinds, requestLogKindScope, serializeRequestLogKinds } from '@/lib/request-log-kind';
@@ -38,7 +38,7 @@ export function readRequestLogFilters(search: string, timeZone: string): Request
 				start_date: start || '',
 				end_date: end || '',
 		  }
-		: createRangeValue('today', timeZone);
+		: createRangeValue(DEFAULT_GATEWAY_TIME_RANGE_PRESET, timeZone);
 	const page = Number(params.get('page') || 1);
 	const { kinds, absorbed } = readRequestLogKinds(params);
 	// 已经由类型表达的旧参数不再作为独立筛选保留。

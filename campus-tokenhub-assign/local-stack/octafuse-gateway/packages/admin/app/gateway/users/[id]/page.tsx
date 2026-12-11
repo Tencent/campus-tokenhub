@@ -46,6 +46,7 @@ import { pickChangedUserFields } from '../user-detail-form';
 import { UserFactorEditor } from '../user-factor-editor';
 import { UserModelsPreviewPanel } from '../user-models-preview';
 import { UserOAuthAccessTokensPanel } from './user-oauth-access-tokens-panel';
+import { UserLocalAccountPanel } from './user-local-account-panel';
 import { adminApiPath } from '@/lib/admin-browser-path';
 import { displayUserName } from '@/lib/display-user';
 
@@ -924,6 +925,7 @@ export default function GatewayUserDetailPage() {
           </button>
         </div>
       </div>
+      <UserLocalAccountPanel userId={user.id} />
       <div
         role="tablist"
         aria-label={t('detailTitle')}

@@ -28,6 +28,24 @@ export async function register(): Promise<void> {
     );
   }
 
+  // ---- 数据库就绪 + schema 迁移：失败即退出 ----
+  //
+  // 与「配置 overlay 不可用只告警」不同：schema 迁移是一次性、不可逆动作，
+  // 半迁移状态会让读写悄悄落到错误 schema，代价远高于短暂停服（design D6）。
+  const { isPortalDbConfigured, getDb } = await import('@/lib/db/portal-db');
+  const { ensurePortalSchema } = await import('@/lib/db/portal-schema');
+  const { runStartupMigration } = await import('@/lib/db/startup-migration');
+  await runStartupMigration({
+    isConfigured: isPortalDbConfigured,
+    probe: async () => {
+      await getDb().query('SELECT 1');
+    },
+    migrate: ensurePortalSchema,
+    exit: (code) => process.exit(code),
+    log: (message) => console.info(message),
+    error: (message) => console.error(message),
+  });
+
   // 启动层：先等 overlay 再校验最终值。DB 不可达/超时返回 false，不阻塞启动
   //（fail-closed 红线由认证决策守卫承载，启动层只尽早发现，避免 DB 抖动误杀启动）。
   let overlayLoaded = false;
@@ -39,7 +57,7 @@ export async function register(): Promise<void> {
 
   // ---- 部署管理员凭据：共享配置是唯一权威 ----
   //
-  // 库内还没有口令时，把本侧 .env 这套凭据加密写进 portal_shared.login_config
+  // 库内还没有口令时，把本侧 .env 这套凭据加密写进 portal.login_config
   // （条件 UPDATE，先启动的一侧写成功）；写成功后刷新 overlay，本进程也改用库里的值。
   // 之后两站同库读的是同一行，给某一站单独配一套 PORTAL_ADMIN_* 不会再造成
   // 「一个站能登、另一个站登不上」，改 .env 也不再影响已生效的口令。

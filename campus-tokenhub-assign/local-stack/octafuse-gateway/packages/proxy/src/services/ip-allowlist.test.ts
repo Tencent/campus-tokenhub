@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
 	IP_ALLOWLIST_CONFIG_KEY,
 	clientIpFromHeaders,
+	ipRestrictedMessage,
 	isIpAllowed,
 	loadIpAllowlist,
 	parseIpAllowlist,
@@ -58,6 +59,16 @@ describe('clientIpFromHeaders', () => {
 	it('取不到合法 IP 时返回空串', () => {
 		assert.equal(clientIpFromHeaders({}), '');
 		assert.equal(clientIpFromHeaders({ forwardedFor: 'unknown' }), '');
+	});
+});
+
+describe('ipRestrictedMessage', () => {
+	it('回显被拦截的来源 IP', () => {
+		assert.equal(ipRestrictedMessage('203.0.113.5'), 'Access from this IP is not allowed: 203.0.113.5');
+	});
+
+	it('取不到 IP 时标注 unknown，不出现空尾巴', () => {
+		assert.equal(ipRestrictedMessage(''), 'Access from this IP is not allowed: unknown');
 	});
 });
 

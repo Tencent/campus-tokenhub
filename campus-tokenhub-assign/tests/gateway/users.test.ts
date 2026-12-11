@@ -88,7 +88,7 @@ describe('provisionUser', () => {
 
     await provisionUser({ sub: '100094:17908', email: '', name: '' }, client);
 
-    expect((client.calls[0].request?.body as { email: string }).email).toBe('100094-17908@school.local');
+    expect((client.calls[0].request?.body as { email: string }).email).toBe('100094.17908@school.local');
   });
 
   it('存量带姓名的旧邮箱不再被改写（邮箱不再承载姓名）', async () => {
@@ -152,18 +152,18 @@ describe('开户邮箱的姓名（claims → 身份解析 → 开户）', () => 
     const client = fakeClient(() => wrap({ id: 'gw-1' }));
     const resolved = identityFromClaims(aieClaims, aieFieldMap);
 
-    // 身份层派生的是占位地址（没有姓名），开户时不能再原样用
-    expect(resolved.email).toBe('100051-10131002@school.local');
+    // 身份层派生的是占位地址（「外部用户ID@域名」，不含姓名）
+    expect(resolved.email).toBe('100051.10131002@school.local');
     expect(resolved.name).toBe('张亮');
 
     await provisionUser(resolved, client);
 
     const body = client.calls[0].request?.body as { email: string; name: string };
-    expect(body.email).toBe('100051-10131002@school.local');
+    expect(body.email).toBe('100051.10131002@school.local');
     expect(body.name).toBe('张亮');
   });
 
-  it('姓名取不到时退回纯 ID，不拼出 {id}.{id}@ 这种垃圾地址', async () => {
+  it('姓名取不到时退回纯 ID，不拼出 {姓名}.{id}@ 这种地址', async () => {
     const client = fakeClient(() => wrap({ id: 'gw-1' }));
     const { user_name: _omitted, ...withoutName } = aieClaims;
     const resolved = identityFromClaims(withoutName, aieFieldMap);
@@ -174,13 +174,24 @@ describe('开户邮箱的姓名（claims → 身份解析 → 开户）', () => 
     await provisionUser(resolved, client);
 
     expect((client.calls[0].request?.body as { email: string }).email).toBe(
-      '100051-10131002@school.local'
+      '100051.10131002@school.local'
+    );
+  });
+
+  it('占位邮箱域名取部署配置（PORTAL_EMAIL_DOMAIN）', async () => {
+    const client = fakeClient(() => wrap({ id: 'gw-1' }));
+    const resolved = identityFromClaims({ sub: '990001:900001' }, undefined, 'e2e.local');
+
+    await provisionUser(resolved, client);
+
+    expect((client.calls[0].request?.body as { email: string }).email).toBe(
+      '990001.900001@e2e.local'
     );
   });
 });
 
 describe('存量占位邮箱补姓名', () => {
-  /** 网关里已有的短横版占位邮箱（新链路 11/23 之后开出来的账号都是这个形状） */
+  /** 网关里已有的短横版占位邮箱（改口径前开出来的账号都是这个形状，仍要能认成占位地址） */
   it('短横版占位邮箱：不再 PATCH 邮箱，姓名由网关按需补写', async () => {
     const client = fakeClient(() => wrap({ id: 'gw-1', email: '100051-10131002@school.local' }));
 
@@ -202,7 +213,8 @@ describe('存量占位邮箱补姓名', () => {
     );
 
     const body = client.calls[0].request?.body as { email: string; name: string };
-    expect(body.email).toBe('100051-10131002@school.local');
+    // 旧口径占位邮箱按新规则重新派生（POST 幂等，存量用户邮箱不会被改写）
+    expect(body.email).toBe('100051.10131002@school.local');
     expect(body.name).toBe('张 亮');
   });
 

@@ -20,6 +20,7 @@ export type ApiKeyBudgetAuditEventType =
 	| 'user_created'
 	| 'user_deleted'
 	| 'wallet_credit'
+	| 'model_grant'
 	| 'local_account_created'
 	| 'local_password_reset'
 	| 'local_password_changed'

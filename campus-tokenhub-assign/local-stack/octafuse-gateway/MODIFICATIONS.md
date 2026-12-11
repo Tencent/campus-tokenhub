@@ -53,7 +53,7 @@
 
 ### 3.2 管理与认证（门户集成）
 
-- 管理员复核直接读门户管理员名单 `portal.admins`（合并后唯一一份；不再有 `portal_shared` / `portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`
+- 管理员复核直接读门户管理员名单 `portal.admins`（合并后唯一一份；不再有 `portal_shared` / `portal.member_admins`），判定顺序对齐门户侧 `resolvePortalAdmin`；`local:<username>` 形式的部署管理员按共享的 `portal.login_config.local_admin_username` 复核（名单收不了这种身份，读不到即拒绝）
   - `packages/admin/lib/portal-admin-guard.ts`、`portal-admin-store.ts`
 - 管理台登录支持复用门户 SSO 会话（`portal_session`，HS256 验签 + `purpose=portal-session` + `admin=true`），保留 Bearer 管理密钥与账号密码两种方式
   - `packages/admin/lib/portal-session.ts`、`admin-auth-mode.ts`、`admin-auth-state.ts`、`admin-auth-coordinator.ts`、`auth.ts`
@@ -65,6 +65,8 @@
 - 登出在配置 `PORTAL_LOGOUT_URL` 时服务端代理门户登出并透传 `Set-Cookie`
   - `packages/admin/lib/portal-logout.ts`、`app/api/auth/logout/route.ts`
 - 管理台登录改为本地限流（`packages/admin/lib/login-rate-limit.ts`），取代上游的 `admin-login-guard` 与 `LoginLockoutDialog`
+- 用户批量导入重做（2026-12-11）：Excel（`.xlsx`）模板预填门户默认限流 → 上传后先预览校验（账号/重复/邮箱/部门斜线路径/口令/限流）→ 有不合法行整批拦截 → 通过后导入并写 `user_import_jobs` 任务（Postgres-only，迁移 0044）→ 结果文件与导入记录都能反复下载，错误行在前
+  - `packages/admin/lib/xlsx.ts`（自研最小 xlsx 读写，无第三方依赖）、`lib/users-import.ts`、`lib/users-import-validate.ts`、`lib/users-import-result.ts`、`lib/portal-quota-defaults.ts`、`lib/services/admin/import-jobs-store.ts`、`lib/routes/admin/users-import-routes.ts`、`lib/services/admin/local-users-service.ts`、`app/gateway/users/user-import-dialog.tsx`、`app/gateway/users/import-records-dialog.tsx`、`app/gateway/users/import-preview-table.tsx`；迁移 `migrations-postgres/0044_user_import_jobs.sql`
 
 ### 3.3 请求正文采集与回看
 

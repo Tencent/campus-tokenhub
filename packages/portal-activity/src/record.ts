@@ -146,9 +146,9 @@ export function createActivityRecorder(options: ActivityRecorderOptions): Activi
       for (const table of PRUNE_TABLES) {
         for (let batch = 0; batch < pruneMaxBatches; batch += 1) {
           const result = await db.query<{ id: string }>(
-            `DELETE FROM portal_shared.${table}
+            `DELETE FROM portal.${table}
               WHERE id IN (
-                SELECT id FROM portal_shared.${table}
+                SELECT id FROM portal.${table}
                  WHERE occurred_at < now() - make_interval(days => $1)
                  LIMIT $2
               )
@@ -169,7 +169,7 @@ export function createActivityRecorder(options: ActivityRecorderOptions): Activi
       const db = options.db();
       await withTimeout(
         db.query(
-          `INSERT INTO portal_shared.login_events (site, sub, name, email, login_method)
+          `INSERT INTO portal.login_events (site, sub, name, email, login_method)
            VALUES ($1, $2, $3, $4, $5)`,
           [site, input.sub, input.name ?? null, input.email ?? null, input.method]
         ),
@@ -190,7 +190,7 @@ export function createActivityRecorder(options: ActivityRecorderOptions): Activi
     await run('page_view', async () => {
       const db = options.db();
       await withTimeout(
-        db.query(`INSERT INTO portal_shared.page_views (site, sub, path) VALUES ($1, $2, $3)`, [
+        db.query(`INSERT INTO portal.page_views (site, sub, path) VALUES ($1, $2, $3)`, [
           site,
           sub,
           path,

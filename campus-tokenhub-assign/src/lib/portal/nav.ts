@@ -1,13 +1,15 @@
 /**
- * 侧边栏的两组入口：用户入口与管理入口（统一采买站，单模式）。
+ * 侧边栏的两组入口：用户入口与管理入口，按当前模式取子集。
  *
  * 这里只产出**纯数据**（图标用 key 引用），渲染留在 `Sidebar.tsx`：
  * 数据层可以在 node 环境单测，不需要引入 DOM 测试依赖。
  *
- * 与成员站（member）的差异：没有模式概念，入口固定；管理员名单入口在 `/settings/admins`。
+ * 模式由调用方传入（`resolveMode({ pathname, preference })` 的结果），
+ * 组件不再各自判环境，避免侧边栏与正文出现两套口径。
  */
 
 import { appPath } from '../paths';
+import type { PortalMode } from './modes';
 
 export type NavIconKey =
   | 'account'
@@ -15,6 +17,7 @@ export type NavIconKey =
   | 'chart'
   | 'guide'
   | 'members'
+  | 'review'
   | 'activities'
   | 'setup'
   | 'admins'
@@ -37,49 +40,57 @@ const OVERVIEW: NavItem = { href: '/overview', label: '我的算力', icon: 'acc
 const MODELS: NavItem = { href: '/models', label: '模型集市', icon: 'models' };
 const DASHBOARD: NavItem = { href: '/dashboard', label: '数据看板', icon: 'chart' };
 const GUIDE: NavItem = { href: '/guide', label: '接入指南', icon: 'guide' };
+const MEMBERS: NavItem = { href: '/members', label: '成员账号', icon: 'members' };
+const MEMBER_GUIDE: NavItem = { href: '/members/guide', label: '使用指引', icon: 'guide' };
+const REVIEW: NavItem = { href: '/members/review', label: '成员审核', icon: 'review' };
 const ACTIVITIES: NavItem = { href: '/activities', label: '运营活动', icon: 'activities' };
 const SETUP: NavItem = { href: '/setup', label: '初始化', icon: 'setup' };
 const ADMINS: NavItem = { href: '/settings/admins', label: '管理员', icon: 'admins' };
 const SETTINGS: NavItem = { href: '/settings', label: '系统设置', icon: 'setup' };
 
-const USER_NAV: readonly NavItem[] = [OVERVIEW, MODELS, DASHBOARD, GUIDE];
+const USER_NAV: Readonly<Record<PortalMode, readonly NavItem[]>> = {
+  assign: [OVERVIEW, MODELS, DASHBOARD, GUIDE],
+  member: [MEMBERS, MEMBER_GUIDE],
+};
 
 export type BuildNavInput = {
+  mode: PortalMode;
   isAdmin: boolean;
   showSetup: boolean;
   /** 运行期配置页入口：仅门户管理员可见；缺省不展示（兼容既有调用） */
   showSettings?: boolean;
   /** 网关管理后台的公网地址；为空时不渲染该外链 */
   adminBase: string | null;
-  /** 成员自购站的公网基址；仅双站部署时传入，传入后用户入口追加「成员账号」 */
-  memberBase?: string;
+  /** 成员账号功能是否可用；不可用时隐藏成员入口（组 6 接入真实判定） */
+  memberReady?: boolean;
 };
 
 export function buildNav(input: BuildNavInput): NavGroups {
-  const user = [...USER_NAV];
-  const admin: NavItem[] = [];
+  const memberReady = input.memberReady !== false;
+  const user: NavItem[] = [];
 
-  // 只部署统一采买站时不显示；双站同域部署时给普通用户一个直达成员站的入口。
-  // 沿用 external 语义：新标签页打开，且当前页不高亮它。
-  if (input.memberBase) {
-    user.push({
-      href: `${input.memberBase.replace(/\/+$/, '')}/members`,
-      label: '成员账号',
-      icon: 'members',
-      external: true,
-    });
+  // 成员功能不可用（凭据缺失等）时不渲染成员入口：点进去只会看到「暂未开放」
+  if (input.mode === 'assign' || memberReady) {
+    user.push(...USER_NAV[input.mode]);
   }
 
-  // 初始化入口常驻给管理员：完成后点进去看到的是完成状态
-  if (input.showSetup) admin.push(SETUP);
-  // 运营活动配置由学校管理员自己维护
-  if (input.isAdmin) admin.push(ACTIVITIES);
-  // 管理员名单属于门户内页面，排在站外的网关管理后台之前
+  const admin: NavItem[] = [];
+
+  if (input.mode === 'assign') {
+    // 初始化入口常驻给管理员：完成后点进去看到的是完成状态
+    if (input.showSetup) admin.push(SETUP);
+    // 运营活动配置由学校管理员自己维护
+    if (input.isAdmin) admin.push(ACTIVITIES);
+  } else if (input.isAdmin && memberReady) {
+    admin.push(REVIEW);
+  }
+
+  // 管理员名单与系统设置是两种模式共用的管理入口，属于「管理员组并集」
   if (input.isAdmin) admin.push(ADMINS);
-  // 运行期配置页：学校自己改品牌、额度、登录方式
   if (input.isAdmin && input.showSettings) admin.push(SETTINGS);
-  // 站外入口固定放管理入口最后一项
-  if (input.isAdmin && input.adminBase) {
+
+  // 站外入口固定放管理入口最后一项；网关属于采买侧能力，成员模式不出现
+  if (input.mode === 'assign' && input.isAdmin && input.adminBase) {
     admin.push({
       // 先经门户重签会话补 admin claim：直接跳管理台时，老会话（管理员授权前签发的）
       // 会被判成未登录并踢回登录页。admin-entry 会带着公网基址再跳过去。

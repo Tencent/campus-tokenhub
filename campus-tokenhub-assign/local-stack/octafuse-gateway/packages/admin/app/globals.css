@@ -526,7 +526,71 @@ textarea::placeholder {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.admin-adaptive-fields .admin-identity-field { width: 11rem; }
+/* 用户页的外部身份筛选。宽屏与主筛选行同排时，标签收进输入框内，高度与其它控件一致；
+   收进「更多筛选」弹窗后，回落成常规「标签在上」的表单字段。 */
+.admin-identity-field {
+  display: block;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25rem;
+  color: #71717a;
+}
+.admin-identity-field > input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  color: #3f3f46;
+  outline: none;
+}
+.admin-identity-field > input::placeholder { color: #a1a1aa; }
+.admin-identity-field > input:focus { border-color: #a1a1aa; box-shadow: 0 0 0 3px rgb(24 24 27 / 4%); }
+
+.admin-adaptive-fields .admin-identity-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 16rem;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+  transition: border-color 0.15s ease;
+}
+.admin-adaptive-fields .admin-identity-field:hover { border-color: #d4d4d8; }
+/* 标签是输入框的静态前缀：用细线与输入区隔开，不再靠颜色深浅区分。 */
+.admin-adaptive-fields .admin-identity-field-label {
+  flex: none;
+  white-space: nowrap;
+  padding-right: 10px;
+  border-right: 1px solid #e9e9ee;
+  font-weight: 500;
+  color: #52525b;
+}
+/* 输入框只是字段内部的文本区：边框和聚焦态由外层字段承担，避免出现双层框。 */
+.admin-adaptive-fields .admin-identity-field > input,
+.admin-adaptive-fields .admin-identity-field > input:focus,
+.admin-adaptive-fields .admin-identity-field > input:focus-visible {
+  flex: 1 1 auto;
+  height: 100%;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.admin-adaptive-fields .admin-identity-field > input::placeholder { color: #a1a1aa; }
+.admin-adaptive-fields .admin-identity-field:focus-within { border-color: #a1a1aa; box-shadow: 0 0 0 3px rgb(24 24 27 / 4%); }
+
 .admin-adaptive-fields .admin-key-user-field { width: 16rem; }
 .admin-adaptive-fields .admin-adaptive-field { width: 10rem; }
 

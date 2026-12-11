@@ -145,6 +145,18 @@ async function readAccount(ctx) {
   return dataOf(await admin(ctx, 'GET', `/users/${state.userId}`), '读账号');
 }
 
+/**
+ * 读「按模型赠送池」当前可用额度合计（每日 + 永久，只算未过期未花完的）。
+ *
+ * 活动可按模型发放（`grant_mode=modelDaily` 或配了 `model_ids`），这类领取进赠送池，
+ * 不会体现在 `users.wallet_granted` 上，所以入账断言要两边都看。
+ */
+async function readGrantTotal(ctx) {
+  const rows = dataOf(await admin(ctx, 'GET', `/users/${state.userId}/model-grants`), '读赠送池');
+  const list = Array.isArray(rows) ? rows : [];
+  return list.reduce((sum, row) => sum + Number(row?.granted ?? 0), 0);
+}
+
 /** 从密钥列表里找指定 id（列表字段 id / status） */
 async function listKeyIds(ctx) {
   const res = await portalFetch(ctx, '/api/portal/keys');
@@ -248,6 +260,7 @@ const cases = [
     run: async (ctx) => {
       need(state.userId, 'A1 未建出账号');
       const before = await readAccount(ctx);
+      const grantsBefore = await readGrantTotal(ctx);
       const claimed = await portalFetch(ctx, '/api/portal/activities', {
         method: 'POST',
         body: { activityId: 'daily-recharge' },
@@ -262,11 +275,15 @@ const cases = [
       need(Number(payload.amount_yuan) > 0, `入账金额异常：${payload.amount_yuan}`);
 
       const after = await readAccount(ctx);
-      const grew = Number(after.wallet_granted) - Number(before.wallet_granted);
+      const grantsAfter = await readGrantTotal(ctx);
+      const walletGrew = Number(after.wallet_granted) - Number(before.wallet_granted);
+      const grantGrew = grantsAfter - grantsBefore;
+      const expected = Number(payload.amount_yuan);
+      // 未限定模型的活动进钱包；配了 model_ids / grant_mode=modelDaily 的进按模型赠送池
       need(
-        Math.abs(grew - Number(payload.amount_yuan)) < 1e-6,
-        `钱包增量与响应不符：响应 ${payload.amount_yuan}，实际 +${grew}`,
-        '门户展示的钱包与网关 wallet_granted 必须同源'
+        Math.abs(walletGrew - expected) < 1e-6 || Math.abs(grantGrew - expected) < 1e-6,
+        `领取未入账：响应 ${expected}，钱包 +${walletGrew}，赠送池 +${grantGrew}`,
+        '按模型发放的活动进赠送池而非 wallet_granted，两边必须有一边按领取金额增长'
       );
 
       const again = await portalFetch(ctx, '/api/portal/activities', {
@@ -275,7 +292,7 @@ const cases = [
       });
       need(again.status === 409, `重复领取期望 409，实际 ${again.status}`);
       need(again.json?.code === 'activity_already_claimed', `重复领取错误码不对：${again.json?.code}`);
-      return `+${payload.amount_yuan} 元，重复领取 409`;
+      return `+${payload.amount_yuan} 元（钱包 +${walletGrew} / 赠送池 +${grantGrew}），重复领取 409`;
     },
   },
   {
@@ -284,6 +301,7 @@ const cases = [
     run: async (ctx) => {
       need(state.userId, 'A1 未建出账号');
       const before = await readAccount(ctx);
+      const grantsBefore = await readGrantTotal(ctx);
       const claimed = await portalFetch(ctx, '/api/portal/activities', {
         method: 'POST',
         body: { activityId: 'new-model-trial' },
@@ -297,8 +315,14 @@ const cases = [
       need(payload.points === 2000, `尝鲜额度应为 2000 算力值，实际 ${payload.points}`);
 
       const after = await readAccount(ctx);
-      const grew = Number(after.wallet_granted) - Number(before.wallet_granted);
-      need(Math.abs(grew - Number(payload.amount_yuan)) < 1e-6, `钱包增量与响应不符：+${grew}`);
+      const grantsAfter = await readGrantTotal(ctx);
+      const walletGrew = Number(after.wallet_granted) - Number(before.wallet_granted);
+      const grantGrew = grantsAfter - grantsBefore;
+      const expected = Number(payload.amount_yuan);
+      need(
+        Math.abs(walletGrew - expected) < 1e-6 || Math.abs(grantGrew - expected) < 1e-6,
+        `领取未入账：响应 ${expected}，钱包 +${walletGrew}，赠送池 +${grantGrew}`
+      );
 
       const again = await portalFetch(ctx, '/api/portal/activities', {
         method: 'POST',
@@ -309,7 +333,7 @@ const cases = [
         again.json?.code === 'activity_already_claimed',
         `一次性活动的重复领取错误码不对：${again.json?.code}`
       );
-      return `+${payload.amount_yuan} 元，二次领取 409`;
+      return `+${payload.amount_yuan} 元（钱包 +${walletGrew} / 赠送池 +${grantGrew}），二次领取 409`;
     },
   },
   {
@@ -323,7 +347,7 @@ const cases = [
       if (mine0.status === 200 && mine0.json?.application) {
         skip(
           `该身份已有历史申请单（${mine0.json.application.id} / ${mine0.json.application.status}），` +
-            '需先清理 portal_member.member_applications 再跑'
+            '需先清理 portal.member_applications 再跑'
         );
       }
       const submit = await ctx.http(ctx.member('/api/portal/members'), {
@@ -341,7 +365,7 @@ const cases = [
       need(
         submit.status === 201 || submit.status === 200,
         `提交申请期望 201，实际 ${submit.status}：${submit.text.slice(0, 160)}`,
-        hintForStatus(submit.status, '成员站')
+        hintForStatus(submit.status, '成员模式')
       );
       const app = submit.json?.application;
       need(app?.id, '提交后没有返回申请单 id');
@@ -369,7 +393,7 @@ const cases = [
       need(
         res.status === 200,
         `驳回期望 200，实际 ${res.status}：${res.text.slice(0, 160)}`,
-        res.status === 403 ? '--admin-cookie 不是管理员会话' : hintForStatus(res.status, '成员站')
+        res.status === 403 ? '--admin-cookie 不是管理员会话' : hintForStatus(res.status, '成员模式')
       );
       need(res.json?.application?.status === 'rejected', `驳回后状态应为 rejected，实际 ${res.json?.application?.status}`);
       return 'rejected';

@@ -184,8 +184,14 @@ describe('字段映射', () => {
   });
 
   it('邮箱缺失时用 sub 派生，避免网关开户空邮箱', () => {
-    expect(identityFromClaims({ sub: 'school:1001' }).email).toBe('school-1001@school.local');
-    expect(identityFromClaims({ sub: 'CorpId/1001' }).email).toBe('CorpId-1001@school.local');
+    expect(identityFromClaims({ sub: 'school:1001' }).email).toBe('school.1001@school.local');
+    expect(identityFromClaims({ sub: 'CorpId/1001' }).email).toBe('CorpId.1001@school.local');
+  });
+
+  it('占位邮箱域名可按部署配置', () => {
+    expect(identityFromClaims({ sub: '990001:900001' }, undefined, 'e2e.local').email).toBe(
+      '990001.900001@e2e.local'
+    );
   });
 
   it('按映射模板与级联路径取身份', () => {

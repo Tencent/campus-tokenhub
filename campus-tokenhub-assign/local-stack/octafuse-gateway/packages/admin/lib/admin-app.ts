@@ -25,6 +25,8 @@ import { adminOAuthRoutes } from '@/lib/routes/admin/oauth';
 import { adminMaintenanceRoutes } from '@/lib/routes/admin/maintenance';
 import { getAdminWriteFreeze } from '@/lib/services/admin/maintenance-service';
 import { adminUsersRoutes } from '@/lib/routes/admin/users';
+import { adminLocalAuthRoutes } from '@/lib/routes/admin/local-auth';
+import { adminDepartmentsRoutes } from '@/lib/routes/admin/departments';
 import { adminModelRoutes } from '@/lib/routes/admin/model-routes';
 import { adminModelsRoutes } from '@/lib/routes/admin/models';
 import { adminPlaygroundRoutes } from '@/lib/routes/admin/playground';
@@ -96,7 +98,9 @@ export function createAdminApp(): Hono<AdminEnv> {
 		return next();
 	});
 
+	app.route('/admin/departments', adminDepartmentsRoutes);
 	app.route('/admin/users', adminUsersRoutes);
+	app.route('/admin/local-auth', adminLocalAuthRoutes);
 	app.route('/admin/keys', adminKeysRoutes);
 	app.route('/admin/oauth-access-tokens', adminOAuthAccessTokensRoutes);
 	app.route('/admin/oauth', adminOAuthRoutes);

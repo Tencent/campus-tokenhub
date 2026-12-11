@@ -11,7 +11,7 @@ import { createMiddleware } from 'hono/factory';
 import { authenticateApiKey } from '../services/api-key-auth';
 import type { Env } from '../app';
 import { GatewayErrorCode } from '../services/gateway-error-codes';
-import { clientIpFromHeaders, isIpAllowed, loadIpAllowlist } from '../services/ip-allowlist';
+import { clientIpFromHeaders, ipRestrictedMessage, isIpAllowed, loadIpAllowlist } from '../services/ip-allowlist';
 import { sumActiveGrantRemaining } from '../services/model-grant-charge';
 import { gatewayErrorJson } from '../services/gateway-error-response';
 import type { ApiKeyRateLimit } from '@octafuse/core';
@@ -229,13 +229,16 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         forwardedFor: c.req.header('x-forwarded-for'),
       });
       if (!isIpAllowed(clientIp, ipAllowlist)) {
+        // 回显被拦截的来源 IP：用户多在校内 NAT 后面，自己并不知道出口 IP，
+        // 报给管理员加白名单时必须有这一条，否则只能干瞪眼。
+        const blockedIp = clientIp || 'unknown';
         console.warn(
-          `[Gateway IpAllowlist] 403 ip=${clientIp || 'unknown'} keyId=${authResult.keyId} userId=${authResult.userId} path=${c.req.path}`
+          `[Gateway IpAllowlist] 403 ip=${blockedIp} keyId=${authResult.keyId} userId=${authResult.userId} path=${c.req.path}`
         );
         return gatewayErrorJson(c, {
           status: 403,
           code: GatewayErrorCode.ipRestricted,
-          message: 'Access from this IP is not allowed',
+          message: ipRestrictedMessage(clientIp),
         });
       }
     }

@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getConfig } from '@/lib/config';
-import { portalUrl, readAdminLoginTarget, sanitizeNextPath } from '@/lib/auth/login';
+import {
+  loginLandingHome,
+  portalUrl,
+  readAdminLoginTarget,
+  sanitizeNextPath,
+} from '@/lib/auth/login';
 import { buildOidcTxCookie, createOidcTx, signOidcTx } from '@/lib/auth/providers/oidc';
 import { authErrorCode, getAuthAdapter } from '@/lib/auth/providers/registry';
 import { audit, clientIp } from '@/lib/audit';
@@ -42,11 +47,15 @@ export async function GET(request: Request): Promise<NextResponse> {
     dest: url.searchParams.get('dest'),
     next: url.searchParams.get('next'),
   });
-  // 管理台目标下 next 已完全由 adminNext 承载，门户落点固定为默认首页
-  const next = adminTarget ? '/overview' : sanitizeNextPath(
-    url.searchParams.get('next'),
-    '/overview'
-  );
+  // 管理台目标下 next 已完全由 adminNext 承载，门户落点固定为默认首页；
+  // 其余情况未带 next 时跟随「上次所在模式」，与登录页默认目标一致
+  const landingHome = loginLandingHome({
+    cookie: request.headers.get('cookie'),
+    modes: cfg.modes,
+  });
+  const next = adminTarget
+    ? '/overview'
+    : sanitizeNextPath(url.searchParams.get('next'), landingHome);
   const tx = await createOidcTx(next);
   if (adminTarget) {
     tx.dest = adminTarget.dest;

@@ -30,7 +30,8 @@ export type AuditEvent =
   | 'member.admin'
   | 'portal.admin'
   | 'member.department.create'
-  | 'member.provision';
+  | 'member.provision'
+  | 'member.delete';
 
 export type AuditPayload = {
   actor_email?: string | null;
@@ -56,7 +57,11 @@ function configuredSecrets(): string[] {
       cfg.octafuse.adminApiKey,
       cfg.auth.sessionSecret,
       cfg.auth.oauth2.clientSecret,
-      cfg.auth.wecom.secret
+      cfg.auth.wecom.secret,
+      // 腾讯云 CAM 凭据可能来自 env（.env.example 的首次启动兜底），
+      // 只登记 DB 解密结果会漏掉 env 来源，签名/错误信息一旦落日志就会原文泄露
+      cfg.tencentCloud.secretId,
+      cfg.tencentCloud.secretKey
     );
   } catch {
     // 配置不可用时只依赖运行期密钥：脱敏函数不能因此抛错

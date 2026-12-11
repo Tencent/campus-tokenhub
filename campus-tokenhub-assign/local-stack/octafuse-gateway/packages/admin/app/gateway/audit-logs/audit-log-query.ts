@@ -5,6 +5,7 @@ import {
 } from '@/lib/types';
 import {
   createRangeValue,
+  DEFAULT_GATEWAY_TIME_RANGE_PRESET,
   detectRollingPreset,
   type GatewayTimeRangeValue,
 } from '@/lib/analytics-range';
@@ -73,7 +74,7 @@ export function readAuditFilters(search: string, timeZone: string): AuditFilters
             start_date: start || '',
             end_date: end || '',
           }
-        : createRangeValue('today', timeZone),
+        : createRangeValue(DEFAULT_GATEWAY_TIME_RANGE_PRESET, timeZone),
   };
 }
 /** URL defaults differ from API defaults: omission in the API means all event types. */
