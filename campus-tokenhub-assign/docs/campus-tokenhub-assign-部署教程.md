@@ -1,7 +1,7 @@
 # 学校 AI 模型门户（campus-tokenhub-assign）部署教程
 
 > 面向：接手部署的运维、学校信息化老师、后续开发者  
-> 覆盖：部署 → 运维 → 自定义需求开发。日常操作见[《普通用户使用教程》](campus-tokenhub-assign-使用教程-普通用户.md)与[《管理员使用教程》](campus-tokenhub-assign-使用教程-管理员.md)  
+> 覆盖：部署 → 运维 → 自定义需求开发。日常操作见[《普通用户使用教程》](campus-tokenhub-assign-使用教程-普通用户.html)与[《管理员使用教程》](campus-tokenhub-assign-使用教程-管理员.html)  
 > 配套应用：`campus-tokenhub-assign`（唯一门户应用，内含统一采买 / 成员自购两种模式；推理网关源码在同目录 `local-stack/octafuse-gateway`）
 
 ---

@@ -558,8 +558,8 @@ src/lib/onboarding/ 初始化向导与模型目录
 | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | 本地开发（混合模式，改代码热更新） |
 | [`docs/RUNBOOK-local.md`](docs/RUNBOOK-local.md) | 本地排障参考：端口速查、安装失败处理、卡点表、上线前必改项 |
 | [`docs/campus-tokenhub-assign-部署教程.md`](docs/campus-tokenhub-assign-部署教程.md) | 部署与运维手册：容量规划、上线、运维、二次开发 |
-| [`docs/campus-tokenhub-assign-使用教程-普通用户.md`](docs/campus-tokenhub-assign-使用教程-普通用户.md) | 普通用户手册：登录、Key、模型、接入、用量（另附同名 .html / .docx） |
-| [`docs/campus-tokenhub-assign-使用教程-管理员.md`](docs/campus-tokenhub-assign-使用教程-管理员.md) | 管理员手册：设置、活动、用户/部门/导入、日志与分析（另附同名 .html / .docx） |
+| [`docs/campus-tokenhub-assign-使用教程-普通用户.html`](docs/campus-tokenhub-assign-使用教程-普通用户.html) | 普通用户手册（HTML，图片内嵌）：登录、Key、模型、接入、用量 |
+| [`docs/campus-tokenhub-assign-使用教程-管理员.html`](docs/campus-tokenhub-assign-使用教程-管理员.html) | 管理员手册（HTML，图片内嵌）：设置、活动、用户/部门/导入、日志与分析 |
 | [`docs/tokenhub-architecture.html`](docs/tokenhub-architecture.html) | 架构与使用流程（4 张图，可直接分享） |
 | [`docs/tokenhub-architecture.png`](docs/tokenhub-architecture.png) | 上述页面的整页长图 |
 | [`docs/tokenhub-architecture-01-overview.png`](docs/tokenhub-architecture-01-overview.png) | 图 01 平台整体架构 |
