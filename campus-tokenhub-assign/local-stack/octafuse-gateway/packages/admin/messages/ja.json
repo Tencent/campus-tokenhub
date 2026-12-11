@@ -3721,6 +3721,51 @@
 			"title": "ユーザー使用量",
 			"subtitle": "選択期間のユーザー別使用量と料金を確認し、現在の利用枠とあわせて利用状況を把握します。"
 		},
+		"departmentUsage": {
+			"title": "部門別使用量",
+			"subtitle": "選択期間の部門別リクエスト・Token・料金を表示します。日次集計で、当日分は手動で更新できます。",
+			"kpi": {
+				"requests": "リクエスト数",
+				"failures": "失敗 {count} 件",
+				"tokens": "Token 合計",
+				"tokenSplit": "入力 {input} · 出力 {output}",
+				"charged": "料金",
+				"chargedHint": "請求金額の合計",
+				"successRate": "成功率",
+				"activeHint": "アクティブ {count} 人"
+			},
+			"scope": {
+				"label": "集計範囲",
+				"subtree": "サブ部門を含む",
+				"direct": "自部門のみ"
+			},
+			"search": "部門を検索",
+			"matching": "全 {count} 部門",
+			"columns": {
+				"department": "部門",
+				"requests": "リクエスト数",
+				"tokens": "Token",
+				"charged": "料金",
+				"successRate": "成功率",
+				"activeUsers": "アクティブユーザー"
+			},
+			"unassigned": "未割り当て",
+			"unassignedHint": "どの部門にも属していません",
+			"deleted": "削除済み部門",
+			"refreshToday": "当日分を更新",
+			"rebuild": "履歴を再計算",
+			"refreshPending": "当日分を更新中です",
+			"refreshed": "当日分を更新しました",
+			"refreshFailed": "当日分の更新に失敗しました。ログを確認してください",
+			"rebuildDone": "履歴を再計算しました",
+			"rebuildFailed": "一部の日付で再計算に失敗しました。実行状態を確認してください",
+			"refreshTimeout": "更新がタイムアウトしました。後で再読み込みしてください",
+			"rebuildTimeout": "再計算がタイムアウトしました",
+			"dataUntil": "データ基準時刻 {time}。当日分は更新するまで前回の計算結果のみです。",
+			"empty": "選択期間に使用量がありません",
+			"noMatch": "一致する部門がありません",
+			"loadFailed": "データの読み込みに失敗しました"
+		},
 		"reliability": {
 			"title": "信頼性",
 			"subtitle": "プロバイダーとルートの成功率、最初のトークンまでの時間、遅延を比較し、最近のエラーを調査します。",

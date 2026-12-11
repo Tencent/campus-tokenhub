@@ -3721,6 +3721,51 @@
 			"title": "用户用量",
 			"subtitle": "查看用户在所选时段的用量与费用，结合当前额度评估使用情况。"
 		},
+		"departmentUsage": {
+			"title": "部门用量",
+			"subtitle": "按部门查看所选时段的请求、Token 与费用；数据按天汇总，今日可手动刷新。",
+			"kpi": {
+				"requests": "请求数",
+				"failures": "失败 {count} 次",
+				"tokens": "Token 总量",
+				"tokenSplit": "输入 {input} · 输出 {output}",
+				"charged": "费用",
+				"chargedHint": "按计费金额汇总",
+				"successRate": "成功率",
+				"activeHint": "活跃用户 {count} 人"
+			},
+			"scope": {
+				"label": "统计口径",
+				"subtree": "含子部门",
+				"direct": "仅本部门"
+			},
+			"search": "搜索部门",
+			"matching": "共 {count} 个部门",
+			"columns": {
+				"department": "部门",
+				"requests": "请求数",
+				"tokens": "Token",
+				"charged": "费用",
+				"successRate": "成功率",
+				"activeUsers": "活跃用户"
+			},
+			"unassigned": "未分配",
+			"unassignedHint": "未归属任何部门",
+			"deleted": "已删除部门",
+			"refreshToday": "刷新今日数据",
+			"rebuild": "重算历史",
+			"refreshPending": "今日数据正在刷新中",
+			"refreshed": "今日数据已刷新",
+			"refreshFailed": "今日刷新失败，请查看日志",
+			"rebuildDone": "历史数据已重算",
+			"rebuildFailed": "部分日期重算失败，请查看运行状态",
+			"refreshTimeout": "刷新超时，请稍后重新加载",
+			"rebuildTimeout": "重算超时",
+			"dataUntil": "数据截至 {time}；今日未刷新时只含上次计算结果。",
+			"empty": "所选范围内没有用量",
+			"noMatch": "未找到匹配的部门",
+			"loadFailed": "数据加载失败"
+		},
 		"reliability": {
 			"title": "可靠性",
 			"subtitle": "对比供应商与路由的成功率、首 Token 和延迟，定位近期错误。",

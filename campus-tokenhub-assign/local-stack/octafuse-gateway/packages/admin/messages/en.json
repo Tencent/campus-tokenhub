@@ -3721,6 +3721,51 @@
 			"title": "User Usage",
 			"subtitle": "Review usage and charges per user for the selected period alongside their current allowances."
 		},
+		"departmentUsage": {
+			"title": "Department Usage",
+			"subtitle": "Requests, tokens and charges per department for the selected period. Aggregated daily; today can be refreshed manually.",
+			"kpi": {
+				"requests": "Requests",
+				"failures": "{count} failed",
+				"tokens": "Total tokens",
+				"tokenSplit": "Input {input} · output {output}",
+				"charged": "Charges",
+				"chargedHint": "Summed by billed amount",
+				"successRate": "Success rate",
+				"activeHint": "{count} active users"
+			},
+			"scope": {
+				"label": "Aggregation",
+				"subtree": "Including sub-departments",
+				"direct": "Direct only"
+			},
+			"search": "Search departments",
+			"matching": "{count} departments",
+			"columns": {
+				"department": "Department",
+				"requests": "Requests",
+				"tokens": "Tokens",
+				"charged": "Charges",
+				"successRate": "Success rate",
+				"activeUsers": "Active users"
+			},
+			"unassigned": "Unassigned",
+			"unassignedHint": "Not linked to any department",
+			"deleted": "Deleted department",
+			"refreshToday": "Refresh today",
+			"rebuild": "Rebuild history",
+			"refreshPending": "Today's data is being refreshed",
+			"refreshed": "Today's data refreshed",
+			"refreshFailed": "Failed to refresh today; check the logs",
+			"rebuildDone": "History rebuilt",
+			"rebuildFailed": "Some days failed to rebuild; check the run status",
+			"refreshTimeout": "Refresh timed out; reload later",
+			"rebuildTimeout": "Rebuild timed out",
+			"dataUntil": "Data as of {time}; until today is refreshed it only includes the last computed run.",
+			"empty": "No usage in the selected range",
+			"noMatch": "No matching departments",
+			"loadFailed": "Failed to load data"
+		},
 		"reliability": {
 			"title": "Reliability",
 			"subtitle": "Compare success rate, time to first token, and latency across providers and routes, and investigate recent errors.",
