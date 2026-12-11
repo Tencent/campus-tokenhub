@@ -67,6 +67,7 @@ function MetricCell({
   value,
   suffix,
   meta,
+  metaTitle,
   title,
 }: {
   label: string;
@@ -75,6 +76,8 @@ function MetricCell({
   suffix?: string | null;
   /** 数值下方的一行补充，如「今日峰值 33」 */
   meta?: string | null;
+  /** 辅助行的完整文案：meta 会被截断到一行，悬停用它展示原文 */
+  metaTitle?: string | null;
   title?: string;
 }) {
   return (
@@ -84,9 +87,19 @@ function MetricCell({
       </span>
       <p className="mt-1 flex items-baseline gap-1.5">
         <span className="text-2xl font-semibold leading-8 tabular-nums text-ink-900">{value}</span>
-        {suffix ? <span className="min-w-0 truncate text-xs leading-5 text-ink-500">{suffix}</span> : null}
+        {suffix ? (
+          <span className="min-w-0 truncate text-xs leading-5 text-ink-500" title={suffix}>
+            {suffix}
+          </span>
+        ) : null}
       </p>
-      <span className="mt-0.5 h-4 truncate text-[11px] leading-4 tabular-nums text-ink-500">{meta ?? ''}</span>
+      {/* 辅助行靠 truncate 收在一行内，鼠标悬停用原生 title 展示完整文案（含被截断的模型列表与清零时间） */}
+      <span
+        className="mt-0.5 h-4 truncate text-[11px] leading-4 tabular-nums text-ink-500"
+        title={metaTitle ?? (meta && meta.length > 0 ? meta : undefined)}
+      >
+        {meta ?? ''}
+      </span>
     </div>
   );
 }
@@ -130,15 +143,26 @@ function AccountCard({
   const nearly = !exhausted && usedPercent >= 90;
   const bar = exhausted ? 'bg-danger' : nearly ? 'bg-brand-yellow' : 'bg-brand-orange';
   const wallet = user.wallet_balance ?? Math.max(0, (user.wallet_granted ?? 0) - (user.wallet_spent ?? 0));
-  const grantRemaining = (grants ?? []).reduce(
-    (sum, grant) => sum + Math.max(0, (grant.granted ?? 0) - (grant.spent ?? 0)),
-    0
-  );
-  const grantModels = [...new Set((grants ?? []).flatMap((grant) => grant.model_ids ?? []))];
-  const grantExpiresAt = (grants ?? [])
-    .map((grant) => grant.expires_at)
+  const grantItems = grants ?? [];
+  const sumGrantRemaining = (items: GatewayModelGrant[]): number =>
+    items.reduce((sum, grant) => sum + Math.max(0, (grant.granted ?? 0) - (grant.spent ?? 0)), 0);
+  /**
+   * 赠送池分两种口径，不能混在一起加：
+   * - `daily` 当天有效、次日 00:00 清零 → 「今日赠送额度」；
+   * - `permanent` 不过期（只限定可用模型）→ 属于永久额度，和共享钱包一起展示。
+   */
+  const dailyGrants = grantItems.filter((grant) => grant.kind !== 'permanent');
+  const permanentGrants = grantItems.filter((grant) => grant.kind === 'permanent');
+  const dailyGrantRemaining = sumGrantRemaining(dailyGrants);
+  const permanentGrantRemaining = sumGrantRemaining(permanentGrants);
+  const dailyGrantModels = [...new Set(dailyGrants.flatMap((grant) => grant.modelIds ?? []))];
+  const permanentGrantModels = [...new Set(permanentGrants.flatMap((grant) => grant.modelIds ?? []))];
+  const dailyGrantExpiresAt = dailyGrants
+    .map((grant) => grant.expiresAt)
     .filter((value): value is string => typeof value === 'string')
     .sort()[0];
+  /** 永久额度 = 共享钱包 + 不过期的按模型赠送 */
+  const permanentWallet = wallet + permanentGrantRemaining;
   const rateLimit = readRateLimit(user.rate_limit);
   /** 峰值与上限并列展示：上限来自用户级 `rate_limit`，峰值来自今日请求日志 */
   const rateMetrics = [
@@ -170,21 +194,39 @@ function AccountCard({
         />
         <MetricCell
           label="永久额度（加油包）"
-          title="永久额度（加油包 · 不限使用时间）"
-          value={formatPointsFromYuan(wallet)}
+          title={
+            permanentGrantRemaining > 0
+              ? `永久额度（加油包 · 不限使用时间）：其中 ${formatPointsFromYuan(permanentGrantRemaining)} 算力值来自活动赠送${permanentGrantModels.length > 0 ? `，仅限 ${permanentGrantModels.join('、')}` : ''}`
+              : '永久额度（加油包 · 不限使用时间）'
+          }
+          value={formatPointsFromYuan(permanentWallet)}
           suffix="算力值"
-          meta="不限使用时间"
+          meta={
+            permanentGrantRemaining > 0 && permanentGrantModels.length > 0
+              ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.slice(0, 2).join('、')}${permanentGrantModels.length > 2 ? ` 等 ${permanentGrantModels.length} 个模型` : ''}`
+              : '不限使用时间'
+          }
+          metaTitle={
+            permanentGrantRemaining > 0 && permanentGrantModels.length > 0
+              ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.join('、')}`
+              : null
+          }
         />
-        {grantRemaining > 0 && (
+        {dailyGrantRemaining > 0 && (
           <MetricCell
             label="今日赠送额度"
             title="运营活动领取的按模型额度，当天有效，次日 00:00 清零"
-            value={formatPointsFromYuan(grantRemaining)}
+            value={formatPointsFromYuan(dailyGrantRemaining)}
             suffix="算力值"
             meta={
-              grantModels.length > 0
-                ? `可用于 ${grantModels.slice(0, 2).join('、')}${grantModels.length > 2 ? ` 等 ${grantModels.length} 个模型` : ''} · ${formatDateTime(grantExpiresAt ?? null)} 清零`
+              dailyGrantModels.length > 0
+                ? `可用于 ${dailyGrantModels.slice(0, 2).join('、')}${dailyGrantModels.length > 2 ? ` 等 ${dailyGrantModels.length} 个模型` : ''} · ${formatDateTime(dailyGrantExpiresAt ?? null)} 清零`
                 : '今日有效'
+            }
+            metaTitle={
+              dailyGrantModels.length > 0
+                ? `可用于 ${dailyGrantModels.join('、')} · ${formatDateTime(dailyGrantExpiresAt ?? null)} 清零`
+                : null
             }
           />
         )}
@@ -213,7 +255,7 @@ function AccountCard({
 
       <p className="flex items-center gap-1.5 text-xs leading-5 text-ink-500">
         <IconInfo />
-        {grantRemaining > 0
+        {dailyGrantRemaining > 0
           ? '算力值扣减顺序：先扣今日赠送额度，再扣周期额度，最后扣永久额度'
           : exhausted
             ? '周期额度已用尽，后续调用将开始扣减永久额度'
