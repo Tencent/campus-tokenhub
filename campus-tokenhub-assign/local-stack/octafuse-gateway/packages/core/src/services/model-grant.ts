@@ -52,15 +52,22 @@ export function grantRemaining(grant: Pick<ModelDailyGrant, 'granted' | 'spent'>
 }
 
 /** 该赠送在 `atMs` 时刻是否仍有效、且覆盖 `modelId`；余额是否为 0 由调用方判断。 */
+/** 有 `kind` 时以它为准；老数据没有 kind 时按「有无过期时间」推断。 */
+export function grantKind(grant: Pick<ModelDailyGrant, 'kind' | 'expiresAt'>): GrantKind {
+	if (grant.kind) return grant.kind;
+	return toMs(grant.expiresAt) == null ? 'permanent' : 'daily';
+}
+
 export function isGrantActive(
-	grant: Pick<ModelDailyGrant, 'modelIds' | 'expiresAt'>,
+	grant: Pick<ModelDailyGrant, 'kind' | 'modelIds' | 'expiresAt'>,
 	modelId: string,
 	atMs: number
 ): boolean {
 	if (grant.modelIds.length > 0 && !grant.modelIds.includes(modelId)) return false;
+	if (grantKind(grant) === 'permanent') return true;
+	// 每日池必须有明确的过期时间；缺失视为不可用，避免脏数据被当成永久额度
 	const expiresAt = toMs(grant.expiresAt);
-	if (expiresAt != null && expiresAt <= atMs) return false;
-	return true;
+	return expiresAt != null && expiresAt > atMs;
 }
 
 function createdMs(grant: ModelDailyGrant): number {
@@ -72,7 +79,7 @@ function expiresMs(grant: ModelDailyGrant): number {
 }
 
 function isPermanent(grant: ModelDailyGrant): boolean {
-	return grant.kind === 'permanent' || toMs(grant.expiresAt) == null;
+	return grantKind(grant) === 'permanent';
 }
 
 /** 命中的赠送，按「先每日、后永久」排序；同组按过期时间 / 创建时间升序。 */
@@ -104,8 +111,11 @@ export function sumGrantRemaining(
 ): number {
 	const total = grants
 		.filter((grant) => {
+			if (grantKind(grant) === 'permanent') {
+				return grant.modelIds.length === 0 || (modelId ? grant.modelIds.includes(modelId) : true);
+			}
 			const expiresAt = toMs(grant.expiresAt);
-			if (expiresAt != null && expiresAt <= atMs) return false;
+			if (expiresAt == null || expiresAt <= atMs) return false;
 			if (grant.modelIds.length === 0) return true;
 			return modelId ? grant.modelIds.includes(modelId) : true;
 		})
