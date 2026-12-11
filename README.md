@@ -40,8 +40,8 @@ docker compose ps -a
 | [campus-tokenhub-assign/docs/QUICKSTART.md](campus-tokenhub-assign/docs/QUICKSTART.md) | 本地开发（混合模式，改代码热更新） |
 | [campus-tokenhub-assign/docs/RUNBOOK-local.md](campus-tokenhub-assign/docs/RUNBOOK-local.md) | 本地排障速查：端口、Docker 安装、卡点表、上线前必改项 |
 | [campus-tokenhub-assign/docs/campus-tokenhub-assign-部署教程.md](campus-tokenhub-assign/docs/campus-tokenhub-assign-部署教程.md) | 部署与运维手册：容量规划、上线、日常运维、二次开发 |
-| [campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-普通用户.md](campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-普通用户.md) | 普通用户手册：学生/教师登录、Key、模型、接入、用量（自包含截图） |
-| [campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-管理员.md](campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-管理员.md) | 管理员手册：设置、活动、用户/部门/导入、日志与分析（自包含截图） |
+| [campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-普通用户.md](campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-普通用户.md) | 普通用户手册：学生/教师登录、Key、模型、接入、用量（另附同名 .html / .docx） |
+| [campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-管理员.md](campus-tokenhub-assign/docs/campus-tokenhub-assign-使用教程-管理员.md) | 管理员手册：设置、活动、用户/部门/导入、日志与分析（另附同名 .html / .docx） |
 | [campus-tokenhub-assign/AGENTS.md](campus-tokenhub-assign/AGENTS.md) | 在本仓库工作的 AI 助手约定 |
 
 部署完成后建议跑一遍端到端验收：`node e2e/readonly.mjs`（只读，28 例）。
