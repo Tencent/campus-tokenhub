@@ -69,9 +69,10 @@ function KpiCard({
   delta?: number | null;
 }) {
   return (
-    <div className="flex h-[106px] flex-col justify-between rounded-card border border-line bg-white px-[18px] py-4">
+    <div className="flex min-h-[106px] flex-col justify-between gap-y-1 rounded-card border border-line bg-white px-[18px] py-4">
       <p className="text-xs leading-5 text-ink-500">{label}</p>
       <p className="text-2xl font-semibold leading-8 tabular-nums text-ink-900">{value}</p>
+      {/* 副文案较长时会换行，卡片高度必须跟着长，否则「较上周期」会被挤出卡片 */}
       <p className="flex flex-wrap items-center gap-x-1 text-xs leading-5 text-ink-500">
         <span>{sub}</span>
         {delta !== null && delta !== undefined && (
