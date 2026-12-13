@@ -37,6 +37,24 @@ describe('validateImportRows', () => {
 		assert.equal(rows[0].department_path, '计算机学院/软件系');
 	});
 
+	it('路径第一级写成学校节点时自动剥掉：部门固定挂在根节点下', () => {
+		const aliases = ['学校', '腾讯教育演示校'];
+		const { rows } = validateImportRows(
+			[
+				row({ row: 2, department_path: '腾讯教育演示校/计算机学院' }),
+				row({ row: 3, username: 'lisi', department_path: '学校/外国语学院' }),
+				// 只写了学校节点 = 直接挂在根节点上
+				row({ row: 4, username: 'wangwu', department_path: '学校' }),
+			],
+			{ rootAliases: aliases }
+		);
+
+		assert.equal(rows[0].department_path, '计算机学院');
+		assert.equal(rows[1].department_path, '外国语学院');
+		assert.equal(rows[2].department_path, '');
+		assert.equal(rows[2].ok, true);
+	});
+
 	it('账号为空 / 含非法字符时报错，且不进重复判定', () => {
 		const { rows, summary } = validateImportRows([
 			row({ row: 2, username: '' }),

@@ -38,6 +38,7 @@ import {
 } from '@/lib/services/admin/import-jobs-store';
 import { importLocalUsers, type LocalUserImportRow } from '@/lib/services/admin/local-users-service';
 import { badRequest } from '@/lib/services/admin/errors';
+import { departmentSql, readDepartmentRootAliases } from '@/lib/departments/store';
 import { handleAdminRouteError } from './error-response';
 
 /** 单个文件上限：500 行纯文本远小于这个数，超出基本是选错了文件。 */
@@ -118,6 +119,19 @@ function actorOf(c: Context<AdminEnv>): { id: string; name: string | null } {
 	};
 }
 
+/**
+ * 学校根节点的别名（库里的根节点名 + 门户配置的学校名称）。
+ * 导入行把学校节点写成路径第一级时按根处理，所以预览与执行都要用同一份别名。
+ */
+async function readRootAliases(c: Context<AdminEnv>): Promise<string[]> {
+	try {
+		return await readDepartmentRootAliases(departmentSql(c.get('repositories')));
+	} catch {
+		// 非 Postgres 部署没有部门树：别名留空，校验与导入照常进行
+		return [];
+	}
+}
+
 export function registerUserImportRoutes(app: Hono<AdminEnv>): void {
 	/** 模板：表头 + 一行按门户默认值预填 RPM/TPM 的空账号行 + 一张「填写说明」。 */
 	app.get('/import-template', async (c) => {
@@ -144,7 +158,9 @@ export function registerUserImportRoutes(app: Hono<AdminEnv>): void {
 		try {
 			const file = await readFormFile(c);
 			const { fileName, rows } = await readUploadedWorkbook(file);
-			const { rows: validated, summary } = validateImportRows(rows);
+			const { rows: validated, summary } = validateImportRows(rows, {
+				rootAliases: await readRootAliases(c),
+			});
 			return c.json({
 				success: true as const,
 				fileName,
@@ -172,7 +188,9 @@ export function registerUserImportRoutes(app: Hono<AdminEnv>): void {
 
 			const file = await readFormFile(c);
 			const { fileName, rows } = await readUploadedWorkbook(file);
-			const { rows: validated, summary } = validateImportRows(rows);
+			const { rows: validated, summary } = validateImportRows(rows, {
+				rootAliases: await readRootAliases(c),
+			});
 			if (summary.invalid > 0) {
 				// 校验没过就整批拦截，一行都不写；前端在预览阶段已经能看到逐行原因
 				throw badRequest(`有 ${summary.invalid} 行未通过校验，请修正后重新上传（共 ${summary.total} 行）`);

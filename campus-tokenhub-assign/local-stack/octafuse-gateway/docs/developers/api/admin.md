@@ -248,7 +248,8 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 - `row` 是该行在原 Excel 里的行号（表头为第 1 行）；
 - `issues` 是校验失败原因（账号格式 / 文件内重复 / 邮箱 / 部门路径 / 口令 / 限流），可多条；
-- 口令只回 `has_password`，**不回显明文**。
+- 口令只回 `has_password`，**不回显明文**；
+- `department_path` 是**相对学校根节点**的路径：第一级写成学校节点（库里的根节点名或门户配置的学校名称）时会自动剥掉，部门一律挂在根节点下，管理员不需要（也不应该）把学校名称填进路径。
 
 校验规则与导入阶段完全一致（同一份 `lib/users-import-validate.ts`）。文件读不出、缺 `username` 列、没有数据行、超过 500 行返回 **400**。
 

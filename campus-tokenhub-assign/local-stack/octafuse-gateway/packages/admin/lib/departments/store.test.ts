@@ -21,6 +21,8 @@ class FakeSql implements DepartmentSql {
 		{ id: 'cs', parentId: 'root', name: '计算机学院', path: '计算机学院', sortOrder: 0, userCount: 1 },
 	];
 	users = new Map<string, { departmentId: string; source: string }>([['u1', { departmentId: 'cs', source: 'admin' }]]);
+	/** 门户配置的学校名称；null 表示未共库 / 未配置 */
+	schoolName: string | null = '腾讯教育演示校';
 
 	private rowsWithCounts(): DepartmentRow[] {
 		const counts = new Map<string, number>();
@@ -34,6 +36,13 @@ class FakeSql implements DepartmentSql {
 		const q = query.replace(/\s+/g, ' ').trim();
 		if (q.startsWith('SELECT pg_advisory_xact_lock')) return [] as T;
 		if (q.includes('FROM departments d')) return this.rowsWithCounts() as T;
+		if (q.startsWith("SELECT name FROM departments WHERE id = 'root'")) {
+			const root = this.rows.find((row) => row.id === 'root');
+			return (root ? [{ name: root.name }] : []) as T;
+		}
+		if (q.startsWith('SELECT school_name FROM portal.app_config')) {
+			return (this.schoolName ? [{ school_name: this.schoolName }] : []) as T;
+		}
 		if (q.startsWith('INSERT INTO departments')) {
 			const [id, parentId, name, path, sortOrder] = params as [string, string | null, string, string, number];
 			if (this.rows.some((row) => row.path === path)) {
@@ -99,6 +108,25 @@ describe('部门仓储', () => {
 		assert.equal(sql.rows.filter((row) => row.path.includes('实验室')).length, 1);
 		const root = await resolveOrCreateDepartmentPath(sql, '');
 		assert.equal(root.id, 'root');
+	});
+
+	it('路径第一级写成学校节点时自动剥掉，不创建同名子部门', async () => {
+		const sql = new FakeSql();
+		// 库里的根节点名
+		const byRootName = await resolveOrCreateDepartmentPath(sql, '学校/信息中心');
+		assert.equal(byRootName.path, '信息中心');
+		assert.equal(byRootName.parentId, 'root');
+		// 门户配置的学校名称
+		const bySchoolName = await resolveOrCreateDepartmentPath(sql, '腾讯教育演示校/计算机学院/软件工程系');
+		assert.equal(bySchoolName.path, '计算机学院/软件工程系');
+		// 只写学校节点时归属根节点
+		assert.equal((await resolveOrCreateDepartmentPath(sql, '学校')).id, 'root');
+		assert.equal(
+			sql.rows.filter(
+				(row) => row.id !== 'root' && (row.name === '学校' || row.name === '腾讯教育演示校')
+			).length,
+			0
+		);
 	});
 
 	it('SSO 匹配只读，不创建节点', async () => {

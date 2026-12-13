@@ -24,6 +24,7 @@
 
 ### Admin
 
+- **导入用户的部门固定挂在根节点下（本校定制，与上游差异，2026-12-13）**：部门树第一层是学校节点（根节点），但管理员在导入表里很容易顺手把学校名称写成路径第一级（尤其根节点在界面上显示的是校名），结果在根节点下又多出一个同名子部门。现在 `部门路径` 一律相对学校节点：导入校验与 `resolveOrCreateDepartmentPath` 都会把第一级里等于根节点名（库里的 `name`）或门户校名（`portal.app_config.school_name`）的段自动剥掉，只写学校节点时归属根节点；预览与结果文件显示的是剥掉之后的路径。模板「填写说明」与 `docs/developers/api/admin.md` 同步写明「不必写学校名称」。新增 `readDepartmentRootAliases` / `stripRootSegment` 与配套单测。
 - **标签栏标题与 favicon 用学校品牌（本校定制，与上游差异，2026-12-13）**：管理台此前标签一直显示「Octafuse Gateway · 管理后台」，图标是内置的，学校的人一眼看不出这是本校系统。现在 `DocumentTitle` 拉一次新增的公开接口 `GET /api/branding`（读 `portal.app_config.school_name / logo`，读不到返回空值），把标题的应用名换成学校名称、favicon 换成学校 Logo；两者都读不到时沿用产品名与内置图标。Logo 由新增的 `GET /api/branding/logo`（URL 带内容指纹）从 data URL 解出回传，SVG 与门户侧同样加 CSP sandbox + `nosniff`。校名是默认占位「学校」时按未配置处理，避免标签栏写成「学校」。新增 `lib/portal-branding.ts`（合并原 `portal-school-name.ts` 的读取，部门树根节点复用同一份数据）与配套单测。
 - **部门树根节点显示学校名称（本校定制，与上游差异，2026-12-13）**：用户页左侧部门树的第一层是迁移脚本建的根节点，名称被固定写成占位名「学校」，管理员看不出这棵树属于哪所学校。现在 `GET /admin/departments` 会读门户 `portal.app_config.school_name`（只读、失败即回退），把「学校」或空名替换成学校名称；管理员在管理台把根节点改成别的名字后不再覆盖，子节点不受影响。`applySchoolRootName` 在 `lib/departments/tree.ts`，品牌读取统一放在 `lib/portal-branding.ts`，配套单测。
 - **用户导入重做：Excel + 先预览校验 + 导入记录 + 结果可重复下载（本校定制，与上游差异，2026-12-11）**：「导入用户」此前是粘贴 CSV 文本、只认 `username,name,email,department_path,initial_password` 五列，没有预览、没有校验、没有留痕，限流还得进去后一个个用户点。现在整条链路是：

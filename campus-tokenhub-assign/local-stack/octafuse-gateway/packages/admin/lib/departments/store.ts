@@ -16,6 +16,7 @@ import {
 	canMoveDepartment,
 	computeMovePatches,
 	computeRenamePatches,
+	stripRootSegment,
 	type DepartmentPatch,
 	type DepartmentRow,
 	type DepartmentTreeNode,
@@ -151,8 +152,40 @@ export async function createDepartment(
 }
 
 /**
+ * 根节点在界面上可能有两个名字：库里的 `name`（迁移脚本写的占位名）与门户配置的学校名称。
+ * 导入部门时用户很容易把其中任意一个当成路径第一级写进去，这里统一当成「根节点」。
+ */
+export async function readDepartmentRootAliases(sql: DepartmentSql): Promise<string[]> {
+	return [...new Set(await listDepartmentRootNames(sql))];
+}
+
+async function listDepartmentRootNames(sql: DepartmentSql): Promise<string[]> {
+	const aliases: string[] = [];
+	try {
+		const rows = await sql.unsafe<{ name: string | null }[]>(
+			`SELECT name FROM departments WHERE id = 'root'`
+		);
+		const rootName = typeof rows[0]?.name === 'string' ? rows[0].name.trim() : '';
+		if (rootName) aliases.push(rootName);
+	} catch {
+		// 部门表还没建好时忽略：由调用方后续的建树/建部门逻辑报错
+	}
+	try {
+		const rows = await sql.unsafe<{ school_name: string | null }[]>(
+			'SELECT school_name FROM portal.app_config LIMIT 1'
+		);
+		const schoolName = typeof rows[0]?.school_name === 'string' ? rows[0].school_name.trim() : '';
+		if (schoolName) aliases.push(schoolName);
+	} catch {
+		// 未与门户共库时没有学校名称，只用根节点自己的名字
+	}
+	return aliases;
+}
+
+/**
  * 导入/管理员新增用户时使用：按路径逐级查找，缺级创建。
- * 空路径返回根节点。
+ * 空路径返回根节点；路径第一级写成学校节点（根节点名 / 门户校名）时自动剥掉，
+ * 所有部门都固定挂在根节点下。
  */
 export async function resolveOrCreateDepartmentPath(
 	sql: DepartmentSql,
@@ -166,12 +199,13 @@ export async function resolveOrCreateDepartmentPath(
 		const rows = await listDepartmentRows(tx);
 		const root = rows.find((row) => row.id === 'root');
 		if (!root) throw new DepartmentError('not_found', '学校根部门不存在');
-		if (normalized.segments.length === 0) return root;
+		const segments = stripRootSegment(normalized.segments, await readDepartmentRootAliases(tx));
+		if (segments.length === 0) return root;
 
 		let parentId: string | null = root.id;
 		let currentPath = '';
 		let current: DepartmentRow = root;
-		for (const segment of normalized.segments) {
+		for (const segment of segments) {
 			let found = rows.find((row) => row.parentId === parentId && row.name === segment);
 			if (!found) {
 				found = await insertAndReturn(tx, rows, {

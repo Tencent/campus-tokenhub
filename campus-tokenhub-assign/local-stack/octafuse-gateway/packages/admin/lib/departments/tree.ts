@@ -76,6 +76,19 @@ export function applySchoolRootName(
 	);
 }
 
+/**
+ * 去掉路径第一级里的根节点名：学校节点固定是根节点，不需要用户填写。
+ * `aliases` 同时包含库里的根节点名与门户配置的学校名称（见 `readDepartmentRootAliases`）。
+ */
+export function stripRootSegment(
+	segments: readonly string[],
+	aliases: readonly string[]
+): string[] {
+	if (segments.length === 0 || aliases.length === 0) return [...segments];
+	const head = segments[0].trim();
+	return aliases.includes(head) ? segments.slice(1) : [...segments];
+}
+
 export function collectSubtreeRows(
 	rows: readonly DepartmentRow[],
 	departmentId: string

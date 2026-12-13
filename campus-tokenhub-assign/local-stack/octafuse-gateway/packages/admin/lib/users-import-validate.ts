@@ -15,6 +15,7 @@
  */
 
 import { normalizeDepartmentPath } from './departments/path';
+import { stripRootSegment } from './departments/tree';
 import { normalizeUsername } from './local-auth/credentials-store';
 import { validateInitialPassword } from './services/admin/local-users-service';
 import type { ImportRow } from './users-import';
@@ -87,13 +88,25 @@ function readLimit(value: string | null | undefined, label: 'RPM' | 'TPM'): {
 	return { value: parsed };
 }
 
+export type ImportValidationOptions = {
+	/**
+	 * 学校根节点的别名（库里的根节点名、门户配置的学校名称）。
+	 * 路径第一级写成学校节点时自动剥掉：部门固定挂在学校节点下面，这一级不需要用户填写。
+	 */
+	rootAliases?: readonly string[];
+};
+
 /**
  * 逐行校验。返回的行顺序与输入一致（结果文件的排序由 `sortResultRows` 负责）。
  */
-export function validateImportRows(rows: readonly ImportRow[]): {
+export function validateImportRows(
+	rows: readonly ImportRow[],
+	options: ImportValidationOptions = {}
+): {
 	rows: ValidatedImportRow[];
 	summary: ImportValidationSummary;
 } {
+	const rootAliases = options.rootAliases ?? [];
 	const seen = new Map<string, number>();
 	const validated = rows.map((row) => {
 		const issues: ImportRowIssue[] = [];
@@ -132,7 +145,9 @@ export function validateImportRows(rows: readonly ImportRow[]): {
 		if (rawDepartment) {
 			const normalized = normalizeDepartmentPath(rawDepartment);
 			if (normalized.ok) {
-				departmentPath = normalized.path;
+				// 学校节点固定是根节点：用户顺手写进第一级时按根处理，不创建同名子部门
+				const segments = stripRootSegment(normalized.segments, rootAliases);
+				departmentPath = segments.join('/');
 			} else {
 				issues.push({ field: 'department_path', message: normalized.error });
 			}
