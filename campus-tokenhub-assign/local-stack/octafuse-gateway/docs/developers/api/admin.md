@@ -265,7 +265,8 @@ Authorization: Bearer sk-admin-<64 hex characters>
 每行字段：`username`（必填）、`name`、`email`（留空按 `账号@school.local`）、`department_path`（斜线分级，逐级按名称复用或新建）、`initial_password` / 初始密码（8–128 位、至少两类字符）、`rpm`、`tpm`。
 
 - 同一账号重复导入只更新资料与部门，**不覆盖口令**；已存在但无本地凭据的用户会补建凭据。
-- `rpm` / `tpm` 留空表示**不修改**（新用户即不限），填 `0` 是显式「禁止调用」，非负整数以外整行失败；只填一维时保留库里另一维（含 `max_concurrency`）。
+- **新建的用户**按门户「开户默认额度 / 默认限流」（`portal.app_config.default_budget_max / default_budget_period / default_rate_limit_rpm / tpm`）落库，不会留成 0 元或无限；已有用户的额度不受导入影响。
+- `rpm` / `tpm` 填了就以填的为准；留空时**新用户**沿用门户默认限流、**已有用户**不改；填 `0` 是显式「禁止调用」，非负整数以外整行失败；只填一维时保留库里另一维（含 `max_concurrency`）。
 - `.xlsx` 形态执行成功返回 `{ success, job, results }`：`job` 是本次任务摘要（同时写入 `user_import_jobs`），`results` 仍按行返回 `{ ok, row, username, status?, error? }`。执行阶段的失败（并发抢账号等）不会中断整批，会进 `job.error_count` 与结果文件。
 - 单次最多 500 行。
 

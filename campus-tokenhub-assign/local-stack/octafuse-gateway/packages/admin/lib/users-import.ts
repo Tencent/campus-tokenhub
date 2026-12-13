@@ -152,7 +152,21 @@ export function rowsFromSheet(sheet: ParsedSheet): ImportRow[] {
 	return result;
 }
 
-export type ImportTemplateDefaults = { rpm: number | null; tpm: number | null };
+export type ImportTemplateDefaults = {
+	rpm: number | null;
+	tpm: number | null;
+	/** 开户默认额度（元）；null 表示门户未配置 */
+	budgetMax: number | null;
+	/** 开户默认额度的重置周期；null 视为不重置 */
+	budgetPeriod: 'none' | 'daily' | 'weekly' | 'monthly' | null;
+};
+
+const BUDGET_PERIOD_LABEL: Record<'none' | 'daily' | 'weekly' | 'monthly', string> = {
+	none: '不重置',
+	daily: '每日重置',
+	weekly: '每周重置',
+	monthly: '每月重置',
+};
 
 export const TEMPLATE_SHEET_NAME = '用户导入';
 export const TEMPLATE_GUIDE_SHEET_NAME = '填写说明';
@@ -169,16 +183,18 @@ export function buildImportTemplateSheets(defaults: ImportTemplateDefaults): Xls
 		['姓名', '否', '姓名；导入时仅在库里为空时补写，不覆盖管理员改过的值'],
 		['邮箱', '否', '邮箱；留空自动按「账号@school.local」生成'],
 		['部门路径', '否', '半角 / 分隔的层级，从学校节点下的第一级开始写，如「计算机学院/软件系」；不必写学校名称（写了会自动忽略），逐级按名称复用或新建，留空则归属学校节点'],
-		['RPM', '否', '每分钟请求数上限；填 0 表示禁止调用，留空表示不修改（新用户即不限）'],
-		['TPM', '否', '每分钟 token 吞吐上限；填 0 表示禁止调用，留空表示不修改（新用户即不限）'],
+		['RPM', '否', '每分钟请求数上限；填 0 表示禁止调用。留空时新用户沿用门户「开户默认 RPM」，已有用户不修改'],
+		['TPM', '否', '每分钟 token 吞吐上限；填 0 表示禁止调用。留空时新用户沿用门户「开户默认 TPM」，已有用户不修改'],
 		[],
 		['说明', '', '账号为空的行会被忽略（本模板第二行就是按门户默认值预填的空账号行，可直接填账号沿用默认值）'],
+		['说明', '', '新用户（含导入）的额度取自门户「设置 → 额度与限流」的开户默认额度；已有用户的额度与口令都不受导入影响'],
 		['说明', '', '单次最多 500 行；只读取第一个工作表'],
 		['说明', '', '旧模板的英文表头（username / initial_password / name / email / department_path）仍然可用'],
 		[
 			'当前门户默认值',
 			'',
-			`RPM ${defaults.rpm ?? '（未配置）'} / TPM ${defaults.tpm ?? '（未配置）'}`,
+			`RPM ${defaults.rpm ?? '（未配置）'} / TPM ${defaults.tpm ?? '（未配置）'} / ` +
+				`额度 ${defaults.budgetMax ?? '（未配置）'} 元（${BUDGET_PERIOD_LABEL[defaults.budgetPeriod ?? 'none']}）`,
 		],
 	];
 

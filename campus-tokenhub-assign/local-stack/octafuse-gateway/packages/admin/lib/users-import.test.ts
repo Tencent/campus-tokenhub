@@ -145,7 +145,7 @@ describe('rowsFromSheet', () => {
 
 describe('buildImportTemplateSheets', () => {
 	it('第一张表是中文表头 + 一行预填默认 RPM/TPM 的空账号行', () => {
-		const [sheet] = buildImportTemplateSheets({ rpm: 50, tpm: 1000000 });
+		const [sheet] = buildImportTemplateSheets({ rpm: 50, tpm: 1000000, budgetMax: 100, budgetPeriod: 'monthly' });
 
 		assert.equal(sheet.name, TEMPLATE_SHEET_NAME);
 		assert.deepEqual(sheet.rows[0], ['登录账号', '初始密码', '姓名', '邮箱', '部门路径', 'RPM', 'TPM']);
@@ -153,12 +153,12 @@ describe('buildImportTemplateSheets', () => {
 	});
 
 	it('门户没配默认值时留空格子，而不是写 0', () => {
-		const [sheet] = buildImportTemplateSheets({ rpm: null, tpm: null });
+		const [sheet] = buildImportTemplateSheets({ rpm: null, tpm: null, budgetMax: null, budgetPeriod: null });
 		assert.deepEqual(sheet.rows[1], ['', '', '', '', '', null, null]);
 	});
 
 	it('模板自身能被 rowsFromSheet 读回（预填行不产生导入行）', () => {
-		const [sheet] = buildImportTemplateSheets({ rpm: 50, tpm: 1000000 });
+		const [sheet] = buildImportTemplateSheets({ rpm: 50, tpm: 1000000, budgetMax: 100, budgetPeriod: 'monthly' });
 		const rows = rowsFromSheet({ name: sheet.name, rows: sheet.rows as string[][] });
 
 		assert.deepEqual(rows, []);

@@ -25,6 +25,7 @@ import {
 	type LocalAuthSql,
 } from '../../local-auth/credentials-store';
 import { deriveVerifier } from '../../local-auth/scram';
+import { readPortalQuotaDefaults } from '../../portal-quota-defaults';
 import { createAdminUser } from './users-service';
 import { recordLocalAudit } from './local-audit';
 
@@ -120,6 +121,18 @@ async function applyImportRateLimit(
 	if (!ok) throw new Error('Failed to update user');
 }
 
+/** 门户「开户默认限流」折成网关形状；两维都没配时返回 `undefined`（新用户即不限）。 */
+function toDefaultRateLimit(
+	defaults: { rpm: number | null; tpm: number | null }
+): ApiKeyRateLimit | undefined {
+	if (defaults.rpm === null && defaults.tpm === null) return undefined;
+	return {
+		...(defaults.rpm === null ? {} : { rpm: defaults.rpm }),
+		...(defaults.tpm === null ? {} : { tpm: defaults.tpm }),
+	};
+}
+
+
 async function findUserByEmail(
 	sql: LocalAuthSql,
 	email: string
@@ -210,21 +223,33 @@ export async function createLocalUser(
 	const existingUser = await findUserByEmail(sql, email);
 	let userId: string;
 	let name: string | null = input.name ?? null;
+	// 新用户按门户「开户默认额度 / 限流」落库：不能留成 0 元或无限，与门户开户口径保持一致
+	const defaults = await readPortalQuotaDefaults(repositories.client);
+	const newUserBudget =
+		defaults.budgetMax === null
+			? {}
+			: {
+					budget_max: defaults.budgetMax,
+					budget_base: defaults.budgetMax,
+					budget_period: defaults.budgetPeriod ?? 'none',
+				};
 	if (existingUser) {
 		userId = existingUser.id;
 		name = input.name ?? existingUser.name;
 	} else {
 		const created = await createAdminUser(
 			repositories,
-			{ email, name: input.name ?? null },
+			{ email, name: input.name ?? null, ...newUserBudget },
 			actorId
 		);
 		userId = created.id;
 		name = (created.name as string | null | undefined) ?? input.name ?? null;
 	}
 
-	// 新号与「按邮箱接管的存量号」都在这里落限流，与建号是否走 createAdminUser 无关
-	if (rateLimit) await applyImportRateLimit(repositories, userId, rateLimit);
+	// 新号与「按邮箱接管的存量号」都在这里落限流，与建号是否走 createAdminUser 无关。
+	// 新号表格留空时回落到门户默认限流；存量号留空一律不动。
+	const effectiveRateLimit = rateLimit ?? (existingUser ? undefined : toDefaultRateLimit(defaults));
+	if (effectiveRateLimit) await applyImportRateLimit(repositories, userId, effectiveRateLimit);
 
 	let credentialsCreated = false;
 	if (input.initial_password) {
