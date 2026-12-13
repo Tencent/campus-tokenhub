@@ -118,7 +118,11 @@ export function matchAdminNavRoute(pathname: string): AdminNavRoute | null {
 	return best;
 }
 
+/**
+ * 标签栏标题：应用名（学校名称）在前、当前页面功能在后。
+ * 学校部署下楼名是「这所学校」，放前面才能在多个标签里一眼分出来。
+ */
 export function formatAdminDocumentTitle(page: string | null | undefined, app: string): string {
 	const trimmed = page?.trim() ?? '';
-	return trimmed ? `${trimmed} · ${app}` : app;
+	return trimmed ? `${app} · ${trimmed}` : app;
 }

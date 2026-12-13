@@ -18,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 	return {
 		title: {
 			default: appTitle,
-			template: `%s · ${appTitle}`,
+			// 与 `formatAdminDocumentTitle` 同序：应用名（学校名称）在前、页面功能在后
+			template: `${appTitle} · %s`,
 		},
 		description: t('description'),
 		robots: 'noindex, nofollow',

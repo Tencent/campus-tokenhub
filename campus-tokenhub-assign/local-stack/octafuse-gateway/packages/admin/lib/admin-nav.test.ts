@@ -81,10 +81,10 @@ describe('matchAdminNavRoute', () => {
 });
 
 describe('formatAdminDocumentTitle', () => {
-	it('puts the page function before the product title', () => {
+	it('puts the app title before the page function', () => {
 		assert.equal(
 			formatAdminDocumentTitle('Simulator', 'Octafuse Gateway · Admin'),
-			'Simulator · Octafuse Gateway · Admin',
+			'Octafuse Gateway · Admin · Simulator',
 		);
 	});
 
