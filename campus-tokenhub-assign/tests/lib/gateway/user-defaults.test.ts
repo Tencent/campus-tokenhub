@@ -2,7 +2,7 @@
  * 存量用户回填/刷新的行为：默认只补空缺，`overwrite: true` 才覆盖已有配置。
  *
  * 这里用假 client 直接断言「哪些用户被 PATCH、写了什么」，不碰网络；
- * 重点是三个不能退化的性质：不覆盖、幂等计数、单条失败不中断。
+ * 重点是四个不能退化的性质：不覆盖、幂等计数、单条失败不中断、刷新额度时不清零已消费金额。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetConfigCache } from '@/lib/config';
@@ -13,9 +13,9 @@ import {
 } from '@/lib/config/overlay';
 import { storedConfig } from '../../helpers/config';
 import {
-  DefaultRateLimitMissingError,
-  applyDefaultRateLimitToUsers,
-} from '@/lib/gateway/rate-limit-defaults';
+  DefaultQuotaMissingError,
+  applyUserDefaultsToUsers,
+} from '@/lib/gateway/user-defaults';
 import type { GatewayClient } from '@/lib/gateway/client';
 import type { GatewayUser } from '@/lib/gateway/types';
 
@@ -30,18 +30,22 @@ const BASE_ENV = {
 const original = { ...process.env };
 
 /**
- * 空默认限流的护栏仍要覆盖：base 已改为固定默认 50/2000000，env 清空不再产生「未配置」。
- * 这里仅在该用例里把 readDefaultRateLimit 打桩成双 null，验证拒绝执行逻辑本身不退化。
+ * 空默认值的护栏仍要覆盖：额度和限流在正常配置下恒有值（20 / 50 / 1000000）。
+ * 这里在该用例里把两者都打桩成「未配置」，验证拒绝执行逻辑本身不退化。
  */
-const missingLimit = vi.hoisted(() => ({ enabled: false }));
+const missingDefaults = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/lib/config/quota', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/config/quota')>();
   return {
     ...actual,
     readDefaultRateLimit: (config?: Parameters<typeof actual.readDefaultRateLimit>[0]) =>
-      missingLimit.enabled
+      missingDefaults.enabled
         ? { rpm: null, tpm: null }
         : actual.readDefaultRateLimit(config),
+    readDefaultBudget: (config?: Parameters<typeof actual.readDefaultBudget>[0]) =>
+      missingDefaults.enabled
+        ? { budgetMax: Number.NaN, budgetPeriod: 'monthly' }
+        : actual.readDefaultBudget(config),
   };
 });
 
@@ -57,18 +61,18 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  missingLimit.enabled = false;
+  missingDefaults.enabled = false;
   process.env = { ...original };
   resetConfigCache();
   resetOverlayForTests();
 });
 
-function user(id: string, rateLimit: unknown): GatewayUser {
+function user(id: string, rateLimit: unknown, budgetMax: number | null = 100): GatewayUser {
   return {
     id,
     email: `${id}@example.com`,
-    budget_max: 100,
-    budget_base: 100,
+    budget_max: budgetMax,
+    budget_base: budgetMax,
     budget_spent: 0,
     budget_period: 'monthly',
     budget_reset_at: null,
@@ -102,10 +106,10 @@ function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
   return { client, patches };
 }
 
-describe('applyDefaultRateLimitToUsers', () => {
+describe('applyUserDefaultsToUsers', () => {
   it('只补没有限流的用户（默认不覆盖）', async () => {
     const { client, patches } = fakeClient([user('a', null), user('b', { rpm: 5 })]);
-    const result = await applyDefaultRateLimitToUsers({}, client);
+    const result = await applyUserDefaultsToUsers({}, client);
 
     expect(result).toEqual({
       scanned: 2,
@@ -118,16 +122,18 @@ describe('applyDefaultRateLimitToUsers', () => {
     expect(patches).toHaveLength(1);
     expect(patches[0].path).toContain('/a'); // 只补了没有限流的那个
     expect(patches[0].body).toMatchObject({ rate_limit: { rpm: 60, tpm: 200000 } });
+    // 额度已经配置过，非覆盖模式下不碰
+    expect(patches[0].body).not.toHaveProperty('budget_max');
   });
 
-  it('overwrite=true 时连已配置的用户一起刷新，并单独计数', async () => {
+  it('overwrite=true 时额度与限流一起刷新，并单独计数', async () => {
     const { client, patches } = fakeClient([user('a', null), user('b', { rpm: 5 })]);
-    const result = await applyDefaultRateLimitToUsers({ overwrite: true }, client);
+    const result = await applyUserDefaultsToUsers({ overwrite: true }, client);
 
     expect(result).toEqual({
       scanned: 2,
       updated: 2,
-      overwritten: 1,
+      overwritten: 2,
       skipped: 0,
       failed: 0,
       overwrite: true,
@@ -136,32 +142,48 @@ describe('applyDefaultRateLimitToUsers', () => {
     for (const patch of patches) {
       expect(patch.body).toMatchObject({
         rate_limit: { rpm: 60, tpm: 200000 },
-        reason: 'portal:default_rate_limit_refresh',
+        // 默认额度 20 / 每月重置；base 同步成 20，重置后回到 20
+        budget_max: 20,
+        budget_base: 20,
+        budget_period: 'monthly',
+        // 刷新只改上限，不能把本周期已消费金额清零
+        reset_budget: false,
+        reason: 'portal:default_user_quota_refresh',
       });
+      expect(patch.body).not.toHaveProperty('budget_spent');
     }
+  });
+
+  it('用户没有额度配置时即使不覆盖也补上默认额度', async () => {
+    const { client, patches } = fakeClient([user('a', { rpm: 5 }, null)]);
+    const result = await applyUserDefaultsToUsers({}, client);
+
+    expect(result.updated).toBe(1);
+    expect(patches[0].body).toMatchObject({ budget_max: 20, budget_period: 'monthly' });
+    expect(patches[0].body).not.toHaveProperty('rate_limit');
   });
 
   it('单条失败只计数，不中断其余用户', async () => {
     const { client, patches } = fakeClient([user('a', null), user('b', null)], ['a']);
-    const result = await applyDefaultRateLimitToUsers({}, client);
+    const result = await applyUserDefaultsToUsers({}, client);
 
     expect(result.updated).toBe(1);
     expect(result.failed).toBe(1);
     expect(patches).toHaveLength(1);
   });
 
-  it('未配置默认限流时拒绝执行，避免把所有人清成不限', async () => {
-    // base 默认恒有值，这里直接打桩成双 null 来覆盖「未配置」这条拒绝路径
-    missingLimit.enabled = true;
+  it('额度与限流都未配置时拒绝执行', async () => {
+    // base 默认恒有值，这里直接打桩成「未配置」来覆盖这条拒绝路径
+    missingDefaults.enabled = true;
     try {
       const { client, patches } = fakeClient([user('a', { rpm: 5 })]);
 
       await expect(
-        applyDefaultRateLimitToUsers({ overwrite: true }, client)
-      ).rejects.toBeInstanceOf(DefaultRateLimitMissingError);
+        applyUserDefaultsToUsers({ overwrite: true }, client)
+      ).rejects.toBeInstanceOf(DefaultQuotaMissingError);
       expect(patches).toHaveLength(0);
     } finally {
-      missingLimit.enabled = false;
+      missingDefaults.enabled = false;
     }
   });
 
@@ -172,7 +194,7 @@ describe('applyDefaultRateLimitToUsers', () => {
     await ensureConfigOverlayLoaded();
     const { client, patches } = fakeClient([user('a', null)]);
 
-    await applyDefaultRateLimitToUsers({}, client);
+    await applyUserDefaultsToUsers({}, client);
     expect(patches[0].body).toMatchObject({ rate_limit: { rpm: 0 } });
   });
 });

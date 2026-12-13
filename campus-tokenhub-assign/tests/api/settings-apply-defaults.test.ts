@@ -16,7 +16,7 @@ import { membersBaseEnv, stubAdminRoster } from '../helpers/members';
 import { memoryConfigRepo } from '../helpers/config';
 
 const applyState = vi.hoisted(() => {
-  class DefaultRateLimitMissingError extends Error {}
+  class DefaultQuotaMissingError extends Error {}
   return {
     calls: [] as { overwrite?: boolean }[],
     error: null as Error | null,
@@ -28,13 +28,13 @@ const applyState = vi.hoisted(() => {
       failed: 0,
       overwrite: true,
     },
-    DefaultRateLimitMissingError,
+    DefaultQuotaMissingError,
   };
 });
 
-vi.mock('@/lib/gateway/rate-limit-defaults', () => ({
-  DefaultRateLimitMissingError: applyState.DefaultRateLimitMissingError,
-  applyDefaultRateLimitToUsers: async (options: { overwrite?: boolean } = {}) => {
+vi.mock('@/lib/gateway/user-defaults', () => ({
+  DefaultQuotaMissingError: applyState.DefaultQuotaMissingError,
+  applyUserDefaultsToUsers: async (options: { overwrite?: boolean } = {}) => {
     applyState.calls.push(options);
     if (applyState.error) throw applyState.error;
     return applyState.result;
@@ -88,7 +88,7 @@ describe('保存时刷新存量用户', () => {
     setConfigRepoOverride(repo);
 
     const response = await PUT(
-      await request({ values: { defaultRateLimitRpm: 60 }, overwriteRateLimit: false })
+      await request({ values: { defaultRateLimitRpm: 60 }, overwriteExistingUsers: false })
     );
     const body = await response.json();
 
@@ -103,22 +103,22 @@ describe('保存时刷新存量用户', () => {
     setConfigRepoOverride(repo);
 
     const response = await PUT(
-      await request({ values: { defaultRateLimitRpm: 60 }, overwriteRateLimit: true })
+      await request({ values: { defaultRateLimitRpm: 60 }, overwriteExistingUsers: true })
     );
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(applyState.calls).toEqual([{ overwrite: true }]);
     expect(state.values.defaultRateLimitRpm).toBe(60);
-    expect(body.rate_limit).toMatchObject({ updated: 6, overwritten: 6 });
-    expect(body.rate_limit_error).toBeUndefined();
+    expect(body.defaults).toMatchObject({ updated: 6, overwritten: 6 });
+    expect(body.defaults_error).toBeUndefined();
   });
 
   it('只勾选不改字段也能保存（空 values）', async () => {
     const { repo } = memoryConfigRepo();
     setConfigRepoOverride(repo);
 
-    const response = await PUT(await request({ values: {}, overwriteRateLimit: true }));
+    const response = await PUT(await request({ values: {}, overwriteExistingUsers: true }));
 
     expect(response.status).toBe(200);
     expect(applyState.calls).toHaveLength(1);
@@ -127,31 +127,31 @@ describe('保存时刷新存量用户', () => {
   it('批量写失败只回错误字段：配置已保存，不算保存失败', async () => {
     const { repo, state } = memoryConfigRepo();
     setConfigRepoOverride(repo);
-    applyState.error = new applyState.DefaultRateLimitMissingError('未配置开户默认限流');
+    applyState.error = new applyState.DefaultQuotaMissingError('未配置开户默认额度与默认限流');
 
     const response = await PUT(
-      await request({ values: { defaultRateLimitRpm: 60 }, overwriteRateLimit: true })
+      await request({ values: { defaultRateLimitRpm: 60 }, overwriteExistingUsers: true })
     );
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
-    expect(body.rate_limit).toBeUndefined();
-    expect(body.rate_limit_error).toContain('未配置开户默认限流');
+    expect(body.defaults).toBeUndefined();
+    expect(body.defaults_error).toContain('未配置开户默认额度与默认限流');
     expect(state.values.defaultRateLimitRpm).toBe(60);
   });
 
-  it('overwriteRateLimit 不是布尔值时拒绝，且不落库', async () => {
+  it('overwriteExistingUsers 不是布尔值时拒绝，且不落库', async () => {
     const { repo, state } = memoryConfigRepo();
     setConfigRepoOverride(repo);
 
     const response = await PUT(
-      await request({ values: { defaultRateLimitRpm: 60 }, overwriteRateLimit: 'yes' })
+      await request({ values: { defaultRateLimitRpm: 60 }, overwriteExistingUsers: 'yes' })
     );
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body.code).toBe('invalid_overwrite_rate_limit');
+    expect(body.code).toBe('invalid_overwrite_existing_users');
     expect(state.calls.write).toBe(0);
     expect(applyState.calls).toHaveLength(0);
   });

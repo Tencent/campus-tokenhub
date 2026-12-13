@@ -3,7 +3,7 @@
  *
  * - `GET` 返回当前生效值：非敏感项给原值，敏感项只给「是否已配置 + 尾号」；
  * - `PUT` 整份校验后写入，成功后立即刷新 overlay，下一次 `getConfig()` 就是新值；
- *   带 `overwriteRateLimit: true` 时，写配置之后再把这套默认限流刷到全部存量用户。
+ *   带 `overwriteExistingUsers: true` 时，写配置之后再把这套开户默认值（额度 + 限流）刷到全部存量用户。
  */
 
 import { NextResponse } from 'next/server';
@@ -28,10 +28,10 @@ import {
 } from '@/lib/config/store';
 import { invalidateConfigOverlay, refreshConfigOverlay } from '@/lib/config/overlay';
 import {
-  DefaultRateLimitMissingError,
-  applyDefaultRateLimitToUsers,
-  type ApplyDefaultRateLimitResult,
-} from '@/lib/gateway/rate-limit-defaults';
+  DefaultQuotaMissingError,
+  applyUserDefaultsToUsers,
+  type ApplyUserDefaultsResult,
+} from '@/lib/gateway/user-defaults';
 import {
   ConfigValueError,
   DEFAULT_MODES,
@@ -61,10 +61,10 @@ type SettingsPayload = {
   values: Partial<Record<ConfigField, unknown>>;
   clear: ConfigField[];
   /**
-   * 设置页勾选「同时刷新已配置限流的用户」：保存本身把默认限流刷到全部存量用户。
+   * 设置页勾选「同时刷新已开户用户」：保存本身把默认额度与默认限流刷到全部存量用户。
    * 默认 `false`，只有显式勾选才会写网关数据。
    */
-  overwriteRateLimit: boolean;
+  overwriteExistingUsers: boolean;
 };
 
 function parsePayload(body: unknown): SettingsPayload {
@@ -93,12 +93,12 @@ function parsePayload(body: unknown): SettingsPayload {
     }
   }
 
-  const rawOverwrite = record.overwriteRateLimit;
+  const rawOverwrite = record.overwriteExistingUsers;
   if (rawOverwrite !== undefined && typeof rawOverwrite !== 'boolean') {
-    throw new ApiError(400, 'overwriteRateLimit 应为布尔值', 'invalid_overwrite_rate_limit');
+    throw new ApiError(400, 'overwriteExistingUsers 应为布尔值', 'invalid_overwrite_existing_users');
   }
 
-  return { values, clear, overwriteRateLimit: rawOverwrite === true };
+  return { values, clear, overwriteExistingUsers: rawOverwrite === true };
 }
 
 function mapStoreError(error: ConfigStoreError): ApiError {
@@ -193,20 +193,20 @@ function assertModeSettings(payload: SettingsPayload): void {
 }
 
 /**
- * 勾选「同时刷新已配置限流的用户」时，保存本身就把默认限流写到全部存量用户。
+ * 勾选「同时刷新已开户用户」时，保存本身就把默认额度与默认限流写到全部存量用户。
  *
  * 必须发生在 `refreshConfigOverlay()` **之后**：批量写读的是 `getConfig()` 里的默认值，
  * 拿旧快照会把过期值写进网关（多副本下别的实例最多 30 秒才看到新配置）。
  *
  * 失败不抛穿：此时配置已经落库生效，回滚没有意义，只把原因回给页面让管理员重试。
  */
-async function refreshRateLimitForExistingUsers(): Promise<
-  { result: ApplyDefaultRateLimitResult } | { error: string }
+async function refreshExistingUsers(): Promise<
+  { result: ApplyUserDefaultsResult } | { error: string }
 > {
   try {
-    return { result: await applyDefaultRateLimitToUsers({ overwrite: true }) };
+    return { result: await applyUserDefaultsToUsers({ overwrite: true }) };
   } catch (error) {
-    if (error instanceof DefaultRateLimitMissingError) return { error: error.message };
+    if (error instanceof DefaultQuotaMissingError) return { error: error.message };
     return { error: '刷新存量用户失败，请稍后重试' };
   }
 }
@@ -244,7 +244,7 @@ export async function PUT(request: Request): Promise<NextResponse> {
     await refreshConfigOverlay();
 
     // 显式勾选才写网关数据：一次保存 = 改默认值 + 刷新存量用户，不再让管理员点第二个按钮
-    const rateLimit = payload.overwriteRateLimit ? await refreshRateLimitForExistingUsers() : null;
+    const applied = payload.overwriteExistingUsers ? await refreshExistingUsers() : null;
 
     // 后门收口（第二层）：本次保存让 SSO 变齐全时，引导期密码会话立即作废。
     // 请求期 gate 会在下一个请求就拦住它，这里再落一条吊销记录，跨副本与 API 路径一起生效。
@@ -262,11 +262,11 @@ export async function PUT(request: Request): Promise<NextResponse> {
       result: 'success',
       detail: [
         [...Object.keys(payload.values), ...payload.clear].join(','),
-        rateLimit
-          ? 'result' in rateLimit
-            ? `rate_limit:overwrite updated=${rateLimit.result.updated} ` +
-              `overwritten=${rateLimit.result.overwritten} failed=${rateLimit.result.failed}`
-            : 'rate_limit:overwrite failed'
+        applied
+          ? 'result' in applied
+            ? `defaults:overwrite updated=${applied.result.updated} ` +
+              `overwritten=${applied.result.overwritten} failed=${applied.result.failed}`
+            : 'defaults:overwrite failed'
           : '',
       ]
         .filter(Boolean)
@@ -279,12 +279,12 @@ export async function PUT(request: Request): Promise<NextResponse> {
     const body: {
       ok: true;
       login_closed?: true;
-      rate_limit?: ApplyDefaultRateLimitResult;
-      rate_limit_error?: string;
+      defaults?: ApplyUserDefaultsResult;
+      defaults_error?: string;
     } = { ok: true };
     if (loginClosed) body.login_closed = true;
-    if (rateLimit && 'result' in rateLimit) body.rate_limit = rateLimit.result;
-    if (rateLimit && 'error' in rateLimit) body.rate_limit_error = rateLimit.error;
+    if (applied && 'result' in applied) body.defaults = applied.result;
+    if (applied && 'error' in applied) body.defaults_error = applied.error;
 
     return NextResponse.json(body, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {

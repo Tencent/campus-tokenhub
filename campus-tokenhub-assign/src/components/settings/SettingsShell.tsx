@@ -123,7 +123,7 @@ export function SettingsShell({
   const [clearKeys, setClearKeys] = useState<ConfigField[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const [overwriteRateLimit, setOverwriteRateLimit] = useState(false);
+  const [overwriteExistingUsers, setOverwriteExistingUsers] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ConfigField, string>>>({});
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -134,8 +134,8 @@ export function SettingsShell({
   const hasChanges =
     dirty.size > 0 ||
     clearKeys.length > 0 ||
-    // 勾了「同时刷新已配置限流的用户」也是一次待执行的动作：只勾选不改字段也要能保存
-    overwriteRateLimit ||
+    // 勾了「同时刷新已开户用户」也是一次待执行的动作：只勾选不改字段也要能保存
+    overwriteExistingUsers ||
     Object.values(secretDraft).some((value) => value.trim().length > 0);
 
   const set = (field: ConfigField, value: string) => {
@@ -280,15 +280,15 @@ export function SettingsShell({
       const response = await fetch(appPath('/api/portal/settings'), {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        // 勾了「同时刷新已配置限流的用户」就一并写网关：不需要再点第二个按钮
-        body: JSON.stringify({ values, clear: [...clear], overwriteRateLimit }),
+        // 勾了「同时刷新已开户用户」就一并写网关：不需要再点第二个按钮
+        body: JSON.stringify({ values, clear: [...clear], overwriteExistingUsers }),
       });
 
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
         login_closed?: boolean;
-        rate_limit?: { updated?: number; overwritten?: number; failed?: number };
-        rate_limit_error?: string;
+        defaults?: { updated?: number; overwritten?: number; failed?: number };
+        defaults_error?: string;
       };
       if (!response.ok) {
         setMessage({ kind: 'error', text: body.error ?? '保存失败，请稍后重试' });
@@ -306,21 +306,21 @@ export function SettingsShell({
       setClearKeys([]);
       setDirty(new Set());
 
-      if (body.rate_limit_error) {
+      if (body.defaults_error) {
         // 配置已落库，只是批量写网关没成功：保留勾选，管理员再点一次保存即可重试
         setMessage({
           kind: 'error',
-          text: `配置已保存，但刷新存量用户失败：${body.rate_limit_error}`,
+          text: `配置已保存，但刷新存量用户失败：${body.defaults_error}`,
         });
         router.refresh();
         return;
       }
 
-      setOverwriteRateLimit(false);
-      if (body.rate_limit) {
-        const parts = [`已保存，并刷新 ${body.rate_limit.updated ?? 0} 个存量用户的限流`];
-        if (body.rate_limit.overwritten) parts.push(`其中覆盖 ${body.rate_limit.overwritten} 个已有配置`);
-        if (body.rate_limit.failed) parts.push(`失败 ${body.rate_limit.failed} 个`);
+      setOverwriteExistingUsers(false);
+      if (body.defaults) {
+        const parts = [`已保存，并刷新 ${body.defaults.updated ?? 0} 个存量用户的额度与限流`];
+        if (body.defaults.overwritten) parts.push(`其中覆盖 ${body.defaults.overwritten} 个已有配置`);
+        if (body.defaults.failed) parts.push(`失败 ${body.defaults.failed} 个`);
         setMessage({ kind: 'ok', text: parts.join('，') });
       } else {
         setMessage({ kind: 'ok', text: '已保存，新配置立即生效（多副本部署最迟 30 秒）' });
@@ -497,7 +497,7 @@ export function SettingsShell({
           <div className="max-w-2xl space-y-5">
             <FieldRow
               label="开户默认额度"
-              hint="新用户首次登录开户时写入的周期额度，单位人民币元；门户里按 1 元 = 100 算力值展示"
+              hint="新用户首次登录开户时写入的周期额度，单位人民币元；门户里按 1 元 = 100 算力值展示。勾选下方「同时刷新已开户用户」后，保存时也会把存量用户刷成这个额度（已消费金额保留）"
             >
               {/* 额度是个小数值，跑满整行会让右侧的「元」离数字太远 */}
               <div className="max-w-[220px]">
@@ -548,13 +548,13 @@ export function SettingsShell({
             </FieldRow>
             <FieldRow
               label="应用到存量用户"
-              hint="勾选这一项后，点「保存」会把上面两个默认值刷新到全部存量用户（没有限流的补上，已有的被覆盖）；不勾选时保存只改默认值，不动已开户用户"
+              hint="勾选这一项后，点「保存」会把上面的默认额度、额度周期、默认 RPM / TPM 一起刷新到全部存量用户；不勾选时保存只改默认值，不动已开户用户"
             >
               <Toggle
-                label="同时刷新已配置限流的用户（覆盖它们的现有值）"
-                checked={overwriteRateLimit}
+                label="同时刷新已开户用户（覆盖它们的额度与限流）"
+                checked={overwriteExistingUsers}
                 onChange={(next) => {
-                  setOverwriteRateLimit(next);
+                  setOverwriteExistingUsers(next);
                   setMessage(null);
                 }}
               />
