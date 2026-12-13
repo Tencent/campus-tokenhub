@@ -15,10 +15,22 @@ body {
   @apply bg-cream text-ink-900 antialiased;
 }
 
-/* 统一可见焦点：品牌橙描边，仅键盘操作时出现 */
+/* 统一可见焦点：品牌蓝描边，仅键盘操作时出现。
+ *
+ * 颜色必须跟 tailwind.config.ts 的 `brand.orange`（现值 #2557D6）一致：
+ * 这里曾硬编码旧的品牌橙 #ff8f54，换色后输入框聚焦时会出现「蓝框 + 橙框」两条线。
+ */
 :focus-visible {
-  outline: 2px solid #ff8f54;
+  outline: 2px solid #2557d6;
   outline-offset: 2px;
+}
+
+/* 表单控件自己就有聚焦描边（focus:border + focus:ring），不再叠全局 outline，
+ * 否则同一个框会同时出现 border、ring、outline 三层线 */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
 }
 
 ::selection {

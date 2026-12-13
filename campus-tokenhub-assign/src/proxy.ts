@@ -18,7 +18,7 @@ import { buildModeCookie, readModePreference } from '@/lib/portal/mode-cookie';
  * 用 Node.js 运行时，保证能读到运行期注入的 SESSION_SECRET 等环境变量。
  */
 
-const PUBLIC_PATHS = ['/login'];
+const PUBLIC_PATHS = ['/login', '/icon.svg'];
 const PUBLIC_PREFIXES = [
   '/api/auth',
   '/api/health',
