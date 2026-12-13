@@ -22,14 +22,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title,
     description: '登录后自助领取 API Key，查看可用模型与用量',
-    ...(branding.logoUrl
-      ? {
-          icons: {
-            // 学校 Logo 优先，内置图标留作不支持该格式时的兜底
-            icon: [{ url: branding.logoUrl }, { url: appPath('/icon.svg'), type: 'image/svg+xml' }],
-          },
-        }
-      : {}),
+    icons: {
+      // 只给一个图标：多个 `<link rel="icon">` 并存时浏览器取最后一个，
+      // 混着内置图标会让学校 Logo 有时候「看不见」。内置图标放在 public 下，
+      // 不走 `app/icon.svg` 文件约定，避免 Next 在客户端把这里的 link 换成它自己的。
+      icon: [branding.logoUrl ? { url: branding.logoUrl } : { url: appPath('/icon.svg'), type: 'image/svg+xml' }],
+    },
   };
 }
 
