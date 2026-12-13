@@ -24,7 +24,8 @@
 
 ### Admin
 
-- **部门树根节点显示学校名称（本校定制，与上游差异，2026-12-13）**：用户页左侧部门树的第一层是迁移脚本建的根节点，名称被固定写成占位名「学校」，管理员看不出这棵树属于哪所学校。现在 `GET /admin/departments` 会读门户 `portal.app_config.school_name`（只读、失败即回退），把「学校」或空名替换成学校名称；管理员在管理台把根节点改成别的名字后不再覆盖，子节点不受影响。新增 `lib/portal-school-name.ts` 与 `applySchoolRootName`（`lib/departments/tree.ts`），配套单测。
+- **标签栏标题与 favicon 用学校品牌（本校定制，与上游差异，2026-12-13）**：管理台此前标签一直显示「Octafuse Gateway · 管理后台」，图标是内置的，学校的人一眼看不出这是本校系统。现在 `DocumentTitle` 拉一次新增的公开接口 `GET /api/branding`（读 `portal.app_config.school_name / logo`，读不到返回空值），把标题的应用名换成学校名称、favicon 换成学校 Logo；两者都读不到时沿用产品名与内置图标。Logo 由新增的 `GET /api/branding/logo`（URL 带内容指纹）从 data URL 解出回传，SVG 与门户侧同样加 CSP sandbox + `nosniff`。校名是默认占位「学校」时按未配置处理，避免标签栏写成「学校」。新增 `lib/portal-branding.ts`（合并原 `portal-school-name.ts` 的读取，部门树根节点复用同一份数据）与配套单测。
+- **部门树根节点显示学校名称（本校定制，与上游差异，2026-12-13）**：用户页左侧部门树的第一层是迁移脚本建的根节点，名称被固定写成占位名「学校」，管理员看不出这棵树属于哪所学校。现在 `GET /admin/departments` 会读门户 `portal.app_config.school_name`（只读、失败即回退），把「学校」或空名替换成学校名称；管理员在管理台把根节点改成别的名字后不再覆盖，子节点不受影响。`applySchoolRootName` 在 `lib/departments/tree.ts`，品牌读取统一放在 `lib/portal-branding.ts`，配套单测。
 - **用户导入重做：Excel + 先预览校验 + 导入记录 + 结果可重复下载（本校定制，与上游差异，2026-12-11）**：「导入用户」此前是粘贴 CSV 文本、只认 `username,name,email,department_path,initial_password` 五列，没有预览、没有校验、没有留痕，限流还得进去后一个个用户点。现在整条链路是：
   - **模板**（`GET /admin/users/import-template`）：`.xlsx`，下载名 `用户导入模板.xlsx`；表头用中文（`登录账号 / 初始密码 / 姓名 / 邮箱 / 部门路径 / RPM / TPM`），密码紧跟账号，一眼能看出哪列是登录账号；旧模板的英文表头仍能导入。第二行账号留空、`RPM` / `TPM` 按门户「开户默认限流」（`portal.app_config.default_rate_limit_rpm / tpm`）预填，门户没配就留空；账号为空的行导入时跳过，那一行可以直接填账号沿用默认值。第二张表「填写说明」逐列写规则。
   - **预览**（`POST /admin/users/import/preview`）：解析 + 逐行校验，**不写库、不建部门**。校验覆盖账号格式与文件内重复、邮箱、部门斜线路径（`/` 分级、逐级按名称复用或新建）、口令规则、RPM / TPM 非负整数；返回带 Excel 行号的逐行结果，页面按表格预览、勾「只看有问题的行」。
