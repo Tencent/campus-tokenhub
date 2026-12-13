@@ -89,24 +89,39 @@ function user(id: string, rateLimit: unknown, budgetMax: number | null = 100): G
 
 function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
   const patches: { path: string; body: unknown }[] = [];
+  const listQueries: unknown[] = [];
   const client = {
-    async admin(path: string, request?: { method?: string; body?: unknown }) {
+    async admin(path: string, request?: { method?: string; body?: unknown; query?: unknown }) {
       if (request?.method === 'PATCH') {
         const id = decodeURIComponent(path.split('/').pop() ?? '');
         if (failOn.includes(id)) throw new Error(`patch failed: ${id}`);
         patches.push({ path, body: request.body });
         return { success: true };
       }
+      listQueries.push(request?.query);
       return { data: rows, total: rows.length, page: 1, page_size: 100 };
     },
     async publicGet() {
       throw new Error('not used');
     },
   } as unknown as GatewayClient;
-  return { client, patches };
+  return { client, patches, listQueries };
 }
 
 describe('applyUserDefaultsToUsers', () => {
+  it('扫描所有用户，不按 external_system 过滤', async () => {
+    const { client, patches, listQueries } = fakeClient([
+      // 导入 / 脚本建的用户没有 external_system，也必须在刷新范围内
+      { ...user('seed', null), external_system: null },
+    ]);
+
+    const result = await applyUserDefaultsToUsers({ overwrite: true }, client);
+
+    expect(result.updated).toBe(1);
+    expect(patches).toHaveLength(1);
+    expect(listQueries[0]).not.toHaveProperty('external_system');
+  });
+
   it('只补没有限流的用户（默认不覆盖）', async () => {
     const { client, patches } = fakeClient([user('a', null), user('b', { rpm: 5 })]);
     const result = await applyUserDefaultsToUsers({}, client);

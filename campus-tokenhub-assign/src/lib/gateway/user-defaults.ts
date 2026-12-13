@@ -12,9 +12,11 @@
  *
  * 开户路径本身不依赖这里：新用户由 `provisionUser` 在创建时就带上这两项，
  * 网关只在「真正建号」时写入。
+ *
+ * 扫描**所有用户**，不按 `external_system` 过滤：管理员点「刷新」的意图是「这个网关上的
+ * 人都按新默认值走」，导入的、脚本建的、别的系统建的都算在内，漏掉一部分反而更难解释。
  */
 
-import { getConfig } from '@/lib/config';
 import { readDefaultBudget, readDefaultRateLimit, toGatewayRateLimit } from '@/lib/config/quota';
 import { getGatewayClient, type GatewayClient } from './client';
 import type { GatewayListResponse, GatewayUser } from './types';
@@ -94,15 +96,14 @@ function defaultsPatchFor(
 
 /**
  * 逐页扫 `GET /api/admin/users`，把默认额度与限流 PATCH 回存量用户。
- * 只处理本门户的 `external_system`，不碰同一实例上其它系统建的用户。
+ * 不按 `external_system` 过滤：导入的、脚本建的、别的系统建的用户都在这批刷新范围内。
  */
 export async function applyUserDefaultsToUsers(
   options: ApplyUserDefaultsOptions = {},
   client: GatewayClient = getGatewayClient()
 ): Promise<ApplyUserDefaultsResult> {
-  const cfg = getConfig();
-  const rateLimit = toGatewayRateLimit(readDefaultRateLimit(cfg));
-  const budget = readDefaultBudget(cfg);
+  const rateLimit = toGatewayRateLimit(readDefaultRateLimit());
+  const budget = readDefaultBudget();
   const budgetMax = Number(budget.budgetMax);
   if (!rateLimit && !Number.isFinite(budgetMax)) throw new DefaultQuotaMissingError();
   const budgetPeriod = toGatewayBudgetPeriod(budget.budgetPeriod);
@@ -120,7 +121,6 @@ export async function applyUserDefaultsToUsers(
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const listed = await client.admin<GatewayListResponse<GatewayUser>>('/api/admin/users', {
       query: {
-        external_system: cfg.octafuse.externalSystem,
         page,
         page_size: PAGE_SIZE,
       },
