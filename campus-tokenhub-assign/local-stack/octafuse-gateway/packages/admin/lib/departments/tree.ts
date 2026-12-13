@@ -56,6 +56,26 @@ export function buildDepartmentTree(rows: readonly DepartmentRow[]): DepartmentT
 	return roots;
 }
 
+/** 迁移脚本建根节点时写的占位名。 */
+export const ROOT_PLACEHOLDER_NAME = '学校';
+
+/**
+ * 根节点语义上就是「这所学校」：门户配了学校名称时用它替换占位名。
+ * 管理员把根节点改成别的名字后不再覆盖（尊重后台维护的名称）。
+ */
+export function applySchoolRootName(
+	tree: DepartmentTreeNode[],
+	schoolName: string | null
+): DepartmentTreeNode[] {
+	const name = schoolName?.trim();
+	if (!name) return tree;
+	return tree.map((node) =>
+		node.id === 'root' && (!node.name.trim() || node.name.trim() === ROOT_PLACEHOLDER_NAME)
+			? { ...node, name }
+			: node
+	);
+}
+
 export function collectSubtreeRows(
 	rows: readonly DepartmentRow[],
 	departmentId: string

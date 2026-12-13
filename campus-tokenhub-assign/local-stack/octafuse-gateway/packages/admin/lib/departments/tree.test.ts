@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+	applySchoolRootName,
 	buildDepartmentTree,
 	canMoveDepartment,
 	collectSubtreeRows,
@@ -87,5 +88,25 @@ describe('部门树纯逻辑', () => {
 		// 用同名不同 path 的兄弟模拟重名（真实库由唯一索引兜底）
 		const result = computeRenamePatches(duplicate, 'fl', '计算机学院');
 		assert.equal(result.ok, false);
+	});
+
+	it('根节点用学校名称替换迁移占位名', () => {
+		const tree = buildDepartmentTree(rows);
+		const named = applySchoolRootName(tree, ' 某某大学 ');
+		assert.equal(named[0].name, '某某大学');
+		// 子节点不受影响
+		assert.deepEqual(named[0].children.map((node) => node.name), ['计算机学院', '外国语学院']);
+	});
+
+	it('管理员改过的根节点名不被学校名称覆盖', () => {
+		const renamed = rows.map((row) => (row.id === 'root' ? { ...row, name: '全校师生' } : row));
+		const named = applySchoolRootName(buildDepartmentTree(renamed), '某某大学');
+		assert.equal(named[0].name, '全校师生');
+	});
+
+	it('门户没配学校名称时保持原样', () => {
+		const tree = buildDepartmentTree(rows);
+		assert.equal(applySchoolRootName(tree, null)[0].name, '学校');
+		assert.equal(applySchoolRootName(tree, '   ')[0].name, '学校');
 	});
 });

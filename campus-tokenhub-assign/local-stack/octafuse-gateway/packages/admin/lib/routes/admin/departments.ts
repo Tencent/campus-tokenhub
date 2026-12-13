@@ -14,6 +14,8 @@ import {
 	moveDepartment,
 	renameDepartment,
 } from '@/lib/departments/store';
+import { applySchoolRootName } from '@/lib/departments/tree';
+import { readPortalSchoolName } from '@/lib/portal-school-name';
 
 export const adminDepartmentsRoutes = new Hono<AdminEnv>();
 
@@ -29,8 +31,10 @@ function departmentError(error: unknown): Response | null {
 
 adminDepartmentsRoutes.get('/', async (c) => {
 	try {
-		const tree = await listDepartmentTree(departmentSql(c.get('repositories')));
-		return c.json({ success: true as const, data: tree });
+		const repositories = c.get('repositories');
+		const tree = await listDepartmentTree(departmentSql(repositories));
+		const schoolName = await readPortalSchoolName(repositories.client);
+		return c.json({ success: true as const, data: applySchoolRootName(tree, schoolName) });
 	} catch (error) {
 		return departmentError(error) ?? handleAdminRouteError(c, error, 'Failed to list departments');
 	}
