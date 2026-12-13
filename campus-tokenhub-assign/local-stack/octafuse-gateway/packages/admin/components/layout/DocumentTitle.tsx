@@ -43,6 +43,11 @@ export default function DocumentTitle() {
 	const tSidebar = useTranslations('sidebar');
 	const [brandName, setBrandName] = useState<string | null>(null);
 
+	// 先挂内置图标：没配学校 Logo 时标签栏也不能是空白（SPA 的 index.html 里没有 icon link）
+	useEffect(() => {
+		applyFavicon(adminApiPath('/icon.svg'));
+	}, []);
+
 	useEffect(() => {
 		if (typeof fetch !== 'function') return;
 		let cancelled = false;
@@ -54,6 +59,7 @@ export default function DocumentTitle() {
 				if (cancelled) return;
 				const name = typeof data.schoolName === 'string' ? data.schoolName.trim() : '';
 				setBrandName(name || null);
+				// 配了学校 Logo 就用它覆盖内置图标；没配保持内置图标
 				if (typeof data.logoUrl === 'string' && data.logoUrl) {
 					applyFavicon(adminApiPath(data.logoUrl));
 				}
