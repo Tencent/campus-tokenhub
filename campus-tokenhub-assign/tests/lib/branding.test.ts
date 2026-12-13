@@ -31,10 +31,15 @@ describe('resolveBranding', () => {
     expect(branding.invalidKeys).toEqual([]);
   });
 
-  it('登录身份带回的校名优先于配置，配置优先于默认值', () => {
+  it('配置的校名优先于登录身份带回的校名，配置为空时才用登录值', () => {
     const config = configWith({ 'schoolName': '某某大学' });
 
-    expect(resolveBranding({ config, sessionSchoolName: '第一分校' }).schoolName).toBe('第一分校');
+    // 管理员在设置页填了校名：以配置为准，改完立即在登录页/侧边栏生效
+    expect(resolveBranding({ config, sessionSchoolName: '第一分校' }).schoolName).toBe('某某大学');
+    // 没配校名时用登录方返回的校名
+    expect(resolveBranding({ config: configWith(), sessionSchoolName: '第一分校' }).schoolName).toBe(
+      '第一分校'
+    );
     expect(resolveBranding({ config }).schoolName).toBe('某某大学');
     expect(resolveBranding({ config, sessionSchoolName: '   ' }).schoolName).toBe('某某大学');
   });

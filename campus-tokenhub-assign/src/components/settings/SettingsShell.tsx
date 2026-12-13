@@ -385,7 +385,7 @@ export function SettingsShell({
         {activeTab === 'school' ? (
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-5">
-            <FieldRow label="学校名称" hint="登录方返回真实校名时以登录值为准">
+            <FieldRow label="学校名称" hint="显示在登录页、侧边栏与管理台标题；留空时才使用登录方返回的校名">
               <TextInput
                 value={draft['schoolName'] ?? ''}
                 onChange={(next) => set('schoolName', next)}
