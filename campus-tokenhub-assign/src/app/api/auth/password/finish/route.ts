@@ -16,8 +16,13 @@ import {
   clearLegacyRootSessionCookie,
   signSession,
 } from '@/lib/auth/session';
-import { establishSession, resolveLoginModePreference } from '@/lib/auth/login';
-import { sanitizeNextPath } from '@/lib/auth/login';
+import {
+  establishSession,
+  provisionSafely,
+  resolveLoginModePreference,
+  sanitizeNextPath,
+} from '@/lib/auth/login';
+import { provisionUser } from '@/lib/gateway/users';
 import { setModeCookie } from '@/lib/portal/mode-cookie';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -43,11 +48,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         '/overview'
       );
       const sid = crypto.randomUUID();
-      const token = await signSession({
+      // 引导管理员同样开户：不接 SSO、也不建本地账号的部署里它是唯一的账号，
+      // 不开户就会一登录就停在「账号正在开通中」，每次都要手点「重试开通」。
+      // 开户失败仍然签发会话（null 走既有降级路径），登录不能被网关波动拦住。
+      const identity = {
         sub: `local:${bootstrap.username}`,
         email: `${bootstrap.username}@local`,
         name: bootstrap.username,
-        octafuseUserId: null,
+      };
+      const { octafuseUserId, gatewayName } = await provisionSafely(identity, provisionUser);
+      const token = await signSession({
+        sub: identity.sub,
+        email: identity.email,
+        name: gatewayName || identity.name,
+        octafuseUserId,
         admin: true,
         sid,
       });

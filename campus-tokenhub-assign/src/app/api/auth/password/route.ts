@@ -14,10 +14,12 @@ import { ApiError, assertSameOrigin } from '@/lib/api/guard';
 import {
   adminReturnUrl,
   portalUrl,
+  provisionSafely,
   readAdminLoginTarget,
   resolveLoginModePreference,
   sanitizeNextPath,
 } from '@/lib/auth/login';
+import { provisionUser } from '@/lib/gateway/users';
 import { buildSessionCookie, clearLegacyRootSessionCookie, signSession } from '@/lib/auth/session';
 import { setModeCookie } from '@/lib/portal/mode-cookie';
 import {
@@ -129,11 +131,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     modes: cfg.modes,
   });
 
+  // 引导管理员同样开户：它是「不接 SSO、也不建本地账号」部署里的唯一账号，
+  // 不开户会让每次登录都落在「账号正在开通中」。失败仍降级为未开通，不拦登录。
+  const { octafuseUserId, gatewayName } = await provisionSafely(identity, provisionUser);
+
   const token = await signSession({
     sub: identity.sub,
     email: identity.email,
-    name: identity.name,
-    octafuseUserId: null,
+    // 网关姓名优先：管理员在管理台改过名字时门户应跟着变
+    name: gatewayName || identity.name,
+    octafuseUserId,
     // 引导身份即管理员：设置页与设置接口都按全局管理员放行
     admin: true,
     loginMethod: 'password',

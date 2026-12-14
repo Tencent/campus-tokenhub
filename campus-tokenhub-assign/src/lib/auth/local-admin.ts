@@ -99,8 +99,9 @@ export function verifyLocalAdminCredentials(
 /**
  * 密码登录成功后写入会话的固定身份。
  *
- * `local:` 前缀与 SSO 的 `school_id:user_id` 形态不同，不会撞车；
- * `@local` 只用于界面署名，不会参与任何网关调用（该类身份不开户）。
+ * `local:` 前缀与 SSO 的 `school_id:user_id` 形态不同，不会撞车。
+ * 登录时同样按这个身份向网关 get-or-create 开户：不接 SSO、也不建本地账号的部署里，
+ * 它是门户唯一能创建密钥、调用模型的账号（`@local` 只作邮箱占位，不参与认证）。
  */
 export function localAdminIdentity(
   cfg: AppConfig = getConfig()

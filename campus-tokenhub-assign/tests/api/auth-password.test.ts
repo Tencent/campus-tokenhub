@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { resetConfigCache } from '@/lib/config';
 import { SESSION_COOKIE, verifySession } from '@/lib/auth/session';
@@ -10,6 +10,13 @@ import {
   setOverlayLoader,
 } from '@/lib/config/overlay';
 import { storedConfig } from '../helpers/config';
+
+/** 开户走网关：这里替换掉，避免单测真的发 HTTP，并能分别覆盖成功/失败两条路 */
+const gateway = vi.hoisted(() => ({ provisionUser: vi.fn() }));
+
+vi.mock('@/lib/gateway/users', () => ({
+  provisionUser: gateway.provisionUser,
+}));
 
 const SECRET = 'auth-password-route-test-secret-32chars';
 
@@ -72,6 +79,9 @@ const GOOD = { username: 'ops-admin', password: 'bootstrap-password-1234' };
 beforeEach(async () => {
   await applyEnv();
   resetPasswordRateLimit();
+  gateway.provisionUser.mockReset();
+  // 网关已有 / 新建该账号：返回网关用户 id，会话据此带上 octafuse_user_id
+  gateway.provisionUser.mockResolvedValue({ ok: true, octafuseUserId: 'gw-local-admin', name: 'admin' });
 });
 
 afterEach(() => {
@@ -95,8 +105,24 @@ describe('POST /api/auth/password', () => {
       email: 'ops-admin@local',
       admin: true,
       login_method: 'password',
-      octafuse_user_id: null,
+      // 引导管理员登录时同样开户，首次登录就能直接用「我的算力」
+      octafuse_user_id: 'gw-local-admin',
     });
+    expect(gateway.provisionUser).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'local:ops-admin', email: 'ops-admin@local' })
+    );
+  });
+
+  it('开户失败不阻断登录：会话照发，octafuse_user_id 留空走降级路径', async () => {
+    gateway.provisionUser.mockResolvedValue({ ok: false, error: '网关请求超时（/api/admin/users）' });
+
+    const response = await post(GOOD);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('http://portal.test/settings');
+    const cookie = response.cookies.get(SESSION_COOKIE);
+    const session = await verifySession(cookie!.value, { secret: SECRET });
+    expect(session).toMatchObject({ sub: 'local:ops-admin', admin: true, octafuse_user_id: null });
   });
 
   it('带 next 时按站内路径跳转，非法 next 回落到 /settings', async () => {

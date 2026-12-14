@@ -28,18 +28,33 @@ export type ProvisionOutcome =
 /** 由网关集成层（任务 3.2 `provisionUser`）注入，避免认证层直接依赖网关实现。 */
 export type Provisioner = (identity: Identity) => Promise<ProvisionOutcome>;
 
-/** 开户异常一律降级为「没开通」，不能把一个 5xx 变成登录失败。 */
-async function provisionSafely(
+/**
+ * 开户异常一律降级为「没开通」，不能把一个 5xx 变成登录失败。
+ *
+ * 失败原因必须留在服务端日志里：降级之后页面上只有一句「账号正在开通中」，
+ * 没有这条日志就只能靠反复点「重试开通」猜是集成密钥、网关超时还是配置不对。
+ * 错误消息来自 `GatewayClient`，只含状态码与上游文案，不含集成密钥。
+ *
+ * 引导期管理员（`local:<username>`）也要开户：不接 SSO、也不建本地账号的部署里，
+ * 这个账号就是唯一能创建密钥、调用模型的账号；不开户会让首次登录直接落在
+ * 「账号正在开通中」，每次重新登录都要手点一次「重试开通」。
+ */
+export async function provisionSafely(
   identity: Identity,
   provision?: Provisioner
 ): Promise<{ octafuseUserId: string | null; gatewayName: string | null }> {
   if (!provision) return { octafuseUserId: null, gatewayName: null };
   try {
     const outcome = await provision(identity);
-    return outcome.ok
-      ? { octafuseUserId: outcome.octafuseUserId, gatewayName: outcome.name ?? null }
-      : { octafuseUserId: null, gatewayName: null };
-  } catch {
+    if (!outcome.ok) {
+      console.warn(`[auth] 开户失败 sub=${identity.sub} reason=${outcome.error ?? 'unknown'}`);
+      return { octafuseUserId: null, gatewayName: null };
+    }
+    return { octafuseUserId: outcome.octafuseUserId, gatewayName: outcome.name ?? null };
+  } catch (error) {
+    console.warn(
+      `[auth] 开户异常 sub=${identity.sub} reason=${error instanceof Error ? error.message : String(error)}`
+    );
     return { octafuseUserId: null, gatewayName: null };
   }
 }
