@@ -3800,6 +3800,16 @@
 				"subtree": "サブ部門を含む",
 				"direct": "自部門のみ"
 			},
+			"tree": {
+				"expand": "サブ部門を展開",
+				"collapse": "サブ部門を折りたたむ",
+				"viewUsers": "この部門のユーザーを表示"
+			},
+			"selection": {
+				"all": "全校の合計を表示中",
+				"viewing": "表示中：{name} · {scope}",
+				"clear": "すべて表示"
+			},
 			"search": "部門を検索",
 			"matching": "全 {count} 部門",
 			"columns": {

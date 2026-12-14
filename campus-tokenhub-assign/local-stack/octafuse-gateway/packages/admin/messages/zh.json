@@ -3800,6 +3800,16 @@
 				"subtree": "含子部门",
 				"direct": "仅本部门"
 			},
+			"tree": {
+				"expand": "展开子部门",
+				"collapse": "收起子部门",
+				"viewUsers": "查看该部门的用户"
+			},
+			"selection": {
+				"all": "当前指标为全校合计",
+				"viewing": "当前查看：{name} · {scope}",
+				"clear": "查看全部"
+			},
 			"search": "搜索部门",
 			"matching": "共 {count} 个部门",
 			"columns": {

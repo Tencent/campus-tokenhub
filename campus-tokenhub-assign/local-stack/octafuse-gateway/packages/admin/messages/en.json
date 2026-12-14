@@ -3800,6 +3800,16 @@
 				"subtree": "Including sub-departments",
 				"direct": "Direct only"
 			},
+			"tree": {
+				"expand": "Expand sub-departments",
+				"collapse": "Collapse sub-departments",
+				"viewUsers": "View users in this department"
+			},
+			"selection": {
+				"all": "Showing the whole school",
+				"viewing": "Viewing: {name} · {scope}",
+				"clear": "Show all"
+			},
 			"search": "Search departments",
 			"matching": "{count} departments",
 			"columns": {

@@ -3800,6 +3800,16 @@
 				"subtree": "하위 부서 포함",
 				"direct": "본 부서만"
 			},
+			"tree": {
+				"expand": "하위 부서 펼치기",
+				"collapse": "하위 부서 접기",
+				"viewUsers": "이 부서의 사용자 보기"
+			},
+			"selection": {
+				"all": "전교 합계를 표시 중",
+				"viewing": "보기 중: {name} · {scope}",
+				"clear": "전체 보기"
+			},
 			"search": "부서 검색",
 			"matching": "총 {count}개 부서",
 			"columns": {
