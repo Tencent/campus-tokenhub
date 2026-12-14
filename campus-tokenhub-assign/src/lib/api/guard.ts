@@ -233,10 +233,12 @@ export async function requireSession(request: Request): Promise<SessionPayload> 
   // 强制首登改密：除改密与登出外，业务接口一律拒绝
   if (session.pwd_change_required) {
     const pathname = new URL(request.url).pathname;
+    // `/api/portal/me` 必须精确匹配：它曾经是 `startsWith`，于是 `/api/portal/members`
+    // 也满足前缀（`members` 以 `me` 开头），改密前的账号就能提交成员申请、改联系方式。
     const allowed =
       pathname.startsWith('/api/portal/account/password') ||
       pathname === '/api/auth/logout' ||
-      pathname.startsWith('/api/portal/me') ||
+      pathname === '/api/portal/me' ||
       pathname.startsWith('/api/portal/branding');
     if (!allowed) {
       throw new ApiError(403, '请先修改初始口令', 'password_change_required');

@@ -155,7 +155,8 @@
 		"notAdmin": "이 계정에는 관리자 권한이 없습니다",
 		"notAdminHint": "관리자 계정으로 다시 로그인하세요. 방금 허용 목록에 추가되었다면 다시 로그인하면 적용됩니다.",
 		"relogin": "다시 로그인",
-		"switchAccount": "계정 전환"
+		"switchAccount": "계정 전환",
+		"backToPortal": "포털로 돌아가기"
 	},
 	"sidebar": {
 		"openMenu": "탐색 메뉴 열기",

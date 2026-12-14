@@ -81,7 +81,8 @@ export function ChangePasswordForm() {
       });
       const result = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !result.success) throw new Error(result.message || '改密失败');
-      window.location.assign(appPath('/overview'));
+      // 改密成功后服务端已吊销会话并清掉 Cookie，这里回到登录页用新密码重新登录
+      window.location.assign(appPath('/login?error=password_changed'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '改密失败');
     } finally {

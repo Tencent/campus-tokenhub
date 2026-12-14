@@ -22,6 +22,8 @@ export type PortalChromeInput = {
   logoUrl?: string;
   userName: string;
   userSub: string;
+  /** 「修改密码」入口是否展示（账号密码登录的本地账号） */
+  canChangePassword: boolean;
   /** 网关账户状态；成员侧不查网关，传 null 时徽标不渲染 */
   accountStatus: string | null;
 };
@@ -37,6 +39,7 @@ export type PortalSidebarChrome = {
   logoUrl: string;
   userName: string;
   userSub: string;
+  canChangePassword: boolean;
 };
 
 export type PortalTopBarChrome = {
@@ -65,6 +68,7 @@ export function buildPortalChrome(input: PortalChromeInput): PortalChrome {
       logoUrl: input.logoUrl ?? '',
       userName: input.userName,
       userSub: input.userSub,
+      canChangePassword: input.canChangePassword,
     },
     topBar: {
       accountStatus: input.accountStatus,

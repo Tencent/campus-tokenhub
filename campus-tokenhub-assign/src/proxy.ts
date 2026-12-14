@@ -41,21 +41,26 @@ function isPublic(pathname: string): boolean {
 let cachedHeaders: Record<string, string> | null = null;
 
 /**
- * CSP 的 script-src 必须留 `'unsafe-inline'`：Next 把 RSC flight 数据写成内联 script。
- * 因此这层 CSP 挡的主要是「外域脚本 / iframe 嵌套 / object 插件」，不是万能 XSS 防护。
+ * 只保留「必须按运行期配置计算」的 CSP / HSTS。
+ *
+ * 其余静态安全头（X-Content-Type-Options / X-Frame-Options / Referrer-Policy /
+ * Permissions-Policy）统一由外层 nginx 下发（`deploy/nginx.conf.template`）：
+ * 反代是唯一对外入口，一份配置即可覆盖门户、管理台、网关与 302/404；在应用侧
+ * 再发一遍会产生重复头（`X-Frame-Options` 出现多份时 Chrome 直接忽略，等于没设）。
+ *
+ * nginx 侧的 `Referrer-Policy` 必须是 `same-origin`：Chrome 在 `no-referrer` 下会把
+ * 表单 POST 的 `Origin` 置成 `null`，登录页登录与侧边栏退出登录都靠 Origin 做同源校验，
+ * 会被判 403「来源校验失败」。
  */
 function securityHeaders(): Record<string, string> {
   if (cachedHeaders) return cachedHeaders;
 
-  const headers: Record<string, string> = {
-    'x-content-type-options': 'nosniff',
-    'x-frame-options': 'DENY',
-    'referrer-policy': 'no-referrer',
-    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-  };
+  const headers: Record<string, string> = {};
 
   // 开发模式下 Turbopack 依赖 eval / ws，套严格 CSP 只会把本地开发搞坏
   if (process.env.NODE_ENV === 'production') {
+    // CSP 的 script-src 必须留 `'unsafe-inline'`：Next 把 RSC flight 数据写成内联 script。
+    // 因此这层 CSP 挡的主要是「外域脚本 / iframe 嵌套 / object 插件」，不是万能 XSS 防护。
     // 调试台由浏览器持 Key 直连 Proxy，必须把它的地址放进 connect-src
     const proxyBase = getPublicProxyBase();
     // 企微官方登录组件域名常驻放行：middleware 只读 env，无法按 DB 里的 provider 动态放行
@@ -98,12 +103,10 @@ function securityHeaders(): Record<string, string> {
   return headers;
 }
 
-function apply(response: NextResponse, isDocument = false): NextResponse {
+function apply(response: NextResponse): NextResponse {
   for (const [name, value] of Object.entries(securityHeaders())) {
     if (!response.headers.has(name)) response.headers.set(name, value);
   }
-  // 页面响应放宽到 same-origin（见 isDocumentPath 注释），接口响应保持 no-referrer
-  if (isDocument) response.headers.set('referrer-policy', 'same-origin');
   return response;
 }
 
@@ -114,10 +117,10 @@ function apply(response: NextResponse, isDocument = false): NextResponse {
  * 浏览器自带的同名头会被这里覆盖）。不注入时 layout 只能回退 `assign`，
  * 共享页（`/settings`）会跟丢用户偏好。
  */
-function pass(request: NextRequest, pathname: string, isDocument = false): NextResponse {
+function pass(request: NextRequest, pathname: string): NextResponse {
   const headers = new Headers(request.headers);
   headers.set(PORTAL_PATHNAME_HEADER, pathname);
-  return apply(NextResponse.next({ request: { headers } }), isDocument);
+  return apply(NextResponse.next({ request: { headers } }));
 }
 
 /**
@@ -143,22 +146,6 @@ function correctModePreference(
   const cookie = buildModeCookie(pathMode);
   response.cookies.set(cookie.name, cookie.value, cookie.options);
   return response;
-}
-
-/**
- * 页面（非 `/api/` 的文档响应）的 Referrer-Policy 必须是 `same-origin`。
- *
- * 全站默认是 `no-referrer`，但 Chrome 在 `no-referrer` 下会把**表单 POST** 的 `Origin`
- * 置成 `null`（实测：同一份表单，`no-referrer` 下 Origin=null，`same-origin` 下 Origin=http://host）。
- * 页面里的原生表单提交（登录页登录、侧边栏「退出登录」）都要靠 Origin 做同源校验，
- * Origin 被判成 `null` 就会 403「来源校验失败」。
- *
- * 之前只给登录页单独放宽，结果「退出登录」按钮照样 403 —— 它挂在已登录页面的侧边栏上，
- * 拿的是全站默认值。所以改成按「是不是文档响应」一刀切：页面 `same-origin`（站外仍不带
- * Referer），接口（JSON，不承载表单）继续 `no-referrer`。
- */
-function isDocumentPath(pathname: string): boolean {
-  return !pathname.startsWith('/api/');
 }
 
 // ------------------------------------------------------------------- 限流
@@ -333,8 +320,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     // 公开路径里只有这两个认证端点单独计数：免会话 + 无限次 = 爆破面与 IdP 放大面
     const authLimit = authLimitFor(pathname);
     if (authLimit && !hit(`${authLimit.key}:${clientIp(request)}`, authLimit.rule)) return tooMany();
-    // 文档响应要给真实 Origin（见 isDocumentPath 注释），接口保持 no-referrer
-    return pass(request, pathname, isDocumentPath(pathname));
+    return pass(request, pathname);
   }
 
   // 同名 Cookie 可能并存（新旧 Path 各一个），必须按原始头取全部再逐个验签：
@@ -358,11 +344,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // 强制首登改密：只放行改密页与它依赖的接口
   if (session.pwd_change_required) {
+    // `/api/portal/me` 用精确匹配：`startsWith('/api/portal/me')` 会顺带放行
+    // `/api/portal/members`（`members` 以 `me` 开头），等于绕过强制改密。
+    // 与 `lib/api/guard.ts` 的 `requireSession` 保持同一口径。
     const allowed =
       pathname === '/account/password' ||
       pathname.startsWith('/api/portal/account/password') ||
       pathname === '/api/auth/logout' ||
-      pathname.startsWith('/api/portal/me') ||
+      pathname === '/api/portal/me' ||
       pathname.startsWith('/api/portal/branding');
     if (!allowed) {
       if (pathname.startsWith('/api/')) {
@@ -383,11 +372,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (!hit(key, rule)) return tooMany();
   }
 
-  return correctModePreference(
-    request,
-    pathname,
-    pass(request, pathname, isDocumentPath(pathname))
-  );
+  return correctModePreference(request, pathname, pass(request, pathname));
 }
 
 export const config = {

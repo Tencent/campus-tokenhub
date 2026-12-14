@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { buildSsoLoginTarget, currentAdminNextPath } from './sso-redirect';
+import { buildSsoLoginTarget, currentAdminNextPath, portalHomeFromLoginUrl } from './sso-redirect';
 
 describe('currentAdminNextPath', () => {
 	it('剥掉公网前缀，只留管理台自身路径', () => {
@@ -60,5 +60,40 @@ describe('buildSsoLoginTarget', () => {
 
 		expect(url.searchParams.get('from')).toBe('admin');
 		expect(url.searchParams.get('next')).toBe('/dashboard');
+	});
+});
+
+describe('portalHomeFromLoginUrl', () => {
+	it('去掉 /login 得到门户首页', () => {
+		expect(portalHomeFromLoginUrl('http://localhost:8088/tokenhub/portal/login')).toBe(
+			'http://localhost:8088/tokenhub/portal',
+		);
+	});
+
+	it('容忍尾斜杠', () => {
+		expect(portalHomeFromLoginUrl('https://api.test/tokenhub/portal/login/')).toBe(
+			'https://api.test/tokenhub/portal',
+		);
+	});
+
+	it('根部署时落到站点根', () => {
+		expect(portalHomeFromLoginUrl('https://api.test/login')).toBe('https://api.test/');
+	});
+
+	it('不是 /login 结尾就不猜（返回 null）', () => {
+		expect(portalHomeFromLoginUrl('https://api.test/tokenhub/portal')).toBeNull();
+		expect(portalHomeFromLoginUrl('https://api.test/tokenhub/portal/sso/login2')).toBeNull();
+	});
+
+	it('地址缺失或非法时返回 null', () => {
+		expect(portalHomeFromLoginUrl(null)).toBeNull();
+		expect(portalHomeFromLoginUrl('   ')).toBeNull();
+		expect(portalHomeFromLoginUrl('/tokenhub/portal/login')).toBeNull();
+	});
+
+	it('丢弃登录地址上残留的 query 与 hash', () => {
+		expect(portalHomeFromLoginUrl('https://api.test/tokenhub/portal/login?dest=admin#x')).toBe(
+			'https://api.test/tokenhub/portal',
+		);
 	});
 });

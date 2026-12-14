@@ -155,7 +155,8 @@
 		"notAdmin": "このアカウントには管理者権限がありません",
 		"notAdminHint": "管理者アカウントで再ログインしてください。許可リストに追加された直後の場合は再ログインで有効になります",
 		"relogin": "再ログイン",
-		"switchAccount": "アカウントを切り替える"
+		"switchAccount": "アカウントを切り替える",
+		"backToPortal": "ポータルに戻る"
 	},
 	"sidebar": {
 		"openMenu": "ナビゲーションメニューを開く",

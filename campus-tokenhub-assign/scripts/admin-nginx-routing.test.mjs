@@ -86,7 +86,9 @@ for (const port of ports) {
 					'|uri=' + req.url +
 					'|upgrade=' + (req.headers.upgrade || '') +
 					'|method=' + req.method +
-					'|body=' + body
+					'|body=' + body +
+					// 客户端自带的伪造值若被 nginx 覆写，这里回显的就是真实来源地址
+					'|cfip=' + String(req.headers['cf-connecting-ip'] || '')
 			);
 		});
 	}).listen(Number(port), '0.0.0.0');
@@ -125,6 +127,7 @@ async function probe(pathname, init) {
 		status: response.status,
 		location: response.headers.get('location'),
 		setCookie: response.headers.get('set-cookie'),
+		headers: Object.fromEntries(response.headers.entries()),
 		body,
 	};
 }
@@ -156,10 +159,18 @@ function expectEcho(port, uri, extra = {}) {
 	return `upstream=${port}|uri=${uri}|upgrade=${upgrade}|method=${method}|body=${body}`;
 }
 
+/** echo 末尾的 `|cfip=…` 是客户端地址，环境相关（docker 桥接网关），单独断言。 */
+const CFIP_SUFFIX = /\|cfip=[^|]*$/;
+
+function readCfip(body) {
+	return /\|cfip=([^|]*)$/.exec(body)?.[1] ?? '';
+}
+
 function assertUpstream(probeResult, expected) {
 	assert.equal(probeResult.status, 200, `expected 200, got ${probeResult.status}: ${probeResult.body}`);
 	assert.equal(probeResult.location, null, `unexpected redirect to ${probeResult.location}`);
-	assert.equal(probeResult.body, expected, `expected upstream echo "${expected}", got "${probeResult.body}"`);
+	const body = probeResult.body.replace(CFIP_SUFFIX, '');
+	assert.equal(body, expected, `expected upstream echo "${expected}", got "${body}"`);
 }
 
 describe('admin nginx prefix strip', () => {
@@ -320,6 +331,46 @@ describe('admin nginx prefix strip', () => {
 
 		const portal = await probe('/tokenhub/portal/dashboard');
 		assert.equal(portal.setCookie, null, 'portal responses must not carry the admin locale cookie');
+	});
+
+	it('adds security headers on every interface and overwrites a spoofed CF-Connecting-IP', async () => {
+		const expectedHeaders = {
+			'x-content-type-options': 'nosniff',
+			'x-frame-options': 'DENY',
+			'content-security-policy': "frame-ancestors 'none'",
+			'referrer-policy': 'same-origin',
+			'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+		};
+
+		/** 断言某个响应带上全部安全头；label 只用于失败信息（body 里没有路径） */
+		async function assertHeaders(label, pathname, init) {
+			const result = await probe(pathname, init);
+			for (const [name, value] of Object.entries(expectedHeaders)) {
+				assert.equal(result.headers[name], value, `${label} 缺少 ${name}（${pathname}）`);
+			}
+			return result;
+		}
+
+		// server 层覆盖：门户、推理网关；三处自己写了 add_header 的 location 单独补
+		await assertHeaders('portal', '/tokenhub/portal/dashboard');
+		await assertHeaders('gateway', '/tokenhub/v1/models');
+		await assertHeaders('admin exact', '/tokenhub/admin');
+		await assertHeaders('admin prefix', '/tokenhub/admin/dashboard');
+		await assertHeaders('health', '/nginx-health');
+		// 302 也要带（旧成员前缀做的是 return 302，不是文档响应）
+		await assertHeaders('member redirect', '/tokenhub/member', { redirect: 'manual' });
+
+		// 上游收到的 CF-Connecting-IP 必须是真实来源（与不带伪造头时一致），否则
+		// 换一个值就能换一个登录限流桶，审计 IP 也失去意义
+		const plain = await probe('/tokenhub/admin/dashboard');
+		const spoofed = await assertHeaders('admin spoofed', '/tokenhub/admin/dashboard', {
+			headers: { 'cf-connecting-ip': '203.0.113.9' },
+		});
+		const realCfip = readCfip(plain.body);
+		assert.ok(realCfip, `upstream should receive a client address: ${plain.body}`);
+		assert.equal(readCfip(spoofed.body), realCfip);
+		assert.notEqual(realCfip, '203.0.113.9');
+		assertUpstream(spoofed, expectEcho(8789, '/dashboard'));
 	});
 
 	it('maps the legacy member prefix by sub-path', async () => {

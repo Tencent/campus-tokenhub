@@ -15,6 +15,8 @@ const captured = vi.hoisted(() => ({
   shellCount: 0,
   pathname: '/members/review',
   cookie: 'portal_mode=member',
+  provider: 'local',
+  sub: '100051:10131002',
   getUser: vi.fn(async () => ({ status: 'active' })),
 }));
 
@@ -37,7 +39,7 @@ vi.mock('@/lib/gateway/users', () => ({ getUser: captured.getUser }));
 
 vi.mock('@/lib/auth/current', () => ({
   requireCurrentSession: async () => ({
-    sub: '100051:10131002',
+    sub: captured.sub,
     email: 'teacher@school.edu',
     name: '张三',
     octafuse_user_id: 'gw-1',
@@ -51,6 +53,7 @@ vi.mock('@/lib/onboarding/access', () => ({ canAccessSetup: async () => true }))
 vi.mock('@/lib/config', () => ({
   getConfig: () => ({
     modes: { assignEnabled: true, memberEnabled: true, defaultMode: 'assign' },
+    auth: { provider: captured.provider },
     portal: { adminPublicBaseUrl: '' },
   }),
 }));
@@ -128,5 +131,30 @@ describe('门户壳层 layout', () => {
       if (original === undefined) delete process.env.PORTAL_BASE_PATH;
       else process.env.PORTAL_BASE_PATH = original;
     }
+  });
+
+  it('账号密码登录的本地账号展示改密入口', async () => {
+    captured.pathname = '/overview';
+    captured.provider = 'local';
+    captured.sub = 'school:2024001';
+
+    await renderLayout();
+
+    expect(captured.shell?.canChangePassword).toBe(true);
+  });
+
+  it('SSO 会话与切换到 SSO 后的旧本地会话都不展示改密入口', async () => {
+    captured.pathname = '/overview';
+    captured.provider = 'oauth2';
+    captured.sub = 'school:2024001';
+
+    await renderLayout();
+    expect(captured.shell?.canChangePassword).toBe(false);
+
+    captured.provider = 'local';
+    captured.sub = '100051:10131002';
+
+    await renderLayout();
+    expect(captured.shell?.canChangePassword).toBe(false);
   });
 });

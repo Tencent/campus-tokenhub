@@ -37,6 +37,8 @@ export type PortalShellProps = {
   logoUrl: string;
   userName: string;
   userSub: string;
+  /** 是否展示「修改密码」入口：账号密码登录的本地账号为 true */
+  canChangePassword: boolean;
   /** 网关账户状态；成员模式不展示（成员页本来就不查网关） */
   accountStatus: string | null;
   /** 设置页「登录数据统计」开关 */
@@ -55,6 +57,7 @@ export function PortalShell({
   logoUrl,
   userName,
   userSub,
+  canChangePassword,
   accountStatus,
   activityEnabled,
   children,
@@ -74,6 +77,7 @@ export function PortalShell({
     logoUrl,
     userName,
     userSub,
+    canChangePassword,
     // 成员页不查网关：徽标在成员模式下恒不渲染，避免展示上一次采买页留下的旧状态
     accountStatus: mode === 'assign' ? accountStatus : null,
   });

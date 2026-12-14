@@ -192,6 +192,26 @@ describe('requireSession', () => {
       requireSession(post({ cookie: 'portal_session=bad.one; portal_session=bad.two' }))
     ).rejects.toMatchObject({ status: 401 });
   });
+
+  it('强制改密只放行改密与白名单接口：members 不能被 /api/portal/me 前缀命中', async () => {
+    const token = await signSession({ ...identity, octafuseUserId: 'gw-1', pwdChangeRequired: true });
+    const cookie = `portal_session=${token}`;
+
+    const members = new Request('http://portal.test/api/portal/members', {
+      method: 'POST',
+      headers: { cookie },
+    });
+    await expect(requireSession(members)).rejects.toMatchObject({
+      status: 403,
+      code: 'password_change_required',
+    });
+
+    const password = new Request('http://portal.test/api/portal/account/password', {
+      method: 'PUT',
+      headers: { cookie },
+    });
+    await expect(requireSession(password)).resolves.toMatchObject({ pwd_change_required: true });
+  });
 });
 
 describe('requireOctafuseUserId', () => {

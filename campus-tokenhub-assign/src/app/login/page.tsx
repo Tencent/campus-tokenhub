@@ -254,6 +254,14 @@ export default async function LoginPage({
           <BrandMark size="sm" logoUrl={branding.logoUrl} brandColor={branding.brandColor} />
           <h1 className="mt-6 text-2xl font-semibold text-ink-900">账号登录</h1>
           <p className="mt-2 text-sm text-ink-500">{branding.schoolName}</p>
+          {message && (
+            <div
+              role="status"
+              className="mt-5 rounded-xl border border-brand-orange/25 bg-brand-orange-soft px-3.5 py-2.5 text-[13px] text-[#1E48B8]"
+            >
+              {message}
+            </div>
+          )}
           <div className="mt-6">
             <PasswordLoginForm next={target} />
           </div>

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requireSession } from '@/lib/api/guard';
 import { changeLocalPassword, finishLocalAuth } from '@/lib/gateway/local-auth';
 import { GatewayError } from '@/lib/gateway/client';
-import { buildSessionCookie, clearLegacyRootSessionCookie, signSession } from '@/lib/auth/session';
+import { clearLegacyRootSessionCookie, clearSessionCookie } from '@/lib/auth/session';
 import { revokeSessionsFor } from '@/lib/auth/revocation';
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
@@ -55,16 +55,10 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     });
 
     await revokeSessionsFor(session.sub);
-    const sid = crypto.randomUUID();
-    const token = await signSession({
-      sub: session.sub,
-      email: session.email,
-      name: session.name,
-      octafuseUserId: session.octafuse_user_id,
-      admin: session.admin,
-      sid,
-    });
-    const cookie = buildSessionCookie(token);
+    // 改密后强制重新登录：旧会话立即作废，Cookie 一并清掉。
+    // 只重签当前会话会让人以为「改完就完事」，但其它设备已经掉线，本机却还留着旧会话，
+    // 状态不一致；统一退出，用新密码重新登录一次最不容易出错。
+    const cookie = clearSessionCookie();
     const response = NextResponse.json({ success: true });
     response.cookies.set(cookie.name, cookie.value, cookie.options);
     clearLegacyRootSessionCookie(response, cookie);

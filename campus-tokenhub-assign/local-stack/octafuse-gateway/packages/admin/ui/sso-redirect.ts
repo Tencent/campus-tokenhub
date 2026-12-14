@@ -40,3 +40,28 @@ export function buildSsoLoginTarget(loginUrl: string, currentPath: string): stri
 	target.searchParams.set('next', currentPath);
 	return target.toString();
 }
+
+/**
+ * 由门户登录地址推出门户首页（`<门户>/login` → `<门户>`）。
+ *
+ * 管理台在 portal 模式下不再提供退出登录（会话由门户签发，清 Cookie 只能在门户做），
+ * 侧栏改为「返回门户」，需要一个浏览器可直达的门户地址。`PORTAL_LOGIN_URL` 是
+ * 服务端下发的唯一门户地址，按约定以 `/login` 结尾；推导不出来时返回 `null`，
+ * 调用方宁可不渲染入口，也不要给出死链。
+ */
+export function portalHomeFromLoginUrl(loginUrl: string | null | undefined): string | null {
+	const raw = (loginUrl ?? '').trim();
+	if (!raw) return null;
+	try {
+		const url = new URL(raw);
+		const pathname = url.pathname.replace(/\/+$/, '');
+		const suffix = '/login';
+		if (!pathname.endsWith(suffix)) return null;
+		url.pathname = pathname.slice(0, -suffix.length) || '/';
+		url.search = '';
+		url.hash = '';
+		return url.toString();
+	} catch {
+		return null;
+	}
+}

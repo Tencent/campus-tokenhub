@@ -38,14 +38,20 @@ function request(path: string, init: NextRequestInit = {}): NextRequest {
   return new NextRequest(new URL(path, 'http://portal.test'), init);
 }
 
-describe('middleware 安全响应头', () => {
-  it('未登录访问 API 返回 401，并带上防嵌套 / 防嗅探头', async () => {
+/**
+ * 静态安全头统一由 nginx 下发（`deploy/nginx.conf.template`），应用侧不再重复发：
+ * 同一响应出现两份 `X-Frame-Options` 时 Chrome 会直接忽略，等于没设。
+ * nginx 侧的行为由 `scripts/admin-nginx-routing.test.mjs` 覆盖（全站所有接口）。
+ */
+describe('middleware 不重复下发静态安全头', () => {
+  it('未登录访问 API 返回 401，业务侧不再加静态安全头', async () => {
     const response = await proxy(request('/api/portal/keys'));
 
     expect(response.status).toBe(401);
-    expect(response.headers.get('x-frame-options')).toBe('DENY');
-    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('x-frame-options')).toBeNull();
+    expect(response.headers.get('x-content-type-options')).toBeNull();
+    expect(response.headers.get('referrer-policy')).toBeNull();
+    expect(response.headers.get('permissions-policy')).toBeNull();
   });
 
   it('未登录访问页面 302 到登录页并保留 next', async () => {
@@ -53,7 +59,7 @@ describe('middleware 安全响应头', () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toContain('/login?next=%2Fkeys');
-    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('x-frame-options')).toBeNull();
   });
 
   it('已登录访问门户 API 放行', async () => {
@@ -106,49 +112,6 @@ describe('middleware 安全响应头', () => {
       })
     );
     expect(response.status).toBe(401);
-  });
-});
-
-/**
- * Referrer-Policy 的分档：页面 `same-origin`，接口 `no-referrer`。
- *
- * 全站 `no-referrer` 时 Chrome 会把**表单 POST** 的 `Origin` 置成 `null`，
- * `assertSameOrigin` 一律拒绝 → 侧边栏「退出登录」403「来源校验失败」。
- * 之前只给登录页放宽，已登录页面上的表单照样挂，这里锁住「所有文档响应都要放宽」。
- */
-describe('Referrer-Policy 分档', () => {
-  async function signedCookie(): Promise<string> {
-    const token = await signSession(
-      {
-        sub: 'u1',
-        email: 'a@school.edu',
-        name: '张三',
-        octafuseUserId: 'gw-1',
-      },
-      { secret: SESSION_SECRET }
-    );
-    return `portal_session=${token}`;
-  }
-
-  it('已登录的页面响应放宽到 same-origin', async () => {
-    const response = await proxy(
-      request('/settings', { headers: { cookie: await signedCookie() } })
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('referrer-policy')).toBe('same-origin');
-  });
-
-  it('登录页同样是 same-origin（原生表单登录）', async () => {
-    const response = await proxy(request('/login'));
-
-    expect(response.headers.get('referrer-policy')).toBe('same-origin');
-  });
-
-  it('接口响应仍保持 no-referrer', async () => {
-    const response = await proxy(request('/api/health'));
-
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
 });
 
@@ -216,5 +179,48 @@ describe('老域名跳转', () => {
 
     expect(response.status).toBe(308);
     expect(response.headers.get('location')).toBe('https://zhiqi.woa.com/tokenhub/v10/models');
+  });
+});
+
+/**
+ * 强制首登改密的白名单必须精确匹配：
+ * `startsWith('/api/portal/me')` 会顺带放行 `/api/portal/members`（`members` 以 `me` 开头），
+ * 让还没改初始口令的账号能提交成员申请、改联系方式。
+ */
+describe('强制首登改密', () => {
+  async function pwdCookie(): Promise<string> {
+    const token = await signSession(
+      {
+        sub: 'u1',
+        email: 'a@school.edu',
+        name: '张三',
+        octafuseUserId: 'gw-1',
+        pwdChangeRequired: true,
+      },
+      { secret: SESSION_SECRET }
+    );
+    return `portal_session=${token}`;
+  }
+
+  it('/api/portal/members 返回 403，不能被 me 前缀命中', async () => {
+    const response = await proxy(
+      request('/api/portal/members', { headers: { cookie: await pwdCookie() } })
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ code: 'password_change_required' });
+  });
+
+  it('改密页与改密接口仍放行', async () => {
+    const cookie = await pwdCookie();
+
+    expect((await proxy(request('/account/password', { headers: { cookie } }))).status).toBe(200);
+    expect(
+      (
+        await proxy(
+          request('/api/portal/account/password', { method: 'PUT', headers: { cookie } })
+        )
+      ).status
+    ).toBe(200);
   });
 });

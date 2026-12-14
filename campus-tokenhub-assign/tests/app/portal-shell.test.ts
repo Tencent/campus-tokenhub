@@ -46,17 +46,23 @@ const BASE: Omit<PortalShellProps, 'children' | 'preference'> = {
   logoUrl: '',
   userName: '张三',
   userSub: '100051:10131002',
+  canChangePassword: false,
   accountStatus: 'active',
   activityEnabled: false,
 };
 
-function render(pathname: string, preference: PortalMode | null = null): void {
+function render(
+  pathname: string,
+  preference: PortalMode | null = null,
+  overrides: Partial<PortalShellProps> = {},
+): void {
   state.pathname = pathname;
   state.sidebar = null;
   state.topBar = null;
   renderToString(
     createElement(PortalShell, {
       ...BASE,
+      ...overrides,
       preference,
       children: createElement('div', null, '正文'),
     }),
@@ -105,5 +111,13 @@ describe('PortalShell', () => {
       if (original === undefined) delete process.env.NEXT_PUBLIC_PORTAL_BASE_PATH;
       else process.env.NEXT_PUBLIC_PORTAL_BASE_PATH = original;
     }
+  });
+
+  it('把改密入口开关原样透传给侧边栏', () => {
+    render('/overview', null, { canChangePassword: true });
+    expect(state.sidebar?.canChangePassword).toBe(true);
+
+    render('/overview');
+    expect(state.sidebar?.canChangePassword).toBe(false);
   });
 });

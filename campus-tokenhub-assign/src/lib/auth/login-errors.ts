@@ -31,6 +31,8 @@ const ERROR_TEXT = new Map<string, string>([
   ['password_disabled', '账号密码登录已关闭，请使用学校统一认证登录。'],
   ['password_rate_limited', '尝试过于频繁，请 15 分钟后再试。'],
   ['password_unconfigured', '尚未配置登录方式，请联系部署人员。'],
+  // 改密成功后主动退回登录页：蓝色提示，不是报错
+  ['password_changed', '密码已修改，请使用新密码重新登录。'],
   ['origin_mismatch', '请求来源校验失败，请从登录页重新提交。'],
   ['id_token_invalid', '身份信息校验失败，请联系管理员。'],
   ['nonce_mismatch', '登录状态校验失败，请重新登录。'],

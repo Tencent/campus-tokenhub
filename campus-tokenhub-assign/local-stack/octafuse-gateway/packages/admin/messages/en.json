@@ -155,7 +155,8 @@
 		"notAdmin": "This account has no admin access",
 		"notAdminHint": "Sign in again as an administrator. If you were just added to the allowlist, signing in again activates it.",
 		"relogin": "Sign in again",
-		"switchAccount": "Sign out and switch account"
+		"switchAccount": "Sign out and switch account",
+		"backToPortal": "Back to portal"
 	},
 	"sidebar": {
 		"openMenu": "Open navigation menu",

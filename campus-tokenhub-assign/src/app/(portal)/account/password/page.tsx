@@ -14,7 +14,7 @@ export default async function AccountPasswordPage() {
         <p className="mt-2 text-sm text-ink-500">
           {session.pwd_change_required
             ? '首次登录需要修改初始口令后才能继续使用。'
-            : '修改后其它设备上的会话会失效，需要重新登录。'}
+            : '修改成功后会自动退出登录，请使用新口令重新登录；其它设备上的会话也会失效。'}
         </p>
         <div className="mt-6">
           <ChangePasswordForm />

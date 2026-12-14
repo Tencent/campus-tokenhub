@@ -44,6 +44,21 @@ const DEFAULT_FORM: PlaygroundForm = {
 
 const optionKey = (option: PlaygroundOption): string => `${option.modelId}#${option.operation}`;
 
+/**
+ * 生图结果地址只允许 http(s) 与 base64 位图。
+ *
+ * 这些地址来自上游响应，不能当可信内容：`javascript:` 塞进 `<a href>` 就是同源 XSS
+ * （与外部报告的 sdk-preview 漏洞同一类：信任了外部给的 URL），`data:text/html` 则会
+ * 打开攻击者页面。不符合白名单的直接丢弃，不尝试转义后再用。
+ */
+const SAFE_IMAGE_SRC = /^(?:https?:\/\/|data:image\/(?:png|jpe?g|webp|gif);base64,)/i;
+
+function safeImageSrc(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const src = value.trim();
+  return src && SAFE_IMAGE_SRC.test(src) ? src : null;
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block text-xs">
@@ -346,13 +361,14 @@ export function PlaygroundClient({
     if (current?.operation === 'images.generations') {
       const rows = (json.data as { url?: string; b64_json?: string }[] | undefined) ?? [];
       const images = rows
-        .map((row) =>
-          row.url
-            ? { src: row.url }
-            : row.b64_json
-              ? { src: `data:image/png;base64,${row.b64_json}`, b64: true }
-              : null
-        )
+        .map((row) => {
+          // `url` 是上游给的，必须先过协议白名单；不合法时退回 b64 分支
+          const fromUrl = safeImageSrc(row.url);
+          if (fromUrl) return { src: fromUrl };
+          return row.b64_json
+            ? { src: `data:image/png;base64,${row.b64_json}`, b64: true }
+            : null;
+        })
         .filter((item): item is { src: string; b64?: boolean } => item !== null);
       setResponse({ kind: 'images', images, raw: json, elapsedMs });
       return;

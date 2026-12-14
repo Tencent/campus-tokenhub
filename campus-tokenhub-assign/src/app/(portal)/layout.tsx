@@ -66,6 +66,12 @@ export default async function PortalLayout({ children }: { children: React.React
   // 成员页不查网关账户状态：网关抖动时成员页不该被拖慢或降级
   const memberPage = isMemberPath(pathname);
 
+  // 账号密码登录（provider=local）的用户在网关侧有本地凭据，能自助改密；
+  // 本地账号的会话 sub 固定是 `school:<用户名>`，SSO 会话是 `school_id:user_id`，
+  // 两者前缀不撞车（与改密接口的判定口径一致）。引导管理员 `local:` 的凭据来自 env，不放入口。
+  const canChangePassword =
+    cfg.auth.provider === 'local' && session.sub.startsWith('school:');
+
   // 初始化入口常驻给管理员：完成后点进去看到的是完成状态
   const [showSetup, accountStatus, activityEnabled] = await Promise.all([
     canAccessSetup(session),
@@ -91,6 +97,7 @@ export default async function PortalLayout({ children }: { children: React.React
       logoUrl={branding.logoUrl}
       userName={displayUserName(session) || '未命名'}
       userSub={session.sub}
+      canChangePassword={canChangePassword}
       accountStatus={accountStatus}
       activityEnabled={activityEnabled}
     >

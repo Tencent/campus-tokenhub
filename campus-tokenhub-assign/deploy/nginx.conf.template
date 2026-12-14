@@ -110,10 +110,32 @@ server {
 
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
+    # 管理台的 getClientIp 优先读 `cf-connecting-ip`（安全日志 / 账密登录限流按它计数），
+    # 而客户端可以自带这个头、上面只覆写了 XFF。不在这里覆写，换一个伪造值就能换一个
+    # 限流桶，绕过 5 次/15 分钟的登录锁定，审计里的来源 IP 也可伪造。
+    proxy_set_header CF-Connecting-IP $remote_addr;
     proxy_set_header X-Forwarded-Host $http_host;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
+
+    # 全站安全响应头：放在 server 层，没自己写 add_header 的 location 都会继承
+    # （门户、推理网关、成员站 302、老域名 308、404 全在这儿）。
+    #
+    # 注意 nginx 的继承规则：某个 location 只要写了任意一条 add_header，就**不再继承**
+    # server 层的这些头，必须自己再写一份 —— 见 /nginx-health 与 /tokenhub/admin 两处，
+    # 改这里时记得同步那三处。
+    #
+    # CSP 只放 frame-ancestors：门户的完整 CSP（script-src / connect-src 等）依赖运行期
+    # 配置，由门户自己下发；多份 CSP 浏览器会同时执行（取交集），不会互相顶掉。
+    #
+    # Referrer-Policy 用 same-origin 而不是 no-referrer：Chrome 在 no-referrer 下会把
+    # 表单 POST 的 Origin 置成 null，门户登录页与「退出登录」的同源校验会判 403。
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Referrer-Policy same-origin always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     # 流式输出（SSE）不能缓冲，超时给足；WebSocket 也复用这两个超时
     proxy_buffering off;
@@ -126,6 +148,12 @@ server {
     location = /nginx-health {
         access_log off;
         add_header Content-Type text/plain;
+        # 本块自己写了 add_header，不再继承 server 层的安全头，这里补一份
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header Referrer-Policy same-origin always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         return 200 'ok';
     }
 
@@ -135,6 +163,12 @@ server {
     location = /tokenhub/admin {
         # 首次访问下发中文默认语言 Cookie（见文件顶部 map）
         add_header Set-Cookie $admin_locale_cookie always;
+        # 本块写了 add_header，不继承 server 层的安全头，必须补一份（与 server 层同值）
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header Referrer-Policy same-origin always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         # 变量形式的 proxy_pass 不会自动剥前缀，改由 rewrite 显式改写 URI
         rewrite ^ / break;
         proxy_pass http://$admin_backend;
@@ -142,6 +176,12 @@ server {
     location /tokenhub/admin/ {
         # 首次访问下发中文默认语言 Cookie（见文件顶部 map）
         add_header Set-Cookie $admin_locale_cookie always;
+        # 与 `location = /tokenhub/admin` 同一套安全头（同样因为 add_header 不继承）
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header Referrer-Policy same-origin always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         # 管理台登录接口是 JSON 解析，超大 body 同样吃内存；正常管理请求 1m 足够
         client_max_body_size 1m;
         # 管理台持有全站用户与密钥的读写权限，对外暴露时必须收敛来源。

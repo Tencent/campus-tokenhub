@@ -6,7 +6,8 @@
  */
 
 /**
- * 左侧导航：Dashboard、推理与路由、Tools、分析、系统集成、系统（含 Config 与 Logout）；底部外链与版本号。
+ * 左侧导航：Dashboard、推理与路由、Tools、分析、系统集成、系统（Config + 退出登录 / 返回门户）
+ * ；底部外链与版本号。portal 模式下不提供退出登录，改为「返回门户」（会话由门户维护）。
  */
 import Link from '@/ui/link';
 import BrandExternalLinks from '@/components/layout/BrandExternalLinks';
@@ -42,6 +43,7 @@ import { useActivityEnabled } from '@/lib/use-activity-enabled';
 import { matchAdminUiRoute } from '@/lib/admin-ui-route-manifest';
 import { adminAppVersion } from '@/lib/app-version';
 import { prefetchAdminRoute, type PrefetchTrigger } from '@/ui/prefetch';
+import { portalHomeFromLoginUrl } from '@/ui/sso-redirect';
 import { useAuthSession } from './auth-session';
 
 const NAV_ICONS: Record<AdminNavNameKey, React.ComponentType<{ className?: string }>> = {
@@ -86,6 +88,13 @@ export default function Sidebar({
   const pathname = usePathname();
   const { snapshot, logout } = useAuthSession();
   const isLoggingOut = snapshot.pending === 'logout' || snapshot.pending === 'expiry';
+  /**
+   * portal 模式下人类会话由门户签发（`portal_session`），退出登录只能在门户做：
+   * 管理台去清一张自己签不出来的 Cookie 既越界又容易清错（2026-12-14 之前就出过
+   * 只清了 `Path=/`、真正生效的 `Path=/tokenhub` 没清掉的问题）。这里换成「返回门户」，
+   * 账密回滚模式（`password`/`both`）仍保留管理台自己的退出。
+   */
+  const portalHome = snapshot.mode === 'portal' ? portalHomeFromLoginUrl(snapshot.loginUrl) : null;
 
   // 「登录数据」入口跟随门户设置页的开关：默认关闭，未读到前（null）也不展示
   const activityEnabled = useActivityEnabled();
@@ -166,17 +175,27 @@ export default function Sidebar({
                   </Link>
                 );
               })}
-              {group.groupKey === 'system' && (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  disabled={isLoggingOut}
-                  className="group flex w-full items-center rounded-md px-3 py-2 text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <ArrowLeftStartOnRectangleIcon className="mr-3 h-5 w-5 flex-shrink-0 text-gray-400 group-hover:text-white" />
-                  {isLoggingOut ? tAuth('loggingOut') : tAuth('logout')}
-                </button>
-              )}
+              {group.groupKey === 'system' &&
+                (portalHome ? (
+                  <a
+                    href={portalHome}
+                    onClick={onNavigate}
+                    className="group flex min-h-11 w-full items-center rounded-md px-3 py-2 text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-white lg:min-h-0"
+                  >
+                    <ArrowLeftStartOnRectangleIcon className="mr-3 h-5 w-5 flex-shrink-0 text-gray-400 group-hover:text-white" />
+                    {tAuth('backToPortal')}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    disabled={isLoggingOut}
+                    className="group flex w-full items-center rounded-md px-3 py-2 text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ArrowLeftStartOnRectangleIcon className="mr-3 h-5 w-5 flex-shrink-0 text-gray-400 group-hover:text-white" />
+                    {isLoggingOut ? tAuth('loggingOut') : tAuth('logout')}
+                  </button>
+                ))}
             </div>
           </div>
         ))}

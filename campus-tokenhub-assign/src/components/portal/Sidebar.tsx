@@ -95,6 +95,17 @@ function IconExit() {
   );
 }
 
+function IconKey() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <circle cx="5.4" cy="10.6" r="2.7" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M7.4 8.7l6-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10.6 5.4l2 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 4l1.8 1.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function IconActivities() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -262,6 +273,7 @@ export function Sidebar({
   logoUrl = '',
   userName,
   userSub,
+  canChangePassword = false,
 }: {
   adminBase: string | null;
   /** 当前模式：由服务端按路径 + 偏好算好 */
@@ -280,6 +292,8 @@ export function Sidebar({
   userName: string;
   /** 姓名下的副标题：门户拿不到学院信息，退化为邮箱 */
   userSub: string;
+  /** 是否展示「修改密码」入口：账号密码登录的本地账号为 true */
+  canChangePassword?: boolean;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -293,6 +307,9 @@ export function Sidebar({
   // 站外链接（/api/auth/admin-entry）不参与命中，排除后再算。
   const linkHrefs = [...nav.user, ...nav.admin].filter((item) => !item.external).map((item) => item.href);
   const highlightedHref = pendingHref ?? resolveActiveHref(pathname, linkHrefs);
+
+  // 改密页不在导航组里，单独判一次高亮，避免停在该页时整个侧栏毫无选中项
+  const passwordPageActive = pathname === '/account/password';
 
   useEffect(() => {
     if (!open) return;
@@ -390,8 +407,8 @@ export function Sidebar({
 
         <span aria-hidden className="h-px w-full bg-cream-200" />
 
-        <div className="mt-auto flex flex-col gap-3">
-          <div className="flex items-center gap-2.5 border-t border-cream-200 pt-3">
+        <div className="mt-auto flex flex-col gap-1 border-t border-cream-200 pt-3">
+          <div className="flex items-center gap-2.5">
             <span
               aria-hidden
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-orange-soft text-[13px] font-semibold text-[#2557D6]"
@@ -418,6 +435,27 @@ export function Sidebar({
               </button>
             </form>
           </div>
+
+          {/* 账号密码登录的用户在网关侧有本地凭据，可以自助改密；
+              SSO 用户的口令由学校统一认证管理，不给这个入口以免点了被接口拒绝。 */}
+          {canChangePassword ? (
+            <Link
+              // Link 会自己补 basePath，这里只能写不带前缀的路径（同导航项）
+              href="/account/password"
+              onClick={() => setOpen(false)}
+              aria-current={passwordPageActive ? 'page' : undefined}
+              className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition ${
+                passwordPageActive
+                  ? 'bg-brand-orange-soft text-[#2657D6]'
+                  : 'text-ink-700 hover:bg-cream-100'
+              }`}
+            >
+              <span className={`shrink-0 ${passwordPageActive ? 'text-[#2657D6]' : 'text-ink-500'}`}>
+                <IconKey />
+              </span>
+              修改密码
+            </Link>
+          ) : null}
         </div>
       </aside>
     </>
