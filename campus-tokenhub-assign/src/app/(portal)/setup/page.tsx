@@ -10,6 +10,8 @@ import {
 } from '@/lib/onboarding/providers';
 import { getProviderStates } from '@/lib/onboarding/state';
 import { isSharedModel } from '@/lib/onboarding/shared-routing';
+import { findUsersByExternalIds } from '@/lib/gateway/users';
+import { nameFromGatewayEmail } from '@/lib/admin/candidates';
 import { resolveCurrentPrice } from '@/lib/pricing/schedule';
 import { formatPointsUnitPrice } from '@/lib/portal/points';
 import { resolveModelCategory } from '@/lib/onboarding/model-category';
@@ -59,6 +61,19 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
+/** 初始化负责人展示名：优先网关里的姓名，其次历史占位邮箱解析，都取不到才退回 sub。 */
+async function resolveOwnerDisplayName(owner: string | null): Promise<string> {
+  if (!owner) return '未知账号';
+  try {
+    const [user] = await findUsersByExternalIds([owner]);
+    const name = (user?.name ?? '').trim() || nameFromGatewayEmail(user?.email);
+    if (name) return name;
+  } catch {
+    // 网关不可用时退回外部身份标识，不因补姓名失败把页面带崩
+  }
+  return owner;
+}
+
 export default async function SetupPage({
   searchParams,
 }: {
@@ -91,9 +106,10 @@ export default async function SetupPage({
   }
 
   if (!access.isOwner) {
+    const ownerDisplayName = await resolveOwnerDisplayName(access.owner);
     return (
       <Notice title="初始化已由其他账号接管">
-        <p>当前网关的初始化负责人是：{access.owner ?? '未知账号'}。</p>
+        <p>当前网关的初始化负责人是：{ownerDisplayName}。</p>
         <p>请让该账号完成初始化，或清空网关里的 `ONBOARDING_OWNER` 配置后重新进入。</p>
       </Notice>
     );
