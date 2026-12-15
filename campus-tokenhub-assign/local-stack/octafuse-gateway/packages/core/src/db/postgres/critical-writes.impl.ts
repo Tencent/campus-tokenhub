@@ -6,7 +6,7 @@
 /**
  * Postgres：关键写路径（Drizzle 事务），供 `storage/critical-write-paths` 调度。
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { InsertUserAuditLogParams } from '../user-audit-logs-types';
 import type { InsertUserBudgetAuditLogParams } from '../user-budget-audit-params';
 import type { InsertKeyParams } from '../api-keys-types';
@@ -28,13 +28,18 @@ import { toUserAuditLogDrizzleInsert } from '../user-audit-drizzle-insert';
 import { roundGatewayMoney } from '../../lib/money-precision';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import { nowIso, parseMoney } from '../../storage/critical-write-paths-utils';
-import { consumeModelGrant } from './model-grants.impl';
+import { consumeModelGrant, toModelDailyGrant } from './model-grants.impl';
+import { allocateGrantCharge, capGrantAllocations, splitChargeFromGrantSnapshot } from '../../services/model-grant';
+import {
+	changedFieldsToJson, computeChangedFields, snapshotToJson, snapshotWithOverrides, userRowToSnapshot,
+} from '../user-audit-snapshot';
 import {
 	apiKeysTable as pgApiKeysTable,
 	apiKeyRequestLogsTable as pgRequestLogsTable,
 	systemConfigTable as pgSystemConfigTable,
 	userAuditLogsTable as pgUserAuditLogsTable,
 	usersTable as pgUsersTable,
+	userModelGrantsTable as grants,
 } from '../../storage/drizzle/schema.pg';
 
 export async function getUserBudgetSnapshotPg(
@@ -201,32 +206,33 @@ export async function insertRequestUsageAndChargeTxPg(
 		audit: Omit<InsertUserBudgetAuditLogParams, 'id' | 'afterSpent' | 'deltaSpent'>;
 	}
 ): Promise<void> {
-	const charged = roundGatewayMoney(params.chargedCost);
+	const charged = params.shouldChargeBudget ? roundGatewayMoney(params.chargedCost) : 0;
 	const createdAt = params.requestLog.createdAt ?? nowIso();
 	const now = nowIso();
 	await client.drizzle.transaction(async (tx) => {
-		// 赠送池先扣：条件更新失败（并发被吃掉）的部分回落到永久池，保证「总额 = charged」
-		const plannedGrant = params.shouldChargeBudget
-			? roundGatewayMoney((params.grantAllocations ?? []).reduce((sum, item) => sum + item.amount, 0))
-			: 0;
-		let fromGrant = 0;
-		if (params.shouldChargeBudget) {
-			for (const allocation of params.grantAllocations ?? []) {
-				const consumed = await consumeModelGrant(tx, allocation.grantId, allocation.amount);
-				if (consumed) {
-					fromGrant = roundGatewayMoney(fromGrant + allocation.amount);
-				}
-			}
-		}
-		const plannedWallet = params.shouldChargeBudget
-			? roundGatewayMoney(params.chargedFromWallet ?? params.requestLog.chargedWalletCost ?? 0)
-			: 0;
-		const grantFallback = roundGatewayMoney(plannedGrant - fromGrant);
-		const fromWallet = roundGatewayMoney(
-			Math.min(plannedWallet + grantFallback, Math.max(0, charged - fromGrant))
+		// 同一用户的所有 Key 先锁同一行。代理层的预估可能已过期，不能直接用于扣款或审计。
+		const [locked] = params.shouldChargeBudget
+			? await tx.select().from(pgUsersTable).where(eq(pgUsersTable.id, params.userId)).for('update')
+			: [];
+		if (params.shouldChargeBudget && !locked) throw new Error('Usage charge user not found');
+		const user = locked ? mapStorageUserToRow(locked) : null;
+		const model = params.requestLog.modelId;
+		const active = user && model ? await tx.select().from(grants).where(and(
+			eq(grants.userId, user.id), lte(grants.createdAt, createdAt),
+			or(isNull(grants.expiresAt), gt(grants.expiresAt, createdAt)),
+			gt(grants.granted, grants.spent)
+		)).orderBy(grants.createdAt, grants.id).for('update') : [];
+		const { allocations } = allocateGrantCharge(active.map(toModelDailyGrant), model ?? '', Date.parse(createdAt), charged);
+		const available = { daily: 0, permanent: 0 };
+		for (const item of allocations) available[item.kind] += item.amount;
+		const split = splitChargeFromGrantSnapshot(
+			user && { budgetMax: user.budget_max, budgetSpent: user.budget_spent },
+			charged, available.daily, available.permanent
 		);
-		const fromBudget = roundGatewayMoney(charged - fromGrant - fromWallet);
-		const afterSpent = roundGatewayMoney(params.beforeSpent + fromBudget);
+		const { fromGrant, fromWallet, fromBudget, afterPeriodSpent: afterSpent } = split;
+		for (const item of capGrantAllocations(allocations, split.fromDailyGrant, split.fromPermanentGrant)) {
+			if (!(await consumeModelGrant(tx, item.grantId, item.amount))) throw new Error('Locked grant balance changed');
+		}
 
 		await tx.insert(pgRequestLogsTable).values({
 			id: params.requestLog.id,
@@ -257,7 +263,7 @@ export async function insertRequestUsageAndChargeTxPg(
 			totalTokens: params.requestLog.totalTokens,
 			meteredCost: String(roundGatewayMoney(params.requestLog.meteredCost)),
 			standardCost: String(roundGatewayMoney(params.requestLog.standardCost)),
-			chargedCost: String(roundGatewayMoney(params.requestLog.chargedCost)),
+			chargedCost: String(charged),
 			chargedWalletCost: String(fromWallet),
 			chargedGrantCost: String(fromGrant),
 			routeGroup: params.requestLog.routeGroup,
@@ -295,7 +301,7 @@ export async function insertRequestUsageAndChargeTxPg(
 				.set({ lastUsedAt: now })
 				.where(eq(pgApiKeysTable.id, params.requestLog.apiKeyId));
 		}
-		if (!params.shouldChargeBudget) {
+		if (!user) {
 			return;
 		}
 		await tx
@@ -307,7 +313,18 @@ export async function insertRequestUsageAndChargeTxPg(
 			})
 			.where(eq(pgUsersTable.id, params.userId));
 
-		const auditRow = userBudgetAuditToInsertRowForUsageCharge(params.userId, afterSpent, charged, params.audit);
+		const before = userRowToSnapshot(user);
+		const after = snapshotWithOverrides(before, {
+			budget_spent: afterSpent,
+			wallet_spent: roundGatewayMoney((user.wallet_spent ?? 0) + fromWallet),
+		});
+		const auditRow = userBudgetAuditToInsertRowForUsageCharge(params.userId, afterSpent, charged, {
+			...params.audit,
+			beforeSpent: user.budget_spent,
+			beforeUserSnapshot: snapshotToJson(before),
+			afterUserSnapshot: snapshotToJson(after),
+			changedFields: changedFieldsToJson(computeChangedFields(before, after)),
+		});
 		await tx.insert(pgUserAuditLogsTable).values(toUserAuditLogDrizzleInsert(auditRow, now));
 	});
 }

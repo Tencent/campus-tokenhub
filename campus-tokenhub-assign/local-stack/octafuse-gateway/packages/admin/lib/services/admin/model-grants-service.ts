@@ -43,12 +43,11 @@ export class ModelGrantValidationError extends Error {
 }
 
 function parseModelIds(value: unknown): string[] {
-	if (value === undefined || value === null) return [];
-	if (!Array.isArray(value)) {
-		throw new ModelGrantValidationError('model_ids must be an array of model ids');
+	// 仅显式 [] 表示不限模型，不能把损坏的限定列表过滤成全模型赠送。
+	if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || !item.trim())) {
+		throw new ModelGrantValidationError('model_ids must be an array of non-empty model ids');
 	}
-	const ids = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
-	return [...new Set(ids)];
+	return [...new Set(value.map((item: string) => item.trim()))];
 }
 
 /** 发放一笔当日赠送；重复调用返回 `duplicate`。 */

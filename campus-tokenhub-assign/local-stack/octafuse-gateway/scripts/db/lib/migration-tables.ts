@@ -132,6 +132,7 @@ export const POSTGRES_ONLY_TABLES: ReadonlySet<string> = new Set([
 	'local_user_credentials',
 	'user_departments',
 	'department_usage_daily',
+	'department_usage_daily_users',
 	'department_usage_runs',
 	// 既有 Postgres-only 表：不参与 D1 ETL，也不在 D1/MySQL 迁移链中
 	'portal_usage_daily',

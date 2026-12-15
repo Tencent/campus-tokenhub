@@ -131,6 +131,8 @@ server {
     #
     # Referrer-Policy 用 same-origin 而不是 no-referrer：Chrome 在 no-referrer 下会把
     # 表单 POST 的 Origin 置成 null，门户登录页与「退出登录」的同源校验会判 403。
+    # 管理台静态资源和下载接口直连时也会带此头，统一由入口输出一次。
+    proxy_hide_header X-Content-Type-Options;
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
     add_header Content-Security-Policy "frame-ancestors 'none'" always;

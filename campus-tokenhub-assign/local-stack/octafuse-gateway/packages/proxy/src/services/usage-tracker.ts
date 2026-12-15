@@ -215,7 +215,7 @@ export async function recordUsage(
 		userChargedFactor,
 		userChargedFactorMode
 	);
-	const chargedCost = applyUserChargedCostFactor(routeChargedCost, userChargedFactor, {
+	const chargedCost = params.status === 'error' ? 0 : applyUserChargedCostFactor(routeChargedCost, userChargedFactor, {
 		mode: userChargedFactorMode,
 		routeEffectiveFactor,
 	});

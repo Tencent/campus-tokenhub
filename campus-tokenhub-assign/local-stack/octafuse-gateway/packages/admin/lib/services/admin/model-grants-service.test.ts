@@ -31,7 +31,7 @@ test('金额必须为正', async () => {
 });
 
 test('model_ids 必须是非空字符串数组', async () => {
-	for (const modelIds of [undefined, [], ['', '  '], 'deepseek-v3.2', [1, 2]]) {
+	for (const modelIds of [undefined, null, ['', '  '], 'deepseek-v3.2', [1, 2], ['valid', null]]) {
 		await assert.rejects(
 			createAdminModelDailyGrant(fakeRepos(), 'u1', {
 				amount: 5,
@@ -41,6 +41,12 @@ test('model_ids 必须是非空字符串数组', async () => {
 			(error: unknown) => error instanceof ModelGrantValidationError
 		);
 	}
+});
+
+test('显式空数组表示全模型，继续进入存储层', async () => {
+	await assert.rejects(createAdminModelDailyGrant(fakeRepos(), 'u1', {
+		amount: 5, model_ids: [], external_ref: 'all-models',
+	}), ModelGrantUnsupportedError);
 });
 
 test('external_ref 必填', async () => {

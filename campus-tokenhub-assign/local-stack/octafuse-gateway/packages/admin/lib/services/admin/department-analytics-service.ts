@@ -1,11 +1,15 @@
 /**
- * 部门用量读取：只读 department_usage_daily，在内存里按当前部门树汇总。
+ * 部门用量读取：按当前部门树汇总日表，区间人数按用户明细去重。
  */
 
 import type { GatewayRepositories } from '@octafuse/core';
 import { listDepartmentRows, departmentSql } from '../../departments/store';
 import { buildDepartmentTree, type DepartmentRow, type DepartmentTreeNode } from '../../departments/tree';
-import { readDepartmentUsageDaily, type DepartmentUsageDailyRow } from './department-usage-daily-service';
+import {
+	readDepartmentActiveUsers,
+	readDepartmentUsageDaily,
+	type DepartmentUsageDailyRow,
+} from './department-usage-daily-service';
 
 export type DepartmentMetrics = {
 	requests: number;
@@ -31,6 +35,7 @@ export type DepartmentAnalyticsResult = {
 	startDay: string;
 	endDay: string;
 	dataUntil: string | null;
+	totalActiveUsers: number;
 	rows: DepartmentAnalyticsRow[];
 	unassigned: DepartmentMetrics;
 	deleted: Array<{ id: string; path: string; metrics: DepartmentMetrics }>;
@@ -95,34 +100,50 @@ export async function getDepartmentAnalytics(
 	repositories: GatewayRepositories,
 	input: { startDay: string; endDay: string; departmentId?: string | null }
 ): Promise<DepartmentAnalyticsResult> {
-	const [departments, daily] = await Promise.all([
+	const [departments, daily, activeUsers] = await Promise.all([
 		listDepartmentRows(departmentSql(repositories)),
 		readDepartmentUsageDaily(repositories, input.startDay, input.endDay),
+		readDepartmentActiveUsers(repositories, input.startDay, input.endDay),
 	]);
 
 	const directById = new Map<string, DepartmentMetrics>();
-	let unassigned = { ...EMPTY };
+	const paths = new Map<string, string>();
 	let dataUntil: string | null = null;
 	for (const row of daily) {
 		const metrics = toMetrics(row);
 		if (!dataUntil || row.computedUntil > dataUntil) dataUntil = row.computedUntil;
-		if (row.departmentId === '__unassigned__') {
-			unassigned = add(unassigned, metrics);
-			continue;
-		}
-		directById.set(row.departmentId, add(directById.get(row.departmentId) ?? { ...EMPTY }, metrics));
+		directById.set(row.departmentId, add(directById.get(row.departmentId) ?? EMPTY, metrics));
+		paths.set(row.departmentId, row.departmentPath);
 	}
+
+	// 升级前缺明细的部分仍计人次，不能把整段历史归零。
+	const allUsers = new Set<string>();
+	let legacyTotal = 0;
+	for (const [departmentId, metrics] of directById) {
+		const detail = activeUsers.get(departmentId);
+		const legacy = Math.max(0, metrics.activeUsers - (detail?.userDays ?? 0));
+		legacyTotal += legacy;
+		for (const id of detail?.users ?? []) allUsers.add(id);
+		metrics.activeUsers = legacy + (detail?.users.length ?? 0);
+	}
+	const unassigned = directById.get('__unassigned__') ?? { ...EMPTY };
 
 	const selected = input.departmentId ? subtreeIds(departments, input.departmentId) : null;
 	const tree = buildDepartmentTree(departments);
 	const rows: DepartmentAnalyticsRow[] = [];
 	const deleted: DepartmentAnalyticsResult['deleted'] = [];
 
-	const rollup = (node: DepartmentTreeNode): DepartmentMetrics => {
+	const rollup = (node: DepartmentTreeNode): { metrics: DepartmentMetrics; users: Set<string> } => {
 		const direct = directById.get(node.id) ?? { ...EMPTY };
-		let subtree = direct;
+		const users = new Set(activeUsers.get(node.id)?.users);
+		let subtree = { ...direct };
 		for (const child of node.children) {
-			subtree = add(subtree, rollup(child));
+			const branch = rollup(child);
+			subtree = add(subtree, branch.metrics);
+			for (const id of branch.users) {
+				if (users.has(id)) subtree.activeUsers -= 1;
+				users.add(id);
+			}
 		}
 		if (!selected || selected.has(node.id)) {
 			rows.push({
@@ -134,18 +155,16 @@ export async function getDepartmentAnalytics(
 				subtree,
 			});
 		}
-		return subtree;
+		return { metrics: subtree, users };
 	};
 	for (const root of tree) rollup(root);
 
 	const known = new Set(departments.map((row) => row.id));
-	for (const row of daily) {
-		if (row.departmentId === '__unassigned__' || known.has(row.departmentId)) continue;
-		const existing = deleted.find((item) => item.id === row.departmentId);
-		const metrics = toMetrics(row);
-		if (existing) existing.metrics = add(existing.metrics, metrics);
-		else deleted.push({ id: row.departmentId, path: row.departmentPath, metrics });
+	for (const [id, metrics] of directById) {
+		if (id === '__unassigned__' || known.has(id)) continue;
+		deleted.push({ id, path: paths.get(id) ?? '', metrics });
 	}
 
-	return { startDay: input.startDay, endDay: input.endDay, dataUntil, rows, unassigned, deleted };
+	const totalActiveUsers = allUsers.size + legacyTotal;
+	return { startDay: input.startDay, endDay: input.endDay, dataUntil, totalActiveUsers, rows, unassigned, deleted };
 }

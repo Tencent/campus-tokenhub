@@ -84,14 +84,24 @@ export function dayRange(startDay: string, days: number): string[] {
 /** 明细过滤条件：空主键会让汇总表插入失败并回滚整轮补算 */
 const USABLE_ROW_CONDITION = "user_id IS NOT NULL AND model_id IS NOT NULL AND model_id <> ''";
 
+// 新日志按待处理标记领取；迁移前的日志仍按旧水位前进，避免重新累计历史消费。
+const READY = `created_at < $2::timestamptz AND (
+	portal_usage_pending IS TRUE OR (portal_usage_pending IS NULL AND created_at >= $1::timestamptz)
+) AND ${USABLE_ROW_CONDITION}`;
+
 const COUNT_SQL = `
 	SELECT COUNT(*)::bigint AS rows
 	FROM api_key_request_logs
-	WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz
-	  AND ${USABLE_ROW_CONDITION}
+	WHERE ${READY}
 `;
 
 const AGGREGATE_SQL = `
+	WITH claimed AS (
+		UPDATE api_key_request_logs SET portal_usage_pending = false
+		WHERE ${READY}
+		RETURNING user_id, created_at, model_id, status, input_tokens, output_tokens,
+		          cache_read_tokens, cache_write_tokens, charged_cost, latency_ms
+	)
 	INSERT INTO portal_usage_daily (
 		user_id, day, model_id, tz,
 		requests, success_count, error_count,
@@ -115,9 +125,7 @@ const AGGREGATE_SQL = `
 		COUNT(latency_ms)::bigint,
 		$2::timestamptz,
 		NOW()
-	FROM api_key_request_logs
-	WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz
-	  AND ${USABLE_ROW_CONDITION}
+	FROM claimed
 	GROUP BY user_id, 2, model_id
 	ON CONFLICT (user_id, day, model_id, tz) DO UPDATE SET
 		requests = portal_usage_daily.requests + EXCLUDED.requests,

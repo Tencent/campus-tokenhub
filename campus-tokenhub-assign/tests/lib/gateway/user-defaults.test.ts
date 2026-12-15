@@ -99,7 +99,8 @@ function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
         return { success: true };
       }
       listQueries.push(request?.query);
-      return { data: rows, total: rows.length, page: 1, page_size: 100 };
+      const page = (request?.query as { page: number }).page;
+      return { data: rows.slice((page - 1) * 100, page * 100), total: rows.length, page, page_size: 100 };
     },
     async publicGet() {
       throw new Error('not used');
@@ -109,6 +110,15 @@ function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
 }
 
 describe('applyUserDefaultsToUsers', () => {
+  it('超过一万名用户时仍刷新第 101 页', async () => {
+    const rows = Array.from({ length: 10001 }, (_, i) => user(String(i), { rpm: 5 }));
+    const { client, patches, listQueries } = fakeClient(rows);
+    const result = await applyUserDefaultsToUsers({ overwrite: true }, client);
+    expect(result.updated).toBe(10001);
+    expect(listQueries).toHaveLength(101);
+    expect(patches.at(-1)?.path).toBe('/api/admin/users/10000');
+  });
+
   it('扫描所有用户，不按 external_system 过滤', async () => {
     const { client, patches, listQueries } = fakeClient([
       // 导入 / 脚本建的用户没有 external_system，也必须在刷新范围内

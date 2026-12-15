@@ -23,8 +23,6 @@ import type { GatewayListResponse, GatewayUser } from './types';
 
 /** 单页大小上限（网关 `page_size` 上限 100）。 */
 const PAGE_SIZE = 100;
-/** 安全上限：最多扫 100 页，避免异常响应导致死循环。 */
-const MAX_PAGES = 100;
 
 /** 网关 `budget_period` 的合法值；门户只暴露 daily / monthly / none，其余按月度兜底。 */
 const GATEWAY_BUDGET_PERIODS = ['none', 'daily', 'weekly', 'monthly'] as const;
@@ -118,7 +116,9 @@ export async function applyUserDefaultsToUsers(
     overwrite,
   };
 
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+  // 固定首批总数，避免刷新期间新增用户导致扫描无止境。
+  let pageLimit = 1;
+  for (let page = 1; page <= pageLimit; page += 1) {
     const listed = await client.admin<GatewayListResponse<GatewayUser>>('/api/admin/users', {
       query: {
         page,
@@ -127,6 +127,9 @@ export async function applyUserDefaultsToUsers(
     });
     const rows = listed?.data ?? [];
     if (rows.length === 0) break;
+    if (page === 1 && typeof listed.total === 'number' && Number.isSafeInteger(listed.total)) {
+      pageLimit = Math.ceil(listed.total / rows.length);
+    }
 
     for (const user of rows) {
       result.scanned += 1;

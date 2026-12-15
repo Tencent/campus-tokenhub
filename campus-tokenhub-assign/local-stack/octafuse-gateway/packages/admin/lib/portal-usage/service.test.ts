@@ -164,6 +164,8 @@ test('聚合 SQL 过滤空主键，避免整轮补算回滚', async () => {
 	assert.match(aggregate?.query ?? '', /model_id IS NOT NULL/);
 	assert.match(aggregate?.query ?? '', /model_id <> ''/);
 	assert.match(aggregate?.query ?? '', /ON CONFLICT \(user_id, day, model_id, tz\) DO UPDATE/);
+	assert.match(aggregate?.query ?? '', /UPDATE api_key_request_logs SET portal_usage_pending = false/);
+	assert.match(aggregate?.query ?? '', /portal_usage_pending IS TRUE OR \(portal_usage_pending IS NULL AND created_at >=/);
 	assert.equal(aggregate?.params?.[2], 'Asia/Shanghai');
 });
 

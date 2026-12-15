@@ -4,6 +4,8 @@
 
 ### Core
 
+- PostgreSQL 并发结算按用户加锁后重算四段额度和审计快照；修复模型赠送列表校验、迟到请求漏计及跨部门活跃人数重复问题。升级时先停止旧版门户补算任务，再执行 0045、0046 迁移并启动新版管理台。历史缺少部门明细的日期需重算后才能按人去重。
+
 - **按模型赠送补写审计流水（本校定制，与上游差异，2026-12-11）**：`POST /api/admin/users/:id/model-grants` 原先只写 `user_model_grants`，不写 `user_audit_logs`，导致门户「算力加油包」按模型赠送的活动（每日加油包、限定模型的永久赠送）领过之后，卡片仍显示可领、近一年累计仍是 0，再点只会被网关唯一键判重返回 `duplicate`。现在赠送行与一条 `model_grant` 审计在同一事务内写入：`dedup_key = external_ref`（与钱包加额同口径，重放不落第二条）、`source = admin_model_grant`、`correlation_id = 赠送行 ID`，`change_payload` 含 `amount / kind / model_ids / external_ref`；管理端路由把调用方 principal 透传为 `actor_id`。无数据库迁移（复用 `user_audit_logs`）。
 
 - **全局默认路由策略改为加权随机（本校定制，与上游差异，2026-12-11）**：`DEFAULT_ROUTE_STRATEGY` 由 `hash_affinity` 改为 `weighted_random`，`system_config.ROUTE_STRATEGY` 的缺省同步调整。原因是学校部署的路由池普遍是「同款模型跨多家厂商、按 8:1:1 加权」，上游默认的粘滞策略会把用户长期固定在腾讯云一条线上，阿里云 / 火山两家只在故障时兜底，`weight` 实际不生效。新增迁移 **`0043_default_route_strategy_weighted_random.sql`**：仅当全局值仍是上一版默认 `hash_affinity`（或该键缺失）时改写为 `weighted_random`，管理员显式选过其它策略（如 `weight_priority`）的不动；只改全局缺省，路由池 / 模型级 `route_policy` 覆盖不受影响。需要恢复上游行为时，在管理台「系统 → 配置 → 全局路由策略」选回 `hash_affinity` 即可。

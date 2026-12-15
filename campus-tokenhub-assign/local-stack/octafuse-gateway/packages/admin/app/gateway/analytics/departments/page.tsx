@@ -79,6 +79,7 @@ type Result = {
 	dataUntil: string | null;
 	rows: Row[];
 	unassigned: Metrics;
+	totalActiveUsers?: number;
 	deleted: Array<{ id: string; path: string; metrics: Metrics }>;
 };
 
@@ -426,7 +427,15 @@ export default function DepartmentUsagePage() {
 			(acc, row) => addMetrics(acc, scope === 'subtree' ? row.subtree : row.direct),
 			{ ...EMPTY_METRICS }
 		);
-		return data ? addMetrics(sum, data.unassigned) : sum;
+		// 已删除部门的历史用量仍是这所学校的用量：表里单独成行，合计也要算上，
+		// 否则「请求数」会比实际少掉这一段
+		const deleted = (data?.deleted ?? []).reduce(
+			(acc, item) => addMetrics(acc, item.metrics),
+			{ ...EMPTY_METRICS }
+		);
+		if (!data) return sum;
+		const total = addMetrics(addMetrics(sum, data.unassigned), deleted);
+		return { ...total, activeUsers: data.totalActiveUsers ?? total.activeUsers };
 	}, [data, scope, selected]);
 
 	const money = useCallback(
