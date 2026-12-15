@@ -22,6 +22,7 @@ export type ImportTableRow = {
 	department_path: string;
 	rpm: number | null;
 	tpm: number | null;
+	user_type?: 'student' | 'teacher';
 	ok: boolean;
 	/** 通过时的状态文案，或失败原因 */
 	message: string;
@@ -54,6 +55,7 @@ export function ImportPreviewTable({ rows }: { rows: ImportTableRow[] }) {
 						<th className="whitespace-nowrap px-3 py-2 text-left font-medium">{t('importColDepartment')}</th>
 						<th className="whitespace-nowrap px-3 py-2 text-left font-medium">{t('importColRpm')}</th>
 						<th className="whitespace-nowrap px-3 py-2 text-left font-medium">{t('importColTpm')}</th>
+						<th className="whitespace-nowrap px-3 py-2 text-left font-medium">{t('identity')}</th>
 						<th className="whitespace-nowrap px-3 py-2 text-left font-medium">{t('importStatus')}</th>
 					</tr>
 				</thead>
@@ -78,6 +80,7 @@ export function ImportPreviewTable({ rows }: { rows: ImportTableRow[] }) {
 							</td>
 							<td className="px-3 py-1.5 align-top text-gray-600">{row.rpm ?? '—'}</td>
 							<td className="px-3 py-1.5 align-top text-gray-600">{row.tpm ?? '—'}</td>
+							<td className="px-3 py-1.5 align-top">{row.user_type ? t(row.user_type) : '—'}</td>
 							<td
 								className={`max-w-[16rem] px-3 py-1.5 align-top ${row.ok ? 'text-emerald-700' : 'text-red-600'}`}
 								title={row.message}

@@ -32,6 +32,7 @@ type PreviewRow = {
 	has_password: boolean;
 	rpm: number | null;
 	tpm: number | null;
+	user_type?: 'student' | 'teacher';
 	ok: boolean;
 	issues: string[];
 };
@@ -156,6 +157,7 @@ export function UserImportDialog({ open, onClose, onImported, onOpenRecords }: P
 			department_path: row.department_path,
 			rpm: row.rpm,
 			tpm: row.tpm,
+			user_type: row.user_type,
 			ok: row.ok,
 			message: row.ok ? t('importRowOk') : row.issues.join('；'),
 		}))
@@ -171,6 +173,7 @@ export function UserImportDialog({ open, onClose, onImported, onOpenRecords }: P
 			department_path: source?.department_path ?? '',
 			rpm: source?.rpm ?? null,
 			tpm: source?.tpm ?? null,
+			user_type: source?.user_type,
 			ok: item.ok,
 			message: item.ok ? (STATUS_LABEL[item.status ?? 'created'] ?? item.status ?? '') : (item.error ?? '导入失败'),
 		};

@@ -55,6 +55,8 @@ const authBase: AppConfig['auth'] = {
     conditions: [],
   },
   adminRoles: [],
+  teacherRoles: [],
+  studentRoles: [],
 };
 
 describe('CAS 发起登录', () => {

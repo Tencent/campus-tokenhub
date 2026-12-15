@@ -6,6 +6,7 @@
  */
 
 export type GatewayUser = {
+  user_type?: 'student' | 'teacher';
   id: string;
   email: string;
   /** 姓名（网关 `users.name`）；缺失时展示回退 email */

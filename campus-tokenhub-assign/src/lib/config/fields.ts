@@ -76,14 +76,14 @@ export type ProbeGroup = 'tencent' | 'currency';
 export type ConfigSection = 'app' | 'login';
 export type SettingsGroup = 'school' | 'quota' | 'member' | 'auth';
 
-/** 门户模式：统一采买 / 成员自购；三字段的组合约束见 `validate.ts` 的 validateModes */
+/** 门户模式：学校配额 / 个人自费；三字段的组合约束见 `validate.ts` 的 validateModes */
 export const PORTAL_MODES = ['assign', 'member'] as const;
 export type PortalMode = (typeof PORTAL_MODES)[number];
 
 export type ModeConfig = {
-  /** 统一采买模式开关；与 memberEnabled 不能同时为 false */
+  /** 学校配额模式开关；与 memberEnabled 不能同时为 false */
   assignEnabled: boolean;
-  /** 成员自购模式开关 */
+  /** 个人自费模式开关 */
   memberEnabled: boolean;
   /** 未带模式偏好时的落地模式；必须是已开启的模式 */
   defaultMode: PortalMode;
@@ -138,6 +138,8 @@ export type StoredLoginConfig = {
   oauth2FieldMapRoles: string | null;
   /** 登录用户角色命中这些值时自动加入管理员名单（只增不删） */
   adminRoles: string[] | null;
+  teacherRoles: string[] | null;
+  studentRoles: string[] | null;
   casLoginUrl: string | null;
   casTicketValidateUrl: string | null;
   /** 企业微信自建应用：三项必填 + 可选授权范围（未配置回落 snsapi_base） */
@@ -246,12 +248,12 @@ export const APP_FIELDS: Record<AppField, FieldDescriptor> = {
   // 模式三字段是一组约束：两开关不能同时关闭，默认模式必须是已开启的模式（见 validateModes）
   modeAssignEnabled: {
     column: 'mode_assign_enabled', section: 'app', auditName: 'portal.mode_assign_enabled',
-    type: 'boolean', label: '统一采买模式',
+    type: 'boolean', label: '学校配额模式',
     description: '关闭后算力、模型集市等采买入口隐藏，访问对应页面会被重定向',
   },
   modeMemberEnabled: {
     column: 'mode_member_enabled', section: 'app', auditName: 'portal.mode_member_enabled',
-    type: 'boolean', label: '成员自购模式',
+    type: 'boolean', label: '个人自费模式',
     description: '关闭后成员账号与成员审核入口隐藏，访问对应页面会被重定向',
   },
   modeDefault: {
@@ -381,6 +383,16 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
     type: 'string', label: '角色',
     description: '角色字段路径，如 role_name；支持数组或逗号分隔字符串', maxLength: 200,
   },
+  teacherRoles: {
+    column: 'teacher_roles', section: 'login', auditName: 'auth.teacherRoles',
+    type: 'string[]', label: '教师角色取值', maxLength: 500,
+    description: '多个值用逗号分隔，忽略英文大小写，例如 teacher, 1',
+  },
+  studentRoles: {
+    column: 'student_roles', section: 'login', auditName: 'auth.studentRoles',
+    type: 'string[]', label: '学生角色取值', maxLength: 500,
+    description: '多个值用逗号分隔，忽略英文大小写，例如 student, 2',
+  },
   adminRoles: {
     column: 'admin_roles', section: 'login', auditName: 'auth.adminRoles',
     type: 'string[]', label: '自动同步为管理员的角色',
@@ -457,6 +469,7 @@ export const SSO_PROVIDER_FIELDS: Record<SsoProvider, readonly LoginField[]> = {
     'oauth2FieldMapName',
     'oauth2FieldMapSchoolCode',
     'oauth2FieldMapSchoolName',
+    'oauth2FieldMapDepartment',
     'oauth2FieldMapRoles',
   ],
   cas: ['casLoginUrl', 'casTicketValidateUrl'],

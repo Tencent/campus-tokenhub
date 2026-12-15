@@ -1,3 +1,4 @@
+import { assertTeacher } from '@/lib/portal/user-modes';
 import { NextResponse } from 'next/server';
 import {
   ApiError,
@@ -31,6 +32,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     assertSameOrigin(request);
     const session = await requireSession(request);
     assertModeEnabled('member');
+    await assertTeacher(session);
     await assertMemberReady();
 
     const { id } = await context.params;

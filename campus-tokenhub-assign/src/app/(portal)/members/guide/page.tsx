@@ -1,3 +1,5 @@
+import { guardMemberPage } from '@/lib/portal/user-modes';
+import { requireCurrentSession } from '@/lib/auth/current';
 import Link from 'next/link';
 import { TENCENT_CLOUD_CONSOLE_URL, TOKENHUB_OVERVIEW_URL } from '@/lib/members/links';
 
@@ -42,7 +44,7 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
 
 const NEED_REASONS = [
   '需要单独查看自己名下的消费账单并自行报销（发票抬头仍是学校主体）',
-  '需要在腾讯云侧自行购买 TokenHub 资源，学校统一采买的额度不够用',
+  '需要在腾讯云侧自行购买 TokenHub 资源，学校配额不够用',
   '课题或项目需要独立核算用量，不能和学校主账号混在一起',
 ];
 
@@ -78,7 +80,8 @@ const STEPS = [
   },
 ];
 
-export default function MembersGuidePage() {
+export default async function MembersGuidePage() {
+  await guardMemberPage(await requireCurrentSession());
   return (
     <div className="flex flex-col gap-4">
       <header>
@@ -98,7 +101,7 @@ export default function MembersGuidePage() {
           ))}
         </ul>
         <p className="mt-3 text-ink-500">
-          如果只是日常用学校已开放的模型，额度由学校统一采买、费用不用你个人结算，
+          如果只是日常用学校已开放的模型，额度由学校提供、费用不用你个人结算，
           那就<strong className="font-medium text-ink-700">不需要</strong>申请成员账号，
           直接回到「我的算力」创建 API Key 即可。
         </p>

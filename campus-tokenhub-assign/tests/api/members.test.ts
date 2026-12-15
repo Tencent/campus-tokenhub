@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/gateway/users', () => ({
+  getUser: async (id: string) => ({ user_type: id === 'student' ? 'student' : 'teacher' }),
+}));
 import { makeDataDir, memberRequest, resetMembersEnv } from '../helpers/members';
 import { readStore } from '@/lib/members/store';
 
@@ -30,6 +33,12 @@ beforeEach(async () => {
 });
 
 describe('POST /api/portal/members', () => {
+  it('学生不能读取或提交个人自费申请', async () => {
+    const url = 'http://portal.test/api/portal/members';
+    expect((await GET(await memberRequest(url, { octafuseUserId: 'student', method: 'GET' }))).status).toBe(403);
+    expect((await POST(await memberRequest(url, { octafuseUserId: 'student', body: validBody }))).status).toBe(403);
+  });
+
   it('首次提交创建 pending 申请单，并写审计', async () => {
     const response = await POST(
       await memberRequest('http://portal.test/api/portal/members', { body: validBody })

@@ -25,6 +25,7 @@ export const IMPORT_COLUMNS = [
 	'department_path',
 	'rpm',
 	'tpm',
+	'user_type',
 ] as const;
 
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -44,6 +45,7 @@ export const IMPORT_COLUMN_LABELS: Record<ImportColumn, string> = {
 	department_path: '部门路径',
 	rpm: 'RPM',
 	tpm: 'TPM',
+	user_type: '用户身份',
 };
 
 /** 模板与结果文件的表头（顺序与 `IMPORT_COLUMNS` 一致）。 */
@@ -62,6 +64,7 @@ export type ImportRow = {
 	initial_password?: string | null;
 	rpm?: string | null;
 	tpm?: string | null;
+	user_type?: string | null;
 };
 
 /** 列名别名：大小写、空格、下划线都不敏感；中文与旧英文表头都认。 */
@@ -90,6 +93,8 @@ const HEADER_ALIASES: Record<string, ImportColumn> = {
 	rpm: 'rpm',
 	rate_limit_rpm: 'rpm',
 	tpm: 'tpm',
+	user_type: 'user_type',
+	用户身份: 'user_type',
 	rate_limit_tpm: 'tpm',
 };
 
@@ -136,7 +141,7 @@ export function rowsFromSheet(sheet: ParsedSheet): ImportRow[] {
 			if (column) row[column] = cells[index] ?? '';
 		});
 		const hasContent =
-			Boolean(row.name) || Boolean(row.email) || Boolean(row.department_path) || Boolean(row.initial_password);
+			Boolean(row.user_type) || Boolean(row.name) || Boolean(row.email) || Boolean(row.department_path) || Boolean(row.initial_password);
 		if (!row.username && !hasContent) return;
 		result.push({
 			row: headerIndex + 2 + offset,
@@ -147,6 +152,7 @@ export function rowsFromSheet(sheet: ParsedSheet): ImportRow[] {
 			initial_password: row.initial_password ?? '',
 			rpm: row.rpm ?? '',
 			tpm: row.tpm ?? '',
+			user_type: row.user_type ?? '',
 		});
 	});
 	return result;
@@ -184,6 +190,7 @@ export function buildImportTemplateSheets(defaults: ImportTemplateDefaults): Xls
 		['邮箱', '否', '邮箱；留空自动按「账号@school.local」生成'],
 		['部门路径', '否', '半角 / 分隔的层级，从学校节点下的第一级开始写，如「计算机学院/软件系」；不必写学校名称（写了会自动忽略），逐级按名称复用或新建，留空则归属学校节点'],
 		['RPM', '否', '每分钟请求数上限；填 0 表示禁止调用。留空时新用户沿用门户「开户默认 RPM」，已有用户不修改'],
+		['用户身份', '否', '教师或学生（teacher / student）。留空时新增用户默认为学生，已有用户不变。手动设置和登录同步的身份优先。'],
 		['TPM', '否', '每分钟 token 吞吐上限；填 0 表示禁止调用。留空时新用户沿用门户「开户默认 TPM」，已有用户不修改'],
 		[],
 		['说明', '', '账号为空的行会被忽略（本模板第二行就是按门户默认值预填的空账号行，可直接填账号沿用默认值）'],
@@ -202,8 +209,9 @@ export function buildImportTemplateSheets(defaults: ImportTemplateDefaults): Xls
 		{
 			name: TEMPLATE_SHEET_NAME,
 			// 前两列是「登录账号 / 初始密码」，一起给足宽度，避免中文表头被截断
-			columnWidths: [16, 16, 12, 26, 32, 10, 12],
-			rows: [[...IMPORT_HEADERS], ['', '', '', '', '', defaults.rpm, defaults.tpm]],
+			columnWidths: [16, 16, 12, 26, 32, 10, 12, 14],
+			validation: { range: 'H2:H501', choices: ['教师', '学生'] },
+			rows: [[...IMPORT_HEADERS], ['', '', '', '', '', defaults.rpm, defaults.tpm, '']],
 		},
 		{ name: TEMPLATE_GUIDE_SHEET_NAME, columnWidths: [16, 8, 80], rows: guide },
 	];

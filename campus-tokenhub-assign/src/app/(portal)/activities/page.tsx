@@ -23,7 +23,7 @@ export default async function ActivitiesPage() {
     <div className="flex flex-col gap-4">
       <header>
         <p className="text-[13px] leading-[21px] text-ink-500">
-          配置统一采买模式下「领取算力」的活动卡：名称、面额、领取频次与时间窗。保存后写入门户数据库，学生刷新页面即按新配置展示；
+          配置学校配额模式下「领取算力」的活动卡：名称、面额、领取频次与时间窗。保存后写入门户数据库，学生刷新页面即按新配置展示；
           活动 ID 会进加额幂等键，上线后不要修改。
         </p>
       </header>

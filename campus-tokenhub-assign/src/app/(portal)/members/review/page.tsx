@@ -1,3 +1,4 @@
+import { guardMemberPage } from '@/lib/portal/user-modes';
 import { redirect } from 'next/navigation';
 import { requireCurrentSession } from '@/lib/auth/current';
 import { isMemberAdmin } from '@/lib/members/access';
@@ -9,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ReviewPage() {
   const session = await requireCurrentSession();
+  await guardMemberPage(session);
 
   // 页面与接口各自判定：接口按管理员名单（portal.admins）再判一次，页面负责把非管理员挡在门外
   if (!(await isMemberAdmin(session))) redirect('/members');

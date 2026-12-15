@@ -375,7 +375,7 @@ export function Sidebar({
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold leading-tight text-ink-900">{schoolName}</div>
             <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500">
-              MaaS工作台 · {mode === 'member' ? '成员自购' : '统一采买'}
+              MaaS工作台 · {mode === 'member' ? '个人自费' : '学校配额'}
             </div>
           </div>
         </div>

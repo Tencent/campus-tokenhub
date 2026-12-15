@@ -1,3 +1,4 @@
+import { guardMemberPage } from '@/lib/portal/user-modes';
 import Link from 'next/link';
 import { requireCurrentSession } from '@/lib/auth/current';
 import { getConfig } from '@/lib/config';
@@ -59,6 +60,7 @@ function resolveFormMode(
 
 export default async function MembersPage() {
   const session = await requireCurrentSession();
+  await guardMemberPage(session);
   // 状态卡的「能否修改」依赖当前时间：由服务端取一次，避免 SSR / hydration 两个时刻
   const now = Date.now();
 

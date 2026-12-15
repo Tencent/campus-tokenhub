@@ -434,21 +434,21 @@ export function SettingsShell({
               />
             </FieldRow>
             <FieldRow
-              label="统一采买模式"
+              label="学校配额模式"
               hint="关闭后算力、模型集市等采买入口隐藏，访问对应页面会被重定向"
             >
               <Toggle
-                label="启用统一采买模式"
+                label="启用学校配额模式"
                 checked={(draft['modeAssignEnabled'] ?? 'true') !== 'false'}
                 onChange={(next) => set('modeAssignEnabled', String(next))}
               />
             </FieldRow>
             <FieldRow
-              label="成员自购模式"
+              label="个人自费模式"
               hint="关闭后成员账号与成员审核入口隐藏，访问对应页面会被重定向"
             >
               <Toggle
-                label="启用成员自购模式"
+                label="启用个人自费模式"
                 checked={(draft['modeMemberEnabled'] ?? 'true') !== 'false'}
                 onChange={(next) => set('modeMemberEnabled', String(next))}
               />
@@ -461,8 +461,8 @@ export function SettingsShell({
                 value={draft['modeDefault'] ?? 'assign'}
                 onChange={(next) => set('modeDefault', next)}
                 options={[
-                  { value: 'assign', label: '统一采买' },
-                  { value: 'member', label: '成员自购' },
+                  { value: 'assign', label: '学校配额' },
+                  { value: 'member', label: '个人自费' },
                 ]}
               />
             </FieldRow>

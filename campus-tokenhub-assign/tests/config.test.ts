@@ -87,6 +87,7 @@ describe('loadConfig', () => {
       name: '',
       schoolCode: '',
       schoolName: '',
+      department: '',
       roles: '',
     });
     expect(cfg.auth.restrict).toEqual({

@@ -4,6 +4,7 @@
  * 页面是 Server Component，直接调用后渲染为静态 HTML；会话与管理员判定用 mock 注入，
  * 避免测试依赖真实登录态与数据库名单。
  */
+vi.mock('@/lib/gateway/users', () => ({ getUser: async () => ({ user_type: 'teacher' }) }));
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetConfigCache } from '@/lib/config';

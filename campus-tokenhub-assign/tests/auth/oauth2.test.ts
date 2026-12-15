@@ -64,6 +64,8 @@ const authBase: AppConfig['auth'] = {
     conditions: [],
   },
   adminRoles: [],
+  teacherRoles: [],
+  studentRoles: [],
 };
 
 describe('标准 OAuth2 授权 URL', () => {

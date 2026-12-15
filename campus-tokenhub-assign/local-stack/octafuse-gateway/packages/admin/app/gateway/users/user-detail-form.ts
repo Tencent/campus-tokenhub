@@ -7,6 +7,7 @@ const userFieldToFormField = {
   email: 'email',
   // 姓名是可编辑字段：漏了这一项，保存时会被差量筛选丢掉，后端只收到 reason → 400
   name: 'name',
+  user_type: 'user_type',
   status: 'status',
   budget_max: 'budget_max',
   budget_base: 'budget_base',

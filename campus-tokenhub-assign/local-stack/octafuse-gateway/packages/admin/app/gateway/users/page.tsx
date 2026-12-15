@@ -149,6 +149,9 @@ export default function GatewayUsersPage() {
   const [filterEmail, setFilterEmail] = useState('');
   const [filterExternalSystem, setFilterExternalSystem] = useState('');
   const [filterExternalUserId, setFilterExternalUserId] = useState('');
+  const [identity, setIdentity] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
   const [filterStatus, setFilterStatus] = useState('');
   const [sortKey, setSortKey] = useState<UserListSortKey>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -159,6 +162,7 @@ export default function GatewayUsersPage() {
   const [createForm, setCreateForm] = useState({
     email: '',
     username: '',
+    user_type: 'student',
     initial_password: '',
     department_path: '',
     external_system: '',
@@ -201,6 +205,8 @@ export default function GatewayUsersPage() {
         params.append('external_system', filterExternalSystem.trim());
       if (filterExternalUserId.trim())
         params.append('external_user_id', filterExternalUserId.trim());
+      if (identity) params.append('user_type', identity);
+      setSelected([]);
       if (filterStatus) params.append('status', filterStatus);
       if (departmentId) {
         // 选中部门固定含子部门，不再暴露开关
@@ -231,6 +237,7 @@ export default function GatewayUsersPage() {
     filterEmail,
     filterExternalSystem,
     filterExternalUserId,
+    identity,
     filterStatus,
     departmentId,
     sortKey,
@@ -245,13 +252,14 @@ export default function GatewayUsersPage() {
   const totalPages = Math.ceil(total / pageSize);
 
   const hasFilters = Boolean(
-    filterEmail.trim() || filterExternalSystem.trim() || filterExternalUserId.trim() || filterStatus
+    identity || filterEmail.trim() || filterExternalSystem.trim() || filterExternalUserId.trim() || filterStatus
   );
 
   const clearFilters = () => {
     setFilterEmail('');
     setFilterExternalSystem('');
     setFilterExternalUserId('');
+    setIdentity('');
     setFilterStatus('');
     setPage(1);
   };
@@ -260,6 +268,7 @@ export default function GatewayUsersPage() {
     setCreateForm({
       email: '',
       username: '',
+      user_type: 'student',
       initial_password: '',
       department_path: '',
       external_system: '',
@@ -287,7 +296,7 @@ export default function GatewayUsersPage() {
     try {
       let body: Record<string, unknown>;
       try {
-        body = buildUserCreatePayload(createForm);
+        body = { ...buildUserCreatePayload(createForm), user_type: createForm.user_type };
       } catch (error) {
         setSaveError(t(`createErrors.${error instanceof Error ? error.message : 'invalid'}`));
         return;
@@ -312,6 +321,24 @@ export default function GatewayUsersPage() {
       setIsSaving(false);
     }
   };
+
+  async function applyIdentity(value: string) {
+    if (!value || batchBusy || !selected.length) return;
+    setBatchBusy(true);
+    try {
+      const results = await Promise.allSettled(selected.map(async id => {
+        const response = await fetch(adminApiPath(`/api/admin/users/${encodeURIComponent(id)}`), {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_type: value }),
+        });
+        if (!response.ok || !(await readApiJson(response)).success) throw new Error('update failed');
+      }));
+      await fetchUsers();
+      if (results.some(result => result.status === 'rejected')) setListError(t('identityError'));
+    } finally {
+      setBatchBusy(false);
+    }
+  }
 
   const statusFilterOptions: Array<{ value: string; label: string }> = [
     { value: '', label: tCommon('all') },
@@ -374,6 +401,16 @@ export default function GatewayUsersPage() {
             className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 outline-none placeholder:text-gray-400 focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
         </div>
+        <select
+          aria-label={t('identity')}
+          value={identity}
+          onChange={e => { setIdentity(e.target.value); setPage(1); }}
+          className="h-10 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-600 outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
+        >
+          <option value="">{t('allIdentities')}</option>
+          <option value="student">{t('student')}</option>
+          <option value="teacher">{t('teacher')}</option>
+        </select>
         <select
           aria-label={t('filters.status')}
           value={filterStatus}
@@ -459,6 +496,22 @@ export default function GatewayUsersPage() {
         </div>
       </section>
 
+      {users.length > 0 && (
+        <div className="mb-3 flex items-center gap-4 text-sm text-gray-600">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" disabled={batchBusy} checked={selected.length === users.length}
+              onChange={e => setSelected(e.target.checked ? users.map(u => u.id) : [])} />
+            {t('selectPage')} ({selected.length})
+          </label>
+          <select value="" aria-label={t('batchIdentity')} disabled={!selected.length || batchBusy}
+            onChange={e => void applyIdentity(e.target.value)}>
+            <option value="">{t('batchIdentity')}</option>
+            <option value="student">{t('student')}</option>
+            <option value="teacher">{t('teacher')}</option>
+            <option value="auto">{t('autoIdentity')}</option>
+          </select>
+        </div>
+      )}
       {listError && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
           {listError}
@@ -577,6 +630,9 @@ export default function GatewayUsersPage() {
                   >
                     <td className="px-4 py-3.5 overflow-hidden">
                       <div className="flex min-w-0 items-start gap-2.5">
+                        <input type="checkbox" className="mt-2" aria-label={displayUserName(u) || u.id}
+                          disabled={batchBusy} checked={selected.includes(u.id)} onClick={e => e.stopPropagation()}
+                          onChange={e => setSelected(ids => e.target.checked ? [...ids, u.id] : ids.filter(id => id !== u.id))} />
                         <span className="admin-account-avatar">
                           <span aria-hidden className="!static !h-auto !w-auto !border-0 !bg-transparent">{(u.email?.trim().slice(0, 1) || "?").toUpperCase()}</span>
                         <span
@@ -591,6 +647,9 @@ export default function GatewayUsersPage() {
                         />
                         </span>
                         <div className="min-w-0">
+                          <span className="text-xs text-gray-500" title={t(({ manual: 'identityManual', login: 'identityLogin', import: 'identityImport', default: 'identityDefault' } as const)[u.user_type_source ?? 'default'])}>
+                            {t(u.user_type === 'teacher' ? 'teacher' : 'student')}
+                          </span>
                           <div className="flex min-w-0 items-center gap-2">
                             <span
                               className={`truncate text-sm font-medium ${
@@ -861,6 +920,14 @@ export default function GatewayUsersPage() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   placeholder="student01"
                 />
+              </div>
+              <div>
+                <label htmlFor="create-identity" className="block text-sm font-medium mb-1">{t('identity')}</label>
+                <select id="create-identity" className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                  value={createForm.user_type} onChange={e => setCreateForm({ ...createForm, user_type: e.target.value })}>
+                  <option value="student">{t('student')}</option>
+                  <option value="teacher">{t('teacher')}</option>
+                </select>
               </div>
               <div>
                 <label htmlFor="create-user-initial-password" className="block text-sm font-medium text-gray-700 mb-1">

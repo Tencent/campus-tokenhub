@@ -118,6 +118,7 @@ export async function listAdminUsers(
 		email?: string;
 		external_system?: string;
 		external_user_id?: string;
+		user_type?: string;
 		max_budget?: string;
 		status?: string;
 		department_id?: string;
@@ -159,6 +160,7 @@ export async function listAdminUsers(
 		...(departmentUserIds ? { ids: departmentUserIds } : {}),
 		externalSystem: input.external_system,
 		externalUserId: input.external_user_id,
+		userType: input.user_type,
 		status: input.status,
 		maxBudget:
 			maxBudget === 'positive' || maxBudget === 'zero_or_negative' || maxBudget === 'null' ? maxBudget : undefined,
@@ -191,7 +193,14 @@ function isExternalSystemEmailUniqueViolation(error: unknown): boolean {
 	);
 }
 
+export function validateUserType(value: unknown) {
+	if (value !== undefined && value !== 'student' && value !== 'teacher') throw badRequest('用户身份必须是教师或学生');
+}
+
 export async function createAdminUser(repos: GatewayRepositories, input: AdminUserCreateInput, actorId: string) {
+	validateUserType(input.user_type);
+	const source = input.user_type_source ?? 'manual';
+	if (!['manual', 'login', 'import'].includes(source)) throw badRequest('无效的身份来源');
 	const emailTrim = String(input.email ?? '').trim();
 	if (!emailTrim) {
 		throw badRequest('email is required');
@@ -231,6 +240,8 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 		user = await getOrCreateUser(repos, {
 			external_system: input.external_system ?? null,
 			external_user_id: input.external_user_id ?? null,
+			user_type: input.user_type ?? 'student',
+			user_type_source: input.user_type ? source : 'default',
 			email: emailTrim,
 			name: nameInput,
 			budget_max,
@@ -247,6 +258,11 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 			);
 		}
 		throw error;
+	}
+
+	if (input.user_type && existedBefore && source === 'login' &&
+		(existedBefore.user_type !== input.user_type || existedBefore.user_type_source !== source)) {
+		await repos.users.setUserType(user.id, input.user_type, source);
 	}
 
 	// 登录自愈：已存在用户且库里没有姓名时补写；已有姓名不覆盖（管理员手改的值优先）
@@ -386,6 +402,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	const hasRateLimit = !('omit' in rateLimitIn);
 
 	if (
+		input.user_type === undefined &&
 		!hasBudgetField &&
 		!hasWalletField &&
 		!hasMetaObjectMerge &&
@@ -404,6 +421,13 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 
 	if (hasMetaObjectMerge && hasMetaReplace) {
 		throw badRequest('Use either metadata (object merge or string replace) or metadata_replace, not both');
+	}
+
+	if (input.user_type === 'auto') {
+		await repos.users.setUserType(userId, null, 'default');
+	} else if (input.user_type !== undefined) {
+		validateUserType(input.user_type);
+		await repos.users.setUserType(userId, input.user_type, 'manual');
 	}
 
 	if (hasStatus) {
@@ -508,6 +532,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		Number(rowAfter.wallet_granted ?? 0) !== Number(row.wallet_granted ?? 0) ||
 		Number(rowAfter.wallet_spent ?? 0) !== Number(row.wallet_spent ?? 0);
 
+	const identityChanged = row.user_type !== rowAfter.user_type || row.user_type_source !== rowAfter.user_type_source;
 	const metadataChanged = (row.metadata ?? '') !== (rowAfter.metadata ?? '');
 	const statusChanged = (row.status ?? '') !== (rowAfter.status ?? '');
 	const emailChanged = (row.email ?? null) !== (rowAfter.email ?? null);
@@ -521,6 +546,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 
 	let profileAuditPayload: Record<string, unknown> | null = null;
 	if (
+		identityChanged ||
 		metadataChanged ||
 		statusChanged ||
 		emailChanged ||
@@ -530,6 +556,10 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		rateLimitChanged
 	) {
 		profileAuditPayload = {};
+		if (identityChanged) {
+			profileAuditPayload.user_type = { from: row.user_type, to: rowAfter.user_type };
+			profileAuditPayload.user_type_source = { from: row.user_type_source, to: rowAfter.user_type_source };
+		}
 		if (emailChanged) {
 			profileAuditPayload.email = { from: row.email ?? null, to: rowAfter.email ?? null };
 		}

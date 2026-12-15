@@ -68,6 +68,8 @@ function catalogModelLabel(model: CatalogModelOption | undefined, modelId: strin
 }
 
 type UserDetail = {
+  user_type?: 'student' | 'teacher';
+  user_type_source?: 'default' | 'manual' | 'login' | 'import';
   id: string;
   email: string;
   name?: string | null;
@@ -252,6 +254,7 @@ export default function GatewayUserDetailPage() {
   const [planForm, setPlanForm] = useState({
     email: '',
     name: '',
+    user_type: 'auto',
     status: 'active',
     budget_max: '',
     budget_base: '',
@@ -270,7 +273,7 @@ export default function GatewayUserDetailPage() {
   });
   const savedFormRef = useRef<typeof planForm | null>(null);
   const hasChanges = savedFormRef.current != null && JSON.stringify(planForm) !== JSON.stringify(savedFormRef.current);
-  const overviewFields = ['email', 'name', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
+  const overviewFields = ['email', 'name', 'user_type', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
   const overviewHasChanges = savedFormRef.current != null && overviewFields.some((field) => planForm[field] !== savedFormRef.current?.[field]);
   const billingHasChanges = savedFormRef.current != null && Object.keys(planForm).some((field) => {
     const key = field as keyof typeof planForm;
@@ -327,6 +330,7 @@ export default function GatewayUserDetailPage() {
       const nextForm = {
         email: u.email ?? '',
         name: u.name ?? '',
+        user_type: u.user_type_source === 'manual' ? (u.user_type ?? 'student') : 'auto',
         status: u.status,
         budget_max: u.budget_max != null ? String(u.budget_max) : '',
         budget_base: String(u.budget_base ?? 0),
@@ -709,6 +713,7 @@ export default function GatewayUserDetailPage() {
       const payload: Record<string, unknown> = {
         email,
         // 空串代表清空姓名（网关侧会 sanitize 成 null）
+        user_type: planForm.user_type,
         name: planForm.name.trim() === '' ? null : planForm.name,
         status: planForm.status,
         budget_max: planForm.budget_max.trim() === '' ? null : parseFloat(planForm.budget_max),
@@ -1102,6 +1107,14 @@ export default function GatewayUserDetailPage() {
                       onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                     />
+                  </div>
+                  <div>
+                    <label htmlFor="user-type" className="block text-sm font-medium text-gray-700 mb-1">{t('identity')}</label>
+                    <select id="user-type" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                      value={planForm.user_type} onChange={e => setPlanForm({ ...planForm, user_type: e.target.value })}>
+                      <option value="auto">{t('autoIdentity')} ({t(user.user_type === 'teacher' ? 'teacher' : 'student')})</option>
+                      <option value="student">{t('student')}</option><option value="teacher">{t('teacher')}</option>
+                    </select>
                   </div>
                   <div>
                     <label htmlFor="user-status" className="block text-sm font-medium text-gray-700 mb-1">

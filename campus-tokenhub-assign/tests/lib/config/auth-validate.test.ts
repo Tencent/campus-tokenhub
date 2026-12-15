@@ -194,7 +194,7 @@ describe('validateAuthSection', () => {
 
 describe('assertAuthSafe（O(1) 认证决策守卫）', () => {
   it('非法协议抛错并给出可读原因', () => {
-    expect(() => assertAuthSafe(invalidConfig().auth, 'production')).toThrow(/SSO 协议/);
+    expect(() => assertAuthSafe(invalidConfig().auth, 'production')).toThrow(/认证协议/);
   });
 
   it('合法协议不抛错', () => {
@@ -226,7 +226,7 @@ describe('认证决策守卫接入 getAuthAdapter', () => {
   });
 
   it('显式传入 cfg 也触发守卫（默认参数不是唯一入口）', () => {
-    expect(() => getAuthAdapter(invalidConfig())).toThrow(/SSO 协议/);
+    expect(() => getAuthAdapter(invalidConfig())).toThrow(/认证协议/);
   });
 });
 

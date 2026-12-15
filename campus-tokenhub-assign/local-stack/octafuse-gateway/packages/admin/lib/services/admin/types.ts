@@ -25,6 +25,8 @@ export type AdminDataRow = Record<string, unknown>;
 
 /** ---------- `/admin/users` 请求体 ---------- */
 export type AdminUserCreateInput = {
+	user_type?: 'student' | 'teacher';
+	user_type_source?: 'manual' | 'login' | 'import';
 	external_system?: string | null;
 	external_user_id?: string | null;
 	email: string;
@@ -51,6 +53,7 @@ export type AdminUserCreateInput = {
 };
 
 export type AdminUserUpdateInput = {
+	user_type?: 'student' | 'teacher' | 'auto';
 	email?: string | null;
 	/** 姓名；`null` 或空串表示清空。与 email 同级走用户审计。 */
 	name?: string | null;

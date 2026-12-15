@@ -1,3 +1,4 @@
+import { assertTeacher } from '@/lib/portal/user-modes';
 import { NextResponse } from 'next/server';
 import {
   ApiError,
@@ -35,6 +36,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<N
     assertSameOrigin(request);
     const session = await requireSession(request);
     assertModeEnabled('member');
+    await assertTeacher(session);
     await requireMemberAdmin(session);
     const { id } = await context.params;
 

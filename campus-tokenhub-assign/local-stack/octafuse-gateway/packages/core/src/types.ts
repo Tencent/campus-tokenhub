@@ -88,6 +88,8 @@ export interface UserRow {
 	charged_cost_factors: string | null;
 	external_system: string | null;
 	external_user_id: string | null;
+	user_type?: string;
+	user_type_source?: string;
 	created_at: string;
 	updated_at: string;
 }

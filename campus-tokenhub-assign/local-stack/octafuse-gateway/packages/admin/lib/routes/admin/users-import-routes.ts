@@ -205,6 +205,7 @@ export function registerUserImportRoutes(app: Hono<AdminEnv>): void {
 				initial_password: row.initial_password,
 				rpm: row.rpm,
 				tpm: row.tpm,
+				user_type: row.user_type,
 			}));
 			const results = await importLocalUsers(
 				c.get('repositories'),
@@ -222,6 +223,7 @@ export function registerUserImportRoutes(app: Hono<AdminEnv>): void {
 					department_path: input?.department_path ?? '',
 					rpm: input?.rpm ?? null,
 					tpm: input?.tpm ?? null,
+					user_type: input?.user_type,
 					status: result.ok ? (result.status ?? 'created') : 'failed',
 					error: result.ok ? null : (result.error ?? '导入失败'),
 				};

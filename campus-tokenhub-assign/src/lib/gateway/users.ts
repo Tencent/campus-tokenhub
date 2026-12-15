@@ -1,5 +1,6 @@
 /** 用户的 get-or-create / 反查 / 详情。 */
 
+import { matchUserType } from '@/lib/auth/user-type';
 import { getConfig } from '@/lib/config';
 import { readDefaultRateLimit, toGatewayRateLimit } from '@/lib/config/quota';
 import { isPlaceholderEmail, placeholderEmail } from '@/lib/auth/placeholder-email';
@@ -48,6 +49,7 @@ export async function provisionUser(
   client: GatewayClient = getGatewayClient()
 ): Promise<ProvisionResult> {
   const cfg = getConfig();
+  const userType = matchUserType(identity.roles, cfg.auth);
   const rateLimit = toGatewayRateLimit(readDefaultRateLimit(cfg));
 
   try {
@@ -62,6 +64,7 @@ export async function provisionUser(
         name: usableName(identity) || null,
         external_system: cfg.octafuse.externalSystem,
         external_user_id: identity.sub,
+        ...(userType ? { user_type: userType, user_type_source: 'login' } : {}),
         budget_max: cfg.defaults.budgetMax,
         budget_period: cfg.defaults.budgetPeriod,
         // 只在网关「真正建号」时生效；已存在用户原样返回，不会覆盖管理员后来调过的限流

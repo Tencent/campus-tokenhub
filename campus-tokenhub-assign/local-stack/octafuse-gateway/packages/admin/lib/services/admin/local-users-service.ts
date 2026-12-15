@@ -26,10 +26,11 @@ import {
 } from '../../local-auth/credentials-store';
 import { deriveVerifier } from '../../local-auth/scram';
 import { readPortalQuotaDefaults } from '../../portal-quota-defaults';
-import { createAdminUser } from './users-service';
+import { createAdminUser, validateUserType } from './users-service';
 import { recordLocalAudit } from './local-audit';
 
 export type LocalUserImportRow = {
+	user_type?: 'student' | 'teacher';
 	/** 原 Excel 行号（1 基），逐行结果与结果文件按它定位 */
 	row?: number;
 	username: string;
@@ -187,8 +188,10 @@ export async function createLocalUser(
 	repositories: GatewayRepositories,
 	input: LocalUserImportRow,
 	actorId: string,
-	matchOnly = false
+	matchOnly = false,
+	source: 'manual' | 'import' = 'manual'
 ): Promise<LocalUserResult> {
+	validateUserType(input.user_type);
 	const username = normalizeUsername(input.username);
 	const sql = localAuthSql(repositories);
 	// 限流先解析：单元格写错时这一行直接失败，不留下「建了号但额度没写进去」的半成品
@@ -202,6 +205,7 @@ export async function createLocalUser(
 			input.department_path,
 			matchOnly
 		);
+		if (input.user_type && source === 'import') await repositories.users.setUserType(existing.userId, input.user_type, source);
 		if (rateLimit) await applyImportRateLimit(repositories, existing.userId, rateLimit);
 		return {
 			status: 'existing',
@@ -235,11 +239,12 @@ export async function createLocalUser(
 				};
 	if (existingUser) {
 		userId = existingUser.id;
+		if (input.user_type && source === 'import') await repositories.users.setUserType(userId, input.user_type, source);
 		name = input.name ?? existingUser.name;
 	} else {
 		const created = await createAdminUser(
 			repositories,
-			{ email, name: input.name ?? null, ...newUserBudget },
+			{ email, name: input.name ?? null, user_type: input.user_type, user_type_source: source, ...newUserBudget },
 			actorId
 		);
 		userId = created.id;
@@ -296,7 +301,7 @@ export async function importLocalUsers(
 		const username = String(row.username ?? '').trim();
 		const rowNumber = Number(row.row ?? index + 1);
 		try {
-			const result = await createLocalUser(repositories, { ...row, username }, actorId);
+			const result = await createLocalUser(repositories, { ...row, username }, actorId, false, 'import');
 			results.push({ ok: true, row: rowNumber, username: result.user.username, status: result.status });
 		} catch (error) {
 			results.push({

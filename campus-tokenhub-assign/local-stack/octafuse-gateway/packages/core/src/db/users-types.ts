@@ -18,4 +18,6 @@ export interface InsertUserParams {
 	chargedCostFactors?: string | null;
 	externalSystem?: string | null;
 	externalUserId?: string | null;
+	userType?: 'student' | 'teacher';
+	userTypeSource?: 'default' | 'manual' | 'login' | 'import';
 }

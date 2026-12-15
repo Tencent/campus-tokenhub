@@ -116,6 +116,8 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
      oauth2_field_map_department     text,
      oauth2_field_map_roles          text,
      admin_roles                     text[],
+     teacher_roles                   text[],
+     student_roles                   text[],
      cas_login_url                   text,
      cas_ticket_validate_url         text,
      restrict_enabled                boolean,
@@ -154,6 +156,8 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS oauth2_field_map_department text`,
   // 角色自动同步管理员：登录用户角色命中配置值时加入管理员名单（只增不删）
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS admin_roles text[]`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS teacher_roles text[]`,
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS student_roles text[]`,
   // 企业微信（自建应用）登录：Secret 只存 AES-GCM 密文；scope 默认 snsapi_base 由代码层提供，
   // 列留空表示未配置，便于部署种子按「只补空值」写入。
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS wecom_corp_id text`,

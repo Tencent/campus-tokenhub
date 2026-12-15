@@ -30,6 +30,7 @@ export type ImportIssueField =
 	| 'department_path'
 	| 'initial_password'
 	| 'rpm'
+	| 'user_type'
 	| 'tpm';
 
 export type ImportRowIssue = {
@@ -53,6 +54,7 @@ export type ValidatedImportRow = {
 	initial_password?: string;
 	rpm: number | null;
 	tpm: number | null;
+	user_type?: 'student' | 'teacher';
 	issues: ImportRowIssue[];
 	ok: boolean;
 };
@@ -168,6 +170,10 @@ export function validateImportRows(
 
 		const rpm = readLimit(row.rpm, 'RPM');
 		if (rpm.issue) issues.push(rpm.issue);
+		const value = String(row.user_type ?? '').trim().toLowerCase();
+		const userType = value === '教师' || value === 'teacher' ? 'teacher'
+			: value === '学生' || value === 'student' ? 'student' : undefined;
+		if (value && !userType) issues.push({ field: 'user_type', message: '用户身份必须是教师或学生' });
 		const tpm = readLimit(row.tpm, 'TPM');
 		if (tpm.issue) issues.push(tpm.issue);
 
@@ -182,6 +188,7 @@ export function validateImportRows(
 			initial_password: hasPassword ? password : undefined,
 			rpm: rpm.value,
 			tpm: tpm.value,
+			user_type: userType,
 			issues,
 			ok: issues.length === 0,
 		} satisfies ValidatedImportRow;
@@ -204,6 +211,7 @@ export type ImportPreviewRow = {
 	has_password: boolean;
 	rpm: number | null;
 	tpm: number | null;
+	user_type?: 'student' | 'teacher';
 	ok: boolean;
 	issues: string[];
 };
@@ -218,6 +226,7 @@ export function toPreviewRows(rows: readonly ValidatedImportRow[]): ImportPrevie
 		has_password: row.hasPassword,
 		rpm: row.rpm,
 		tpm: row.tpm,
+		user_type: row.user_type,
 		ok: row.ok,
 		issues: row.issues.map((issue) => issue.message),
 	}));

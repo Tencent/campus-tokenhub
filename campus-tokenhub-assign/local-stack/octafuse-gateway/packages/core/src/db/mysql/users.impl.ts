@@ -1,7 +1,7 @@
 /**
  * MySQL：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, count, inArray, desc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
@@ -63,6 +63,8 @@ function mapMyUserRow(r: {
 	chargedCostFactors: string | null;
 	externalSystem: string | null;
 	externalUserId: string | null;
+	userType: string;
+	userTypeSource: string;
 	createdAt: string;
 	updatedAt: string;
 }): UserRow {
@@ -83,6 +85,8 @@ function mapMyUserRow(r: {
 		charged_cost_factors: r.chargedCostFactors ?? null,
 		external_system: r.externalSystem,
 		external_user_id: r.externalUserId,
+		user_type: r.userType,
+		user_type_source: r.userTypeSource,
 		created_at: r.createdAt,
 		updated_at: r.updatedAt,
 	};
@@ -121,6 +125,7 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 			email?: string;
 			externalSystem?: string;
 			externalUserId?: string;
+			userType?: string;
 			maxBudget?: UserMaxBudgetFilter;
 			status?: string;
 			page?: number;
@@ -143,6 +148,7 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 				);
 			}
 			if (options?.externalSystem) conditions.push(eq(myUsersTable.externalSystem, options.externalSystem));
+			if (options?.userType) conditions.push(eq(myUsersTable.userType, options.userType));
 			if (options?.externalUserId) conditions.push(eq(myUsersTable.externalUserId, options.externalUserId));
 			if (options?.status) conditions.push(eq(myUsersTable.status, options.status));
 			if (options?.maxBudget === 'positive') {
@@ -183,6 +189,8 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 				chargedCostFactors: params.chargedCostFactors ?? null,
 				externalSystem: params.externalSystem ?? null,
 				externalUserId: params.externalUserId ?? null,
+				userType: params.userType ?? 'student',
+				userTypeSource: params.userTypeSource ?? 'default',
 				createdAt: now,
 				updatedAt: now,
 			});
@@ -283,6 +291,14 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 				.set({ chargedCostFactors: chargedCostFactorsJson, updatedAt: now })
 				.where(eq(myUsersTable.id, id));
 			return true;
+		},
+
+		async setUserType(id: string, userType: 'student' | 'teacher' | null, source: 'default' | 'manual' | 'login' | 'import'): Promise<void> {
+			const allowed = source === 'import' ? ['default', 'import'] : ['default', 'import', 'login'];
+			await drizzle.update(myUsersTable)
+				.set({ userType: userType ?? undefined, userTypeSource: source, updatedAt: new Date().toISOString() })
+				.where(and(eq(myUsersTable.id, id), source === 'manual' || source === 'default'
+					? undefined : inArray(myUsersTable.userTypeSource, allowed)));
 		},
 
 		async setUserNameById(id: string, name: string | null): Promise<boolean> {

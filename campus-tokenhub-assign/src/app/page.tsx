@@ -1,3 +1,4 @@
+import { userModes } from '@/lib/portal/user-modes';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getConfig } from '@/lib/config';
@@ -29,7 +30,7 @@ export default async function HomePage(): Promise<never> {
 
   const mode = resolveLandingMode({
     preference: readModePreference(headerList.get('cookie')),
-    modes: getConfig().modes,
+    modes: await userModes(session, getConfig().modes),
   });
 
   redirect(!completed && canSetup ? '/setup' : modeHome(mode));

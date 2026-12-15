@@ -47,6 +47,7 @@ export type ImportJobResultRow = {
 	department_path: string;
 	rpm: number | null;
 	tpm: number | null;
+	user_type?: 'student' | 'teacher';
 	status: 'created' | 'linked' | 'existing' | 'failed';
 	error: string | null;
 };

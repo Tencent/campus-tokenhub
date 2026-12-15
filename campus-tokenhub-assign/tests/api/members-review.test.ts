@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/gateway/users', () => ({
+  getUser: async (id: string) => ({ user_type: id === 'student' ? 'student' : 'teacher' }),
+}));
 import { setAdminRosterRepoOverride } from '@/lib/admin/roster';
 import { makeDataDir, memberRequest, resetMembersEnv } from '../helpers/members';
 import { mutateStore, readStore } from '@/lib/members/store';

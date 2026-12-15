@@ -152,7 +152,7 @@ export async function memberRequest(
     sub: options.sub ?? DEFAULT_MEMBER_SUB,
     email: options.email ?? '',
     name: options.name ?? '张三',
-    octafuseUserId: options.octafuseUserId ?? null,
+    octafuseUserId: options.octafuseUserId ?? 'teacher',
   });
 
   return new Request(url, {

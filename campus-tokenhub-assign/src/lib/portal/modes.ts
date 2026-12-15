@@ -63,8 +63,8 @@ export type PortalModeMeta = {
 };
 
 export const PORTAL_MODE_META: Readonly<Record<PortalMode, PortalModeMeta>> = {
-  assign: { label: '学校统一采买', short: '统一采买', home: '/overview' },
-  member: { label: '成员自购（集团折扣）', short: '成员自购', home: '/members' },
+  assign: { label: '使用学校统一分配的 AI 模型额度', short: '学校配额', home: '/overview' },
+  member: { label: '申请加入学校腾讯云组织，享受专属折扣，费用由个人承担', short: '个人自费', home: '/members' },
 };
 
 /**

@@ -33,6 +33,8 @@ type UserSqlRow = {
 	charged_cost_factors: string | null;
 	external_system: string | null;
 	external_user_id: string | null;
+	user_type: string;
+	user_type_source: string;
 	created_at: string;
 	updated_at: string;
 };
@@ -55,6 +57,8 @@ function mapUserRow(r: UserSqlRow): UserRow {
 		charged_cost_factors: r.charged_cost_factors ?? null,
 		external_system: r.external_system,
 		external_user_id: r.external_user_id,
+		user_type: r.user_type,
+		user_type_source: r.user_type_source,
 		created_at: r.created_at,
 		updated_at: r.updated_at,
 	};
@@ -88,6 +92,7 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			email?: string;
 			externalSystem?: string;
 			externalUserId?: string;
+			userType?: string;
 			maxBudget?: UserMaxBudgetFilter;
 			status?: string;
 			page?: number;
@@ -111,6 +116,10 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			if (options?.externalSystem) {
 				conditions.push('external_system = ?');
 				bindValues.push(options.externalSystem);
+			}
+			if (options?.userType) {
+				conditions.push('user_type = ?');
+				bindValues.push(options.userType);
 			}
 			if (options?.externalUserId) {
 				conditions.push('external_user_id = ?');
@@ -148,8 +157,8 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			const status = params.status ?? 'active';
 			await raw
 				.prepare(
-					`INSERT INTO users (id, email, name, budget_max, budget_base, budget_spent, budget_period, budget_reset_at, status, metadata, charged_cost_factors, external_system, external_user_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+					`INSERT INTO users (id, email, name, budget_max, budget_base, budget_spent, budget_period, budget_reset_at, status, metadata, charged_cost_factors, external_system, external_user_id, user_type, user_type_source, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
 				)
 				.bind(
 					params.id,
@@ -164,7 +173,9 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 					params.metadata ?? null,
 					params.chargedCostFactors ?? null,
 					params.externalSystem ?? null,
-					params.externalUserId ?? null
+					params.externalUserId ?? null,
+					params.userType ?? 'student',
+					params.userTypeSource ?? 'default'
 				)
 				.run();
 		},
@@ -247,6 +258,12 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 				.bind(chargedCostFactorsJson, id)
 				.run();
 			return result.meta.changes > 0;
+		},
+
+		async setUserType(id: string, userType: 'student' | 'teacher' | null, source: 'default' | 'manual' | 'login' | 'import'): Promise<void> {
+			await raw.prepare(`UPDATE users SET user_type = COALESCE(?, user_type), user_type_source = ?, updated_at = datetime('now')
+				WHERE id = ? AND (? IN ('manual','default') OR user_type_source IN ('default','import') OR (? = 'login' AND user_type_source = 'login'))`)
+				.bind(userType, source, id, source, source).run();
 		},
 
 		async setUserNameById(id: string, name: string | null): Promise<boolean> {

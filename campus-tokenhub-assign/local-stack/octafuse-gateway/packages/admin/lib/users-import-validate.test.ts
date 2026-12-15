@@ -25,6 +25,12 @@ function row(partial: Partial<ImportRow> & { row: number }): ImportRow {
 }
 
 describe('validateImportRows', () => {
+	it('身份支持中文、英文和旧模板；非法值阻止导入', () => {
+		const { rows } = validateImportRows(['教师', 'Student', '', '其他'].map((user_type, i) =>
+			row({ row: i + 2, username: 'user' + i, user_type })));
+		assert.deepEqual(toPreviewRows(rows).map(item => item.user_type), ['teacher', 'student', undefined, undefined]);
+		assert.equal(rows[3].ok, false);
+	});
 	it('合法行通过，并把部门路径规范化', () => {
 		const { rows, summary } = validateImportRows([
 			row({ row: 2, department_path: ' 计算机学院 / 软件系 ' }),

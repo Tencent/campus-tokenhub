@@ -120,6 +120,10 @@ export function validateAuthSectionErrors(
   void nodeEnv;
   const errors: FieldError[] = [];
   const provider = auth.provider;
+  const teacherRoles = new Set((auth.teacherRoles ?? []).map(role => role.trim().toLowerCase()));
+  if ((auth.studentRoles ?? []).some(role => teacherRoles.has(role.trim().toLowerCase()))) {
+    errors.push({ key: 'studentRoles', message: '教师和学生角色取值不能重复' });
+  }
 
   if (!PROVIDERS.includes(provider)) {
     errors.push({

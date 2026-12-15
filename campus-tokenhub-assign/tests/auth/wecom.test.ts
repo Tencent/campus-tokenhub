@@ -64,6 +64,8 @@ const authBase: AppConfig['auth'] = {
   wecom: wecomConfig(),
   restrict: { enabled: false, conditions: [] },
   adminRoles: [],
+  teacherRoles: [],
+  studentRoles: [],
 };
 
 function appConfig(config: WecomAuthConfig): AppConfig {

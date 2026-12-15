@@ -17,7 +17,7 @@ const captured = vi.hoisted(() => ({
   cookie: 'portal_mode=member',
   provider: 'local',
   sub: '100051:10131002',
-  getUser: vi.fn(async () => ({ status: 'active' })),
+  getUser: vi.fn(async () => ({ status: 'active', user_type: 'teacher' })),
 }));
 
 vi.mock('@/components/portal/PortalShell', () => ({
@@ -94,13 +94,13 @@ describe('门户壳层 layout', () => {
     expect(captured.shell?.accountStatus).toBeNull();
   });
 
-  it('成员页不查网关账户状态', async () => {
+  it('成员页读取网关身份但不展示账户状态', async () => {
     captured.pathname = '/members';
     captured.getUser.mockClear();
 
     await renderLayout();
 
-    expect(captured.getUser).not.toHaveBeenCalled();
+    expect(captured.getUser).toHaveBeenCalledTimes(1);
   });
 
   it('共享页照常查网关，并透传偏好模式给壳层', async () => {
@@ -126,7 +126,7 @@ describe('门户壳层 layout', () => {
       await renderLayout();
 
       expect(captured.shellCount).toBe(1);
-      expect(captured.getUser).not.toHaveBeenCalled();
+      expect(captured.getUser).toHaveBeenCalledTimes(1);
     } finally {
       if (original === undefined) delete process.env.PORTAL_BASE_PATH;
       else process.env.PORTAL_BASE_PATH = original;

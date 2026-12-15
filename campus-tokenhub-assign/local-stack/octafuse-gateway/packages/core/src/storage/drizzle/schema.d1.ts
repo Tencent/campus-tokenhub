@@ -27,6 +27,8 @@ export const usersTable = sqliteTable(
 		chargedCostFactors: text('charged_cost_factors'),
 		/** 上游命名空间（产品/租户），与 external_user_id 成对做幂等；纯网关用户二者皆空。 */
 		externalSystem: text('external_system'),
+		userType: text('user_type').notNull().default('teacher'),
+		userTypeSource: text('user_type_source').notNull().default('default'),
 		externalUserId: text('external_user_id'),
 		createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 		updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),

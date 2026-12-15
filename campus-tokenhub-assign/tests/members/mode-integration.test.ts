@@ -9,6 +9,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/gateway/users', () => ({
+  getUser: async (id: string) => ({ user_type: id === 'student' ? 'student' : 'teacher' }),
+}));
 import { resetConfigCache } from '@/lib/config';
 import { refreshConfigOverlay, resetOverlayForTests } from '@/lib/config/overlay';
 import { resetConfigStoreCache, setConfigRepoOverride } from '@/lib/config/store';
@@ -126,8 +129,8 @@ describe('resolveModeAvailability：切换器显隐', () => {
     const html = renderToStaticMarkup(
       createElement(ModeSwitch, { currentMode: 'assign', modes: BOTH, memberReady: true })
     );
-    expect(html).toContain('统一采买');
-    expect(html).toContain('成员自购');
+    expect(html).toContain('学校配额');
+    expect(html).toContain('个人自费');
   });
 
   it('只开一种模式时不渲染切换器', async () => {

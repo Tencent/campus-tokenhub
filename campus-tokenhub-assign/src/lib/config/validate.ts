@@ -4,7 +4,7 @@
  * 接口与页面共用同一份规则：页面用它做失焦即时提示，接口用它做最后一道拦截。
  * 错误结构固定为 `{ key, message }`，key 是类型化字段 id。
  *
- * 与成员站的差异：统一采买站没有「SecretId/SecretKey 成对」这类跨字段校验，
+ * 与成员站的差异：学校配额站没有「SecretId/SecretKey 成对」这类跨字段校验，
  * 跨字段规则只剩模式三字段的组合约束（`validateModes`）。
  */
 
@@ -16,8 +16,8 @@ export type { FieldError };
 
 /** 模式在界面与错误文案里的中文名 */
 const MODE_LABELS: Record<ModeConfig['defaultMode'], string> = {
-  assign: '统一采买',
-  member: '成员自购',
+  assign: '学校配额',
+  member: '个人自费',
 };
 
 /**
@@ -48,7 +48,7 @@ export function validateModes(
   };
 
   if (!enabled.assign && !enabled.member) {
-    throw new ConfigValueError('至少保留一个模式：统一采买与成员自购不能同时关闭');
+    throw new ConfigValueError('至少保留一个模式：学校配额与个人自费不能同时关闭');
   }
 
   if (!enabled[modes.defaultMode]) {
@@ -59,7 +59,7 @@ export function validateModes(
 
   if (modes.memberEnabled && context.memberCredentialsConfigured === false) {
     throw new ConfigValueError(
-      '开启成员自购前必须先配置腾讯云 CAM 凭据：请在「设置 → 成员组织」填写 SecretId 与 SecretKey'
+      '开启个人自费前必须先配置腾讯云 CAM 凭据：请在「设置 → 成员组织」填写 SecretId 与 SecretKey'
     );
   }
 }

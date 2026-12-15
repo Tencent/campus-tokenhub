@@ -308,6 +308,8 @@ export async function getOrCreateUser(
 		preferUserId?: string;
 		external_system?: string | null;
 		external_user_id?: string | null;
+		user_type?: 'student' | 'teacher';
+		user_type_source?: 'default' | 'manual' | 'login' | 'import';
 		email: string;
 		/** 姓名；写进 `users.name`（不再拼进 email） */
 		name?: string | null;
@@ -350,6 +352,8 @@ export async function getOrCreateUser(
 			metadata: params.metadata ?? null,
 			externalSystem: extS,
 			externalUserId: extU,
+			userType: params.user_type,
+			userTypeSource: params.user_type_source,
 		});
 		const created = await repos.users.getById(id);
 		if (!created) throw new Error('getOrCreateUser: failed to read created user');
@@ -373,6 +377,8 @@ export async function getOrCreateUser(
 			metadata: params.metadata ?? null,
 			externalSystem: null,
 			externalUserId: null,
+			userType: params.user_type,
+			userTypeSource: params.user_type_source,
 		});
 		const created = await repos.users.getById(params.preferUserId);
 		if (!created) throw new Error('getOrCreateUser: failed to read created user');
@@ -394,6 +400,8 @@ export async function getOrCreateUser(
 		metadata: params.metadata ?? null,
 		externalSystem: null,
 		externalUserId: null,
+		userType: params.user_type,
+		userTypeSource: params.user_type_source,
 	});
 	const created = await repos.users.getById(id);
 	if (!created) throw new Error('getOrCreateUser: failed to read created user');
@@ -434,6 +442,8 @@ export async function getUserInfo(repos: GatewayRepositories, userId: string) {
 		name: row.name ?? null,
 		external_system: row.external_system,
 		external_user_id: row.external_user_id,
+		user_type: row.user_type,
+		user_type_source: row.user_type_source,
 		budget_max: effectiveBudgetMax,
 		budget_base: roundGatewayMoney(Number(row.budget_base ?? 0)),
 		budget_spent: roundGatewayMoney(budget_spent),

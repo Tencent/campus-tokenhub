@@ -63,6 +63,8 @@ function mapPgUserRow(r: {
 	chargedCostFactors: string | null;
 	externalSystem: string | null;
 	externalUserId: string | null;
+	userType: string;
+	userTypeSource: string;
 	createdAt: string;
 	updatedAt: string;
 }): UserRow {
@@ -83,6 +85,8 @@ function mapPgUserRow(r: {
 		charged_cost_factors: r.chargedCostFactors ?? null,
 		external_system: r.externalSystem,
 		external_user_id: r.externalUserId,
+		user_type: r.userType,
+		user_type_source: r.userTypeSource,
 		created_at: r.createdAt,
 		updated_at: r.updatedAt,
 	};
@@ -108,6 +112,7 @@ export type UsersListFilterInput = {
 	email?: string;
 	externalSystem?: string;
 	externalUserId?: string;
+	userType?: string;
 	maxBudget?: UserMaxBudgetFilter;
 	status?: string;
 	/** 仅返回这些用户 ID（部门过滤在 Admin 层先解析成 ID 列表） */
@@ -125,6 +130,7 @@ export function buildUsersListConditions(options?: UsersListFilterInput): SQL[] 
 	const keyword = ((options?.q || options?.email) ?? '').trim();
 	if (keyword) conditions.push(buildUsersKeywordWhere(keyword));
 	if (options?.externalSystem) conditions.push(eq(pgUsersTable.externalSystem, options.externalSystem));
+	if (options?.userType) conditions.push(eq(pgUsersTable.userType, options.userType));
 	if (options?.externalUserId) conditions.push(eq(pgUsersTable.externalUserId, options.externalUserId));
 	if (options?.status) conditions.push(eq(pgUsersTable.status, options.status));
 	if (options?.ids) conditions.push(inArray(pgUsersTable.id, options.ids));
@@ -207,6 +213,8 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 				chargedCostFactors: params.chargedCostFactors ?? null,
 				externalSystem: params.externalSystem ?? null,
 				externalUserId: params.externalUserId ?? null,
+				userType: params.userType ?? 'student',
+				userTypeSource: params.userTypeSource ?? 'default',
 				createdAt: now,
 				updatedAt: now,
 			});
@@ -313,6 +321,14 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 				.where(eq(pgUsersTable.id, id))
 				.returning({ id: pgUsersTable.id });
 			return updated.length > 0;
+		},
+
+		async setUserType(id: string, userType: 'student' | 'teacher' | null, source: 'default' | 'manual' | 'login' | 'import'): Promise<void> {
+			const allowed = source === 'import' ? ['default', 'import'] : ['default', 'import', 'login'];
+			await drizzle.update(pgUsersTable)
+				.set({ userType: userType ?? undefined, userTypeSource: source, updatedAt: new Date().toISOString() })
+				.where(and(eq(pgUsersTable.id, id), source === 'manual' || source === 'default'
+					? undefined : inArray(pgUsersTable.userTypeSource, allowed)));
 		},
 
 		async setUserNameById(id: string, name: string | null): Promise<boolean> {

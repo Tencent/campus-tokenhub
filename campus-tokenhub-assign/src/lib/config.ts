@@ -173,6 +173,8 @@ export type AppConfig = {
      * 只增不删；空数组表示关闭。
      */
     adminRoles: string[];
+    teacherRoles: string[];
+    studentRoles: string[];
   };
   portal: {
     /**
@@ -431,6 +433,8 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
     },
     // 角色自动同步管理员同样只走配置表；默认空 = 关闭
     adminRoles: [],
+    teacherRoles: [],
+    studentRoles: [],
   };
 
   // SSO 参数（端点 / Client ID / Secret / CAS 地址）只在设置页维护，存 `portal.login_config`。

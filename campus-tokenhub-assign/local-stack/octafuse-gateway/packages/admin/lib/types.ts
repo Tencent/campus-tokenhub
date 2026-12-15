@@ -80,6 +80,8 @@ export interface GatewayApiKeyBudgetAuditLog {
 
 /** `GET /admin/users` 列表行（含 `active_keys_count` / `keys_count`）。 */
 export interface GatewayUserListItem {
+  user_type?: 'student' | 'teacher';
+  user_type_source?: 'default' | 'manual' | 'login' | 'import';
   id: string;
   email: string;
   /** 姓名（`users.name`）；列表主标题优先展示它 */

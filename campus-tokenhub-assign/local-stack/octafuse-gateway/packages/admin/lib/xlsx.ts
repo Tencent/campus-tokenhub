@@ -162,6 +162,7 @@ function sanitizeSheetName(name: string, fallback: string): string {
 export type XlsxCellValue = string | number | null | undefined;
 
 export type XlsxSheet = {
+	validation?: { range: string; choices: string[] };
 	name: string;
 	rows: XlsxCellValue[][];
 	/** 每列宽度（字符数），可选；只影响观感。 */
@@ -197,6 +198,7 @@ function sheetXml(sheet: XlsxSheet): string {
 		'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
 		widths +
 		`<sheetData>${rows}</sheetData>` +
+		(sheet.validation ? `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${escapeXml(sheet.validation.range)}"><formula1>"${escapeXml(sheet.validation.choices.join(','))}"</formula1></dataValidation></dataValidations>` : '') +
 		'</worksheet>'
 	);
 }

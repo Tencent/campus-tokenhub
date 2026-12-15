@@ -83,18 +83,19 @@ describe('buildImportResultWorkbook', () => {
 			'部门路径',
 			'RPM',
 			'TPM',
+			'用户身份',
 			'结果',
 		]);
 		// 错误行（原第 3 行）排第一
 		assert.equal(sheet.rows[1][0], 'bad');
-		assert.equal(sheet.rows[1][7], '失败：账号已存在');
+		assert.equal(sheet.rows[1][8], '失败：账号已存在');
 		// 成功后按原行号
 		assert.equal(sheet.rows[2][0], 'ok1');
 		assert.equal(sheet.rows[2][4], '计算机学院/软件系');
 		assert.equal(sheet.rows[2][5], '50');
-		assert.equal(sheet.rows[2][7], '创建成功');
+		assert.equal(sheet.rows[2][8], '创建成功');
 		assert.equal(sheet.rows[3][0], 'ok2');
-		assert.equal(sheet.rows[3][7], '已存在（仅更新资料与部门）');
+		assert.equal(sheet.rows[3][8], '已存在（仅更新资料与部门）');
 		// 口令永不回显（第二列）
 		assert.equal(sheet.rows[1][1], '');
 		assert.equal(sheet.rows[2][1], '');

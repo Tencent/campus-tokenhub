@@ -62,6 +62,7 @@ const FIELD_MAP_FIELDS: readonly LoginField[] = [
   'oauth2FieldMapName',
   'oauth2FieldMapSchoolCode',
   'oauth2FieldMapSchoolName',
+  'oauth2FieldMapDepartment',
   'oauth2FieldMapRoles',
 ];
 
@@ -464,6 +465,14 @@ export function LoginAuthTab({
           这两块通用配置在 wecom / local 下不显示（oauth2 / cas 保留）。 */}
       {provider === 'wecom' || provider === 'local' ? null : (
       <>
+      <div className="space-y-4 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold text-ink-900">用户身份映射</h3>
+        <p className="text-xs leading-relaxed text-ink-500">
+          按角色字段匹配，命中任一值即可，同时命中时学生优先。未匹配时已有用户保留原身份，新用户默认为学生。手动设置的身份不会被覆盖。
+        </p>
+        {renderField('teacherRoles')}
+        {renderField('studentRoles')}
+      </div>
       <div className="space-y-4 border-t border-line pt-4">
         <h3 className="text-sm font-semibold text-ink-900">管理员角色同步</h3>
         <p className="text-xs leading-relaxed text-ink-500">

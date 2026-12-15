@@ -1,3 +1,4 @@
+import { assertTeacher } from '@/lib/portal/user-modes';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
@@ -33,6 +34,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     const session = await requireSession(request);
     // 模式关闭优先于「未配置」：403 表示入口关闭，503 才表示模式开着但服务不可用
     assertModeEnabled('member');
+    await assertTeacher(session);
     await assertMemberReady();
     const apps = await readStore();
     const app = findBySub(apps, session.sub) ?? null;
@@ -50,6 +52,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const session = await requireSession(request);
     // 已关闭的模式先拒绝（403 mode_disabled），再判断成员服务是否配置齐全（503 not_configured）
     assertModeEnabled('member');
+    await assertTeacher(session);
     await assertMemberReady();
 
     const body = await readBody(request);

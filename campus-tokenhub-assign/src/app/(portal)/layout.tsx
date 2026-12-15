@@ -4,7 +4,9 @@ import { resolveBranding } from '@/lib/config/branding';
 import { resolvePortalAdmin } from '@/lib/auth/admin';
 import { requireCurrentSession } from '@/lib/auth/current';
 import { canAccessSetup } from '@/lib/onboarding/access';
-import { getUser } from '@/lib/gateway/users';
+import { redirect } from 'next/navigation';
+import { isSharedPath } from '@/lib/portal/modes';
+import { loadPortalUser, userModes } from '@/lib/portal/user-modes';
 import { PortalShell } from '@/components/portal/PortalShell';
 import { isActivityEnabled } from '@/lib/activity/enabled';
 import { displayUserName } from '@/lib/portal/display-user';
@@ -19,20 +21,6 @@ import { redirectIfModeDisabled } from '@/lib/portal/mode-guard';
 import { resolveModeAvailability } from '@/lib/members/access';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * 顶栏的账户状态徽标需要网关用户状态。
- * 读不到（未开户 / 网关不可达）时返回 null，徽标不渲染，页面本身不受影响。
- */
-async function loadAccountStatus(userId: string | null): Promise<string | null> {
-  if (!userId) return null;
-  try {
-    const user = await getUser(userId);
-    return user.status ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * 门户唯一壳层：采买页、共享页、成员页共用。
@@ -55,13 +43,16 @@ export default async function PortalLayout({ children }: { children: React.React
   // 注入的是带 basePath 的完整路径（/tokenhub/portal/members），先剥前缀再做归属判断
   const pathname = stripBasePath(headerList.get(PORTAL_PATHNAME_HEADER) ?? '');
   const preference = readModePreference(headerList.get('cookie'));
-  const mode = resolveMode({ pathname, preference, modes: cfg.modes });
+  const account = loadPortalUser(session.octafuse_user_id);
+  const modes = await userModes(session, cfg.modes, account);
+  if (!modes.assignEnabled && !modes.memberEnabled && !isSharedPath(pathname)) redirect('/unavailable');
+  const mode = resolveMode({ pathname, preference, modes });
 
   // 已关闭模式的页面统一跳回落地模式首页；两模式都关时守卫不跳，避免自指死循环
-  redirectIfModeDisabled(mode, cfg.modes);
+  redirectIfModeDisabled(mode, modes);
 
   // 成员账号功能是否可用：两个模式都开启 + 成员侧可用时切换器才渲染
-  const { memberReady } = await resolveModeAvailability(cfg.modes);
+  const { memberReady } = await resolveModeAvailability(modes);
 
   // 成员页不查网关账户状态：网关抖动时成员页不该被拖慢或降级
   const memberPage = isMemberPath(pathname);
@@ -76,14 +67,14 @@ export default async function PortalLayout({ children }: { children: React.React
   const [showSetup, accountStatus, activityEnabled] = await Promise.all([
     canAccessSetup(session),
     // 网关不可达时只隐藏状态徽标（loadAccountStatus 内部 try/catch），不影响页面
-    memberPage ? Promise.resolve(null) : loadAccountStatus(session.octafuse_user_id ?? null),
+    memberPage ? Promise.resolve(null) : account.then(user => user?.status ?? null),
     // 设置页「登录数据统计」开关，缺省关闭；关闭时连 VisitTracker 都不挂
     isActivityEnabled(),
   ]);
 
   return (
     <PortalShell
-      modes={cfg.modes}
+      modes={modes}
       preference={preference}
       memberReady={memberReady}
       isAdmin={isAdmin}

@@ -96,6 +96,8 @@ export function cloneAuth(auth: AppConfig['auth']): AppConfig['auth'] {
     wecom: { ...auth.wecom },
     restrict: { ...auth.restrict, conditions: auth.restrict.conditions.map((item) => ({ ...item })) },
     adminRoles: [...auth.adminRoles],
+    teacherRoles: [...(auth.teacherRoles ?? [])],
+    studentRoles: [...(auth.studentRoles ?? [])],
   };
 }
 
@@ -116,6 +118,7 @@ export function readLoginField(auth: AppConfig['auth'], field: LoginField): Conf
     case 'oauth2FieldMapName': return auth.oauth2.fieldMap.name;
     case 'oauth2FieldMapSchoolCode': return auth.oauth2.fieldMap.schoolCode;
     case 'oauth2FieldMapSchoolName': return auth.oauth2.fieldMap.schoolName;
+    case 'oauth2FieldMapDepartment': return auth.oauth2.fieldMap.department ?? '';
     case 'oauth2FieldMapRoles': return auth.oauth2.fieldMap.roles;
     case 'casLoginUrl': return auth.cas.loginUrl;
     case 'casTicketValidateUrl': return auth.cas.ticketValidateUrl;
@@ -125,7 +128,9 @@ export function readLoginField(auth: AppConfig['auth'], field: LoginField): Conf
     case 'wecomScope': return auth.wecom.scope;
     case 'restrictEnabled': return auth.restrict.enabled;
     case 'restrictConditions': return auth.restrict.conditions;
-    case 'adminRoles': return auth.adminRoles;
+    case 'teacherRoles':
+    case 'studentRoles':
+    case 'adminRoles': return auth[field];
     default: return undefined;
   }
 }
@@ -180,6 +185,9 @@ export function applyLoginField(
     case 'oauth2FieldMapSchoolName':
       auth.oauth2.fieldMap.schoolName = text;
       return;
+    case 'oauth2FieldMapDepartment':
+      auth.oauth2.fieldMap.department = text;
+      return;
     case 'oauth2FieldMapRoles':
       auth.oauth2.fieldMap.roles = text;
       return;
@@ -209,8 +217,10 @@ export function applyLoginField(
         ? raw.map((item) => ({ ...(item as AppConfig['auth']['restrict']['conditions'][number]) }))
         : [];
       return;
+    case 'teacherRoles':
+    case 'studentRoles':
     case 'adminRoles':
-      auth.adminRoles = [...new Set(toList(text))];
+      auth[field] = [...new Set(toList(text))];
       return;
     default:
       return;
@@ -260,6 +270,8 @@ export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
     wecom: { ...base.auth.wecom },
     restrict: { ...base.auth.restrict, conditions: base.auth.restrict.conditions.map((item) => ({ ...item })) },
     adminRoles: [...base.auth.adminRoles],
+    teacherRoles: [...(base.auth.teacherRoles ?? [])],
+    studentRoles: [...(base.auth.studentRoles ?? [])],
   };
 
   const app = stored.app;

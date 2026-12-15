@@ -49,6 +49,7 @@ export function buildImportResultWorkbook(job: ImportJobDetail): Uint8Array {
 			row.department_path,
 			row.rpm,
 			row.tpm,
+			row.user_type === 'teacher' ? '教师' : row.user_type === 'student' ? '学生' : '',
 			resultCellText(row),
 		]),
 	];

@@ -168,6 +168,7 @@ export interface UsersRepository {
 		email?: string;
 		externalSystem?: string;
 		externalUserId?: string;
+		userType?: string;
 		maxBudget?: UserMaxBudgetFilter;
 		status?: string;
 		page?: number;
@@ -194,6 +195,7 @@ export interface UsersRepository {
 	setUserChargedCostFactorsById(id: string, chargedCostFactorsJson: string | null): Promise<boolean>;
 	setUserEmailById(id: string, email: string): Promise<boolean>;
 	/** 写姓名（`null` 表示清空）。开户自愈与 PATCH 共用。 */
+	setUserType(id: string, userType: 'student' | 'teacher' | null, source: 'default' | 'manual' | 'login' | 'import'): Promise<void>;
 	setUserNameById(id: string, name: string | null): Promise<boolean>;
 	/**
 	 * 同时更新一对 external 身份。两者要么都为非空字符串，要么都为 null

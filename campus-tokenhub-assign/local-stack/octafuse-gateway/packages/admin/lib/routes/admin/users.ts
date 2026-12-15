@@ -78,6 +78,7 @@ adminUsersRoutes.get('/', async (c) => {
 			q: c.req.query('q') ?? c.req.query('name') ?? c.req.query('email') ?? undefined,
 			email: c.req.query('email') ?? undefined,
 			external_system: c.req.query('external_system') ?? undefined,
+			user_type: c.req.query('user_type'),
 			external_user_id: c.req.query('external_user_id') ?? undefined,
 			max_budget: c.req.query('max_budget') ?? undefined,
 			status: c.req.query('status') ?? undefined,
@@ -112,6 +113,7 @@ adminUsersRoutes.post('/', async (c) => {
 				repos,
 				{
 					username: local.username,
+					user_type: local.user_type,
 					name: local.name,
 					email: local.email,
 					department_path: local.department_path,
