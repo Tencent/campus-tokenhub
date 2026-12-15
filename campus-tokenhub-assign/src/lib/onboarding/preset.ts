@@ -6,62 +6,12 @@
  * **不要把密钥写进 preset**，这里只有地址、模型元数据和价格。
  */
 
-import raw from './presets/tokenhub-2026-11-18.json';
-import { DEEPSEEK_PEAK_SCHEDULE } from './model-catalog';
+import raw from './presets/tokenhub-2026-12-15.json';
 import { applySharedRouting, SHARED_ROUTE_WEIGHTS } from './shared-routing';
 import type { OnboardingPreset, OnboardingPresetModel } from './types';
 
-/**
- * 清单之外补登记的模型。
- *
- * 导出脚本按「网关里已有的模型」生成快照，而 TokenHub 上新出现的固定版本快照（如
- * `deepseek-v4.1-flash-1017`）还没进网关时，导出的清单里没有它——不补在这里，
- * 学校就得等下次重新导出才能选。导出结果里已经有同 id 时以导出结果为准，不会重复。
- */
-const EXTRA_PRESET_MODELS: OnboardingPresetModel[] = [
-  {
-    id: 'deepseek-v4.1-flash-1017',
-    displayName: 'DeepSeek-V4.1-Flash-1017',
-    vendor: 'deepseek',
-    contextWindow: 1024000,
-    maxTokens: 348000,
-    inputModalities: ['text', 'image'],
-    outputModalities: ['text'],
-    pricingProfile: {
-      tiers: [{ upto: null, label: null, input_price: 2, output_price: 8, cache_read_price: 0.04 }],
-      schedule: DEEPSEEK_PEAK_SCHEDULE,
-    },
-    recommended: true,
-    needsPostpaid: false,
-    route: {
-      providerModelName: 'deepseek-v4.1-flash-1017',
-      status: 'active',
-      priority: 0,
-      // 语言模型概览表里 Chat / Responses / Anthropic 三列均为 ✅
-      protocols: ['chat', 'responses', 'messages'],
-      upstreamProtocol: 'openai',
-      upstreamOperation: 'chat',
-      priceOverride: {
-        charged_factor: 1,
-        metered_factor: 1,
-        schedule: {
-          mode: 'multiply',
-          charged: DEEPSEEK_PEAK_SCHEDULE.map((slot) => ({ ...slot, factor: 1 })),
-          metered: DEEPSEEK_PEAK_SCHEDULE.map((slot) => ({ ...slot, factor: 1 })),
-        },
-      },
-    },
-  },
-];
-
-function withExtraModels(preset: OnboardingPreset): OnboardingPreset {
-  const known = new Set(preset.models.map((model) => model.id));
-  const extras = EXTRA_PRESET_MODELS.filter((model) => !known.has(model.id));
-  return extras.length === 0 ? preset : { ...preset, models: [...preset.models, ...extras] };
-}
-
 export const CURRENT_PRESET = applySharedRouting(
-  withExtraModels(raw as unknown as OnboardingPreset),
+  raw as unknown as OnboardingPreset,
   SHARED_ROUTE_WEIGHTS.tencent
 );
 
@@ -81,24 +31,18 @@ export function selectPresetModels(ids: string[]): OnboardingPresetModel[] {
 }
 
 /**
- * 默认勾选的主流模型：每个家族只留最新的一代，避免一上来把 20 个模型全选。
+ * 默认勾选的主流模型：每个家族只留最新的一代，避免一上来把 15 个模型全选。
  *
- * 取舍原则：同一厂商同一系列只留版本最高的那个（选了 glm-5.3 就不再选 glm-5.2），
- * 文本与多模态各留 3~4 个旗舰，图像/向量各留现有全部。其余模型仍可手动勾选。
+ * 取舍原则：同一厂商同类型只留最新一代（各家旗舰保留「常规 + Flash」两档），
+ * 默认只勾常规旗舰与图像/向量主力，Flash 档仍可手动勾选。
  */
 export const FEATURED_MODEL_IDS: string[] = [
-  // 多模态理解（DeepSeek 用 1017 固定快照，不带后缀的别名留着手动勾选）
   'hy4',
-  'deepseek-v4.1-flash-1017',
-  'glm-5.3',
+  'deepseek/deepseek-flash',
+  'glm-5.4',
   'kimi-k3.1-pro',
-  'glm-5.3-flash',
-  'hy-vision-2.0-instruct',
-  'minimax-m3',
-  // 图像生成
+  'minimax-m4',
   'seedream-image-v5.0-flash',
-  'kling-image-v3',
-  // 向量
   'kinfra-text-embedding-4b',
 ];
 

@@ -10,9 +10,33 @@ describe('默认勾选的主流模型', () => {
     expect(defaults.length).toBeLessThan(CURRENT_PRESET.models.length / 2);
   });
 
-  it('同一家族只保留最高版本：选了 glm-5.3 就不再默认选 glm-5.2', () => {
-    expect(defaults).toContain('glm-5.3');
-    expect(defaults).not.toContain('glm-5.2');
+  it('同厂商同类型只保留最新一代，旗舰保留常规 + Flash 两档', () => {
+    const ids = new Set(CURRENT_PRESET.models.map((model) => model.id));
+    // 智谱：GLM-5.4 替代 5.2 / 5.3，Flash 档保留 5.3-Flash
+    expect(ids.has('glm-5.4')).toBe(true);
+    expect(ids.has('glm-5.3-flash')).toBe(true);
+    for (const old of ['glm-5.2', 'glm-5.3', 'glm-5.3-flashx']) {
+      expect(ids.has(old), old).toBe(false);
+    }
+    // 混元：Hy4 + Hy4 flash，旧代 Hy3 / 旧视觉模型不再保留
+    expect(ids.has('hy4')).toBe(true);
+    expect(ids.has('hy4-flash')).toBe(true);
+    for (const old of ['hy3', 'hy-vision-2.0-instruct', 'hunyuan-turbos-vision-video-20250728']) {
+      expect(ids.has(old), old).toBe(false);
+    }
+    // Kimi / MiniMax / MiMo / 阶跃：只留最新代，MiniMax 与 MiMo 保留 Flash 档
+    expect(ids.has('kimi-k3.1-pro')).toBe(true);
+    expect(ids.has('minimax-m4')).toBe(true);
+    expect(ids.has('minimax-m3.1-flash')).toBe(true);
+    expect(ids.has('mimo-v2.6-pro')).toBe(true);
+    expect(ids.has('mimo-v2.6-flash')).toBe(true);
+    expect(ids.has('step-5')).toBe(true);
+    for (const old of ['kimi-k2.7-code', 'kimi-k3', 'kimi-k3.1-pro-highspeed', 'minimax-m3', 'minimax-m4-highspeed']) {
+      expect(ids.has(old), old).toBe(false);
+    }
+    // 图像：Seedream 保留 Pro + Flash 两档
+    expect(ids.has('seedream-image-v5.0-pro')).toBe(true);
+    expect(ids.has('seedream-image-v5.0-flash')).toBe(true);
   });
 
   it('默认列表里的 id 都能在清单里找到', () => {
@@ -22,30 +46,32 @@ describe('默认勾选的主流模型', () => {
     }
   });
 
-  it('文本与多模态各留有主流模型，图像与向量保留全部现有模型', () => {
+  it('默认勾选各家常规旗舰，Flash 档留待手动勾选', () => {
     expect(defaults).toContain('hy4');
-    expect(defaults).toContain('deepseek-v4.1-flash-1017');
+    expect(defaults).toContain('deepseek/deepseek-flash');
+    expect(defaults).toContain('glm-5.4');
+    expect(defaults).toContain('minimax-m4');
     expect(defaults).toContain('kimi-k3.1-pro');
-    expect(defaults).toContain('kling-image-v3');
     expect(defaults).toContain('seedream-image-v5.0-flash');
     expect(defaults).toContain('kinfra-text-embedding-4b');
+    expect(defaults).not.toContain('glm-5.3-flash');
+    expect(defaults).not.toContain('hy4-flash');
   });
 
-  it('DeepSeek 用 1017 固定快照，不带后缀的别名不再默认勾选', () => {
-    expect(defaults).toContain('deepseek-v4.1-flash-1017');
-    expect(defaults).not.toContain('deepseek-v4.1-flash');
+  it('腾讯云清单收录各家最新模型，参数与 12-14 官方模型列表/价格页一致', () => {
+    const byId = new Map(CURRENT_PRESET.models.map((model) => [model.id, model]));
+    expect(byId.get('glm-5.4')).toMatchObject({ contextWindow: 1024000, maxTokens: 128000 });
+    expect(byId.get('hy4-flash')).toMatchObject({ contextWindow: 1024000, maxTokens: 64000 });
+    expect(byId.get('kimi-k3.1-pro')).toMatchObject({ contextWindow: 1024000, maxTokens: 1024000 });
+    expect(byId.get('minimax-m4')).toMatchObject({ contextWindow: 1024000, maxTokens: 256000 });
+    expect(byId.get('minimax-m3.1-flash')).toMatchObject({ contextWindow: 1024000, maxTokens: 512000 });
+    expect(byId.get('step-5')).toMatchObject({ contextWindow: 1024000, maxTokens: 64000 });
   });
 
-  it('补登记的模型进了清单，且与导出结果不重复', () => {
-    const ids = CURRENT_PRESET.models.map((model) => model.id);
-    expect(ids).toContain('deepseek-v4.1-flash-1017');
-    expect(new Set(ids).size).toBe(ids.length);
-
-    const model = CURRENT_PRESET.models.find((item) => item.id === 'deepseek-v4.1-flash-1017');
-    expect(model).toMatchObject({
-      displayName: 'DeepSeek-V4.1-Flash-1017',
-      route: { providerModelName: 'deepseek-v4.1-flash-1017', upstreamOperation: 'chat' },
-    });
+  it('清单里 DeepSeek 只保留最新原厂直供 deepseek/deepseek-flash，不含旧快照与重复条目', () => {
+    const deepseekIds = CURRENT_PRESET.models.filter((model) => model.vendor === 'deepseek').map((model) => model.id);
+    expect(deepseekIds).toEqual(['deepseek/deepseek-flash']);
+    expect(defaults).toContain('deepseek/deepseek-flash');
   });
 });
 

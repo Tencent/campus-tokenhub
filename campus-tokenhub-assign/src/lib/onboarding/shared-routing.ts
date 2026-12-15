@@ -7,10 +7,10 @@
  *
  * 因此「同款模型」在门户侧必须用**同一个网关模型 id**，各厂商真实的上游模型名放在
  * `route.providerModelName` 里。比如 DeepSeek V4.1 Flash：
- * - 腾讯云：`deepseek-v4.1-flash-1017`
- * - 阿里云：`deepseek-v4.1-flash-1017`
+ * - 腾讯云：`deepseek/deepseek-flash`（原厂直供 1214）
+ * - 阿里云：`deepseek-v4.1-flash-1214`
  * - 火山：`deepseek-v4-1-flash-261017`
- * 三家共用网关模型 id `deepseek-v4.1-flash-1017`，路由各带 weight。
+ * 三家共用网关模型 id `deepseek/deepseek-flash`，路由各带 weight。
  *
  * 默认权重腾讯云 8、阿里云 1、火山 1（主线路约 80% 流量）；策略用 `weighted_random`，
  * 需要主备或倾斜时在网关后台改 `model_routes.weight` / `models.route_policy` 即可，
@@ -21,9 +21,9 @@ import type { OnboardingPreset, OnboardingPresetModel, OnboardingRoutePolicy } f
 
 /** 三家上游都能提供的同款模型（使用腾讯云已有的 id 作为网关模型 id）。 */
 export const SHARED_MODEL_IDS = [
-  'deepseek-v4.1-flash-1017',
+  'deepseek/deepseek-flash',
   'kimi-k3.1-pro',
-  'glm-5.3',
+  'glm-5.4',
   'glm-5.3-flash',
 ] as const;
 

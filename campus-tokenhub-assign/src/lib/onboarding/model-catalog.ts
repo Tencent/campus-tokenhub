@@ -1,7 +1,7 @@
 /**
  * 腾讯云 TokenHub 模型目录（静态配置）：模型参数 + 官方价格。
  *
- * 数据来源（腾讯云官方文档，最近核对 2026-12-10）：
+ * 数据来源（腾讯云官方文档，最近核对 2026-12-15）：
  * - 模型列表（上下文 / 最大输入输出 / 能力）：https://cloud.tencent.com/document/product/1823/130051
  * - 模型价格（token / 按张 / 按秒 / 按积分）：https://cloud.tencent.com/document/product/1823/130055
  *
@@ -27,9 +27,9 @@ import type { ModelCategoryKey } from './model-category';
 import { formatPointsPrice, formatPointsUnitPrice } from '@/lib/portal/points';
 
 /** 文档版本（模型列表 / 价格页的「最近更新」日期） */
-export const MODEL_CATALOG_VERSION = '2026-12-09';
-/** 本文件最后一次人工核对日期（2026-12-10 按官方 12-09 价格页、12-10 模型列表补全） */
-export const MODEL_CATALOG_UPDATED_AT = '2026-12-10';
+export const MODEL_CATALOG_VERSION = '2026-12-14';
+/** 本文件最后一次人工核对日期（2026-12-15 按官方 12-14 模型列表核对 DeepSeek 命名） */
+export const MODEL_CATALOG_UPDATED_AT = '2026-12-15';
 export const MODEL_CATALOG_SOURCE = 'https://cloud.tencent.com/document/product/1823/130055';
 export const MODEL_CATALOG_SOURCES = [
   'https://cloud.tencent.com/document/product/1823/130051',
@@ -112,8 +112,8 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'deepseek/deepseek-v4-pro-0813': { name: 'DeepSeek-V4-Pro 0813 正式版', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 9, output: 27, cacheRead: 0.3, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 4.5/13.5 元/百万 tokens，表内为高峰价' } },
   'deepseek-v4.1-flash': { name: 'DeepSeek-V4.1-Flash', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
   'deepseek-v4.1-flash-1017': { name: 'DeepSeek-V4.1-Flash-1017', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
-  'deepseek/deepseek-flash': { name: 'DeepSeek-V4.1-Flash-1017', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
-  'deepseek-v4.1-flash-economy': { name: 'DeepSeek V4.1 Flash 经济版', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'none', note: '官方价格页暂未给出该模型价格，以控制台计费为准' } },
+  'deepseek/deepseek-flash': { name: 'DeepSeek-V4.1-Flash-1214 原厂直供', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 1/4 元/百万 tokens，表内为高峰价' } },
+  'deepseek-v4.1-flash-economy': { name: 'DeepSeek V4.1 Flash 经济版', vendor: 'deepseek', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 384000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 1.6, output: 6.4, cacheRead: 0.032, schedule: DEEPSEEK_PEAK_SCHEDULE, note: '官方峰谷价：空闲时段 0.8/3.2/0.016 元/百万 tokens，表内为高峰价' } },
   'glm-5.2': { name: 'GLM-5.2', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
   'glm-5.4': { name: 'GLM-5.4', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
   'glm-5.3': { name: 'GLM-5.3', vendor: 'zhipu', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 8, output: 28, cacheRead: 2 } },
@@ -138,16 +138,17 @@ const CATALOG: Record<string, Omit<ModelCatalogEntry, 'id'>> = {
   'kimi-k2.7-code': { name: 'Kimi K2.7 Code', vendor: 'moonshot', category: 'chat', contextWindow: 256000, maxInput: 256000, maxOutput: 256000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 6.5, output: 27, cacheRead: 1.3 } },
   'kimi-k2.7-code-highspeed': { name: 'Kimi K2.7 Code HighSpeed', vendor: 'moonshot', category: 'chat', contextWindow: 256000, maxInput: 256000, maxOutput: 256000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 13, output: 54, cacheRead: 2.6 } },
   'kimi-k2.8-preview': { name: 'Kimi K2.8 Preview', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 6.5, output: 27, cacheRead: 1.7 } },
-  'kimi-k3': { name: 'Kimi K3', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 20, output: 100, cacheRead: 2 } },
+  'kimi-k3': { name: 'Kimi K3', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 20, output: 100, cacheRead: 2, cacheWrite: 20 } },
   'kimi-k3.1-pro': { name: 'Kimi K3.1 Pro', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 13, output: 68, cacheRead: 1.3, cacheWrite: 13 } },
   'kimi-k3.1-pro-highspeed': { name: 'Kimi K3.1 Pro HighSpeed', vendor: 'moonshot', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 26, output: 136, cacheRead: 1.3, cacheWrite: 26 } },
   'kimi-k2.6': { name: 'Kimi-K2.6', vendor: 'moonshot', category: 'chat', contextWindow: 256000, maxInput: 256000, maxOutput: 256000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 6.5, output: 27, cacheRead: 1.1 } },
   'mimo-v2.5-pro': { name: 'MiMo-V2.5-Pro', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 3, output: 6, cacheRead: 0.025 } },
-  'mimo-v2.6-flash': { name: 'MiMo-V2.6-Flash', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 1, output: 2, cacheRead: 0.02 } },
-  'mimo-v2.6-pro': { name: 'MiMo-V2.6-Pro', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 3, output: 6, cacheRead: 0.025 } },
+  'mimo-v2.6-flash': { name: 'MiMo-V2.6-Flash', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'audio', 'video'], output: ['text'], pricing: { mode: 'token', input: 1, output: 2, cacheRead: 0.02 } },
+  'mimo-v2.6-pro': { name: 'MiMo-V2.6-Pro', vendor: 'xiaomi', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 128000, input: ['text', 'image', 'audio', 'video'], output: ['text'], pricing: { mode: 'token', input: 3, output: 6, cacheRead: 0.025 } },
   'minimax-m2.7': { name: 'MiniMax-M2.7', vendor: 'minimax', category: 'chat', contextWindow: 200000, maxInput: 200000, maxOutput: 128000, input: ['text'], output: ['text'], pricing: { mode: 'token', input: 2.1, output: 8.4, cacheRead: 0.42 }, status: 'pre-offline', note: '2026-11-17 下线' },
-  'minimax-m3': { name: 'MiniMax-M3', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 2.1, output: 8.4, cacheRead: 0.42, tiers: [{ upto: 524288, label: '输入长度（0, 512k]', input: 2.1, output: 8.4, cacheRead: 0.42 }, { upto: null, label: '输入长度 512k+', input: 4.2, output: 16.8, cacheRead: 0.84 }] } },
+  'minimax-m3': { name: 'MiniMax-M3', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 512000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 2.1, output: 8.4, cacheRead: 0.42, tiers: [{ upto: 524288, label: '输入长度（0, 512k]', input: 2.1, output: 8.4, cacheRead: 0.42 }, { upto: null, label: '输入长度 512k+', input: 4.2, output: 16.8, cacheRead: 0.84 }] } },
   'minimax-m4': { name: 'MiniMax-M4', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 256000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 5, output: 20, cacheRead: 0.3 } },
+  'minimax-m4-highspeed': { name: 'MiniMax-M4-Highspeed', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 256000, input: ['text', 'image'], output: ['text'], pricing: { mode: 'token', input: 10, output: 40, cacheRead: 0.6 } },
   'minimax-m3.1-flash': { name: 'MiniMax-M3.1-Flash', vendor: 'minimax', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 512000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 1, output: 4, cacheRead: 0.1 } },
   'step-5': { name: 'Step 5', vendor: 'stepfun', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 64000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 7, output: 20, cacheRead: 0.7 } },
   'step-5-preview': { name: 'Step 5 Preview', vendor: 'stepfun', category: 'chat', contextWindow: 1024000, maxInput: 1024000, maxOutput: 64000, input: ['text', 'image', 'video'], output: ['text'], pricing: { mode: 'token', input: 7, output: 20, cacheRead: 0.35 } },
@@ -374,6 +375,7 @@ const REASONING_MODEL_IDS = new Set<string>([
   'minimax-m3',
   'minimax-m3.1-flash',
   'minimax-m4',
+  'minimax-m4-highspeed',
   // 小米 / 阶跃
   'mimo-v2.5-pro',
   'mimo-v2.6-flash',

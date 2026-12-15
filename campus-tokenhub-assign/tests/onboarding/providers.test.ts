@@ -66,21 +66,35 @@ describe('供应商注册表', () => {
   it('阿里云只接文本与向量：图像生成走 DashScope 原生协议，硬接会失败', () => {
     const aliyun = getProvider('aliyun');
     const operations = aliyun.preset.models.map((model) => model.route.upstreamOperation);
-    expect(aliyun.preset.models).toHaveLength(11);
+    expect(aliyun.preset.models).toHaveLength(10);
     expect(operations).not.toContain('images.generations');
-    expect(aliyun.preset.models.some((model) => model.id === 'qwen4-max')).toBe(true);
-    expect(
-      aliyun.preset.models.find((model) => model.id === 'qwen4-max')?.contextWindow
-    ).toBe(1_000_000);
+    const qwen4Max = aliyun.preset.models.find((model) => model.id === 'qwen4-max');
+    expect(qwen4Max?.contextWindow).toBe(1_000_000);
+    expect(qwen4Max?.maxTokens).toBe(131_072);
+    // 旧的千问代次与旧向量模型不再保留
+    const ids = aliyun.preset.models.map((model) => model.id);
+    for (const old of ['qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.7-flash', 'glm-5.3', 'kimi-k3', 'text-embedding-v4']) {
+      expect(ids, old).not.toContain(old);
+    }
   });
 
   it('火山收录豆包主力与 Seedream 图像；向量走 multimodal 接口，暂不收录', () => {
     const volcano = getProvider('volcano');
-    expect(volcano.preset.models).toHaveLength(11);
+    expect(volcano.preset.models).toHaveLength(8);
     expect(volcano.preset.models.map((model) => model.route.upstreamOperation)).not.toContain('embeddings');
     const byId = new Map(volcano.preset.models.map((model) => [model.id, model]));
     expect(byId.get('doubao-seed-2-1-pro-260915')?.route.upstreamOperation).toBe('chat');
-    expect(byId.get('doubao-seedream-5-0-flash-260915')?.pricingProfile?.image?.default).toBe(0.12);
+    expect(byId.get('doubao-seedream-5-5-261028')?.pricingProfile?.image?.default).toBe(0.13);
+    // 旧的 2.0 / Turbo / Seedream 5.0 / 4.0 代次去掉
+    for (const old of [
+      'doubao-seed-2-1-turbo-260628',
+      'doubao-seed-2-0-lite-260428',
+      'doubao-seedream-5-0-pro-260628',
+      'doubao-seedream-5-0-flash-260915',
+      'doubao-seedream-4-0-20260415',
+    ]) {
+      expect(byId.has(old), old).toBe(false);
+    }
   });
 
   it('同款模型用同一个网关 id，权重 8:1:1，各厂商真实模型名落在 providerModelName 上', () => {
@@ -93,7 +107,7 @@ describe('供应商注册表', () => {
     for (const id of SHARED_MODEL_IDS) {
       const t = tencent.preset.models.find((model) => model.id === id);
       const a = aliyun.preset.models.find((model) => model.id === id);
-      // glm-5.3-flash 阿里云没有（只有 ZHIPU/GLM-5.3-Flash 别名），其余三家都有
+      // glm-5.3-flash 阿里云没有（只有 ZHIPU/GLM-5.3-Flash 别名），其余各家都有
       expect(t, `tencent:${id}`).toBeTruthy();
       if (id !== 'glm-5.3-flash') expect(a, `aliyun:${id}`).toBeTruthy();
 
@@ -103,11 +117,14 @@ describe('供应商注册表', () => {
       }
     }
 
-    const volcanoDeepseek = volcano.preset.models.find((model) => model.id === 'deepseek-v4.1-flash-1017');
+    const volcanoDeepseek = volcano.preset.models.find((model) => model.id === 'deepseek/deepseek-flash');
     expect(volcanoDeepseek?.route.providerModelName).toBe('deepseek-v4-1-flash-261017');
     expect(volcanoDeepseek?.route.weight).toBe(1);
     expect(volcano.preset.models.find((model) => model.id === 'kimi-k3.1-pro')?.route.providerModelName).toBe(
       'kimi-k3-1-pro-261024'
+    );
+    expect(volcano.preset.models.find((model) => model.id === 'glm-5.4')?.route.providerModelName).toBe(
+      'glm-5-4-261123'
     );
     expect(volcano.preset.models.find((model) => model.id === 'glm-5.3-flash')?.route.providerModelName).toBe(
       'glm-5-3-flash-260828'
@@ -118,6 +135,7 @@ describe('供应商注册表', () => {
     expect(volcanoIds).not.toContain('deepseek-v4-1-flash-261017');
     expect(volcanoIds).not.toContain('kimi-k3-1-pro-261024');
     expect(volcanoIds).not.toContain('glm-5-3-flash-260828');
+    expect(volcanoIds).not.toContain('glm-5-4-261123');
   });
 });
 

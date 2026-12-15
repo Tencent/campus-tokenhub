@@ -485,3 +485,73 @@ curl -X POST http://127.0.0.1:8790/v1/images/generations \
 3. `lib/guide/workbuddy.ts`：`buildWorkBuddyEntry()` 按入参写 `supportsReasoning`（缺省 false）。
 4. 指南页「手动接入」把「思考模式 / 自定义协议」拆成两行，思考模式按当前模型给勾选建议；
    「一键接入」与 `/api/portal/workbuddy/script` 同步使用该字段。
+
+---
+
+## 十、2026-12-15 腾讯云初始化清单模型 ID 与最新模型参数对齐
+
+官方 `130051`（2026-12-14 更新）里「DeepSeek-V4.1-Flash-1214 原厂直供」的调用模型 ID 是
+`deepseek/deepseek-flash`（1M 上下文 / 1M 最大输入 / 384k 最大输出，深度思考 + 图片理解，
+峰谷价 2/8/0.04 与 1/4/0.02 不变）。
+
+腾讯云初始化预设 `tokenhub-2026-11-18.json` 里同时存在 `deepseek-v4.1-flash` 和
+`deepseek/deepseek-flash` 两条同名「DeepSeek V4.1 Flash」：前者是早期对齐遗留的重复条目
+（最大输出 348k，与当前官方 384k 也不一致），初始化探测上游模型时 ID 对不上。
+本次修正：
+
+- 预设升级为 `src/lib/onboarding/presets/tokenhub-2026-12-15.json`：删除 `deepseek-v4.1-flash`
+  条目，保留 `deepseek/deepseek-flash`（展示名同步为「DeepSeek-V4.1-Flash-1214 原厂直供」），
+  `preset.ts` 的 import 切到新文件；旧版 11-18 保留备查。
+- `model-catalog.ts` 中 `deepseek/deepseek-flash` 的名称同步为「DeepSeek-V4.1-Flash-1214 原厂直供」，
+  `MODEL_CATALOG_VERSION` → `2026-12-14`、核对日期 → `2026-12-15`；静态目录仍保留
+  `deepseek-v4.1-flash`（官方模型列表仍列出，供清单外导入时查价）。
+
+其余各家最新模型一并补齐到腾讯云预设（参数取自 12-14 模型列表 + 12-14 价格页）：
+
+| 模型 ID | 上下文 / 最大输出 | 价格（输入/输出/缓存） | 备注 |
+| --- | --- | --- | --- |
+| `glm-5.4` | 1024k / 128k | 8 / 28 / 2 | 新增；多模态理解，提升为默认勾选旗舰 |
+| `hy4-flash` | 1024k / 64k | 0.5 / 2 / 0.02 | 新增；5 折已于 11-30 结束 |
+| `kimi-k3.1-pro-highspeed` | 1024k / 1024k | 26 / 136 / 1.3（写 26） | 新增 |
+| `minimax-m4` | 1024k / 256k | 5 / 20 / 0.3 | 新增；提升为默认勾选旗舰 |
+| `minimax-m4-highspeed` | 1024k / 256k | 10 / 40 / 0.6 | 新增（静态目录补条目） |
+| `step-5` | 1024k / 64k | 7 / 20 / 0.7 | 新增 |
+
+既有条目参数修正：
+
+| 模型 | 原值 | 现值 | 依据 |
+| --- | --- | --- | --- |
+| `minimax-m3` | 上下文 1,000,000 / 最大输出 1,000,000 | 1,024,000 / **512,000** | 官方最大输出 512k；静态目录补 `maxOutput` |
+| `glm-5.2` | 上下文 1,000,000 | 1,024,000 | 与目录统一按 1024k 落库 |
+| `kimi-k3` | 无缓存写入价 | `cache_write_price=20` | 官方写缓存 5min=20（1h=40）；上下文统一 1,024,000 |
+| `mimo-v2.6-flash` / `mimo-v2.6-pro` | 静态目录模态缺 `audio` | `text,image,audio,video` | 与预设/控制台一致 |
+| `deepseek/deepseek-flash` 等其它模型 | — | 与 12-14 官方表核对一致 | 无需调整 |
+
+默认勾选 `FEATURED_MODEL_IDS` 同步换代：`glm-5.3` → `glm-5.4`、`minimax-m3` → `minimax-m4`
+（保持「同家族只留最新一代」）。`deepseek-v4.1-flash-economy` 静态目录价格从「暂无」补为
+峰值 1.6/6.4/0.032、空闲 0.8/3.2/0.016。
+
+### 10.1 三家初始化清单统一清理规则（同日）
+
+规则：**同一厂商同类型只保留最新一代；各家旗舰保留「常规 + 一份 Flash/轻量档」**。
+按此规则整理三份清单（腾讯云 15 个、阿里云 10 个、火山 8 个）：
+
+| 供应商 | 保留的旗舰组合 | 去掉的旧代/冗余条目 |
+| --- | --- | --- |
+| 腾讯云 | 混元 Hy4 + Hy4 flash；智谱 GLM-5.4 + GLM-5.3-Flash；MiniMax-M4 + M3.1-Flash；MiMo V2.6 Pro + Flash；Kimi K3.1 Pro、DeepSeek V4.1 Flash、Step 5；图像 Seedream 5.0 Pro + Flash、Kling Image V3；向量 Kinfra Embedding 4B | `deepseek-v4.1-flash-1017`、`deepseek/deepseek-v4-flash-vision-exp`、`glm-5.2`、`glm-5.3`、`glm-5.3-flashx`、`hy3`、`hy-vision-2.0-instruct`、`hunyuan-turbos-vision-video-20250728`、`kimi-k2.7-code`、`kimi-k3`、`kimi-k3.1-pro-highspeed`、`minimax-m3`、`minimax-m4-highspeed` |
+| 阿里云 | 千问 Qwen4-Max + Qwen3.8-Flash；MiniMax-M4 + M3.1-Flash；GLM-5.4、Kimi K3.1 Pro、DeepSeek V4.1 Flash（1214）、MiMo V2.6 Pro UltraSpeed、Step 5；向量 Qwen3.7-Text-Embedding | `qwen3.8-max`、`qwen3.7-max`、`qwen3.7-plus`、`qwen3.7-flash`、`glm-5.3`、`kimi-k3`、`deepseek-v4.1-flash-1017`、`text-embedding-v4` |
+| 火山方舟 | 豆包 Seed 2.1 Pro + Lite、Seed Evolving；智谱 GLM-5.4 + GLM-5.3-Flash；Kimi K3.1 Pro、DeepSeek V4.1 Flash；图像 Seedream 5.5 | `doubao-seed-2-1-turbo-260628`、`doubao-seed-2-0-lite-260428`、`doubao-seedream-5-0-pro-260628`、`doubao-seedream-5-0-flash-260915`、`doubao-seedream-4-0-20260415` |
+
+清单参数核对（2026-12-15）：
+
+- **阿里云**：`qwen4-max` 最大输出按官方改为 131,072（非思考；思考+输出 262,144），之前误写 384,000；
+  `glm-5.4` 8/28、`MiniMax-M4` 5/20、`MiniMax-M3.1-Flash` 1/4、`stepfun/step-5` 7/20、`xiaomi/mimo-v2.6-pro-ultraspeed` 30/60
+  均取自百炼价格页；DeepSeek 换为最新 `deepseek-v4.1-flash-1214`，且百炼峰谷口径为**闲时 22:00–次日 08:00（factor 0.5）**，
+  不是原厂工作日高峰窗口，路由与模型两侧已同步改用百炼口径。
+- **火山方舟**：新增 `glm-5-4-261123`（GLM-5.4，8/28/2）；Seedream 换为最新 `doubao-seedream-5-5-261028`（输出图 0.13 元/张）。
+- **同款模型网关 id**（`shared-routing.ts`）：更新为 `deepseek/deepseek-flash`（三家上游模型名分别
+  `deepseek/deepseek-flash` / `deepseek-v4.1-flash-1214` / `deepseek-v4-1-flash-261017`）、
+  `kimi-k3.1-pro`、`glm-5.4`（`glm-5.4` / `glm-5.4` / `glm-5-4-261123`）、`glm-5.3-flash`；权重仍为 8:1:1。
+- 腾讯云预设不再补登记 `deepseek-v4.1-flash-1017`，`EXTRA_PRESET_MODELS` 机制随之移除。
+
+---

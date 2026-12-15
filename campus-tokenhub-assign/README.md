@@ -367,11 +367,11 @@ npm run bootstrap-admin -- "school_001:100234567"
 
 | 供应商 | Base URL | Key 控制台 | 预置模型 |
 | --- | --- | --- | --- |
-| 腾讯云 TokenHub | `https://tokenhub.tencentmaas.com/v1` | 腾讯云控制台 → TokenHub → API Key | 22 个（文本 / 图像 / 向量） |
-| 阿里云百炼 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 百炼控制台 → API Key | 11 个（9 文本 + 2 向量） |
-| 火山方舟 | `https://ark.cn-beijing.volces.com/api/v3` | 方舟控制台 → API Key | 11 个（8 文本 + 3 图像） |
+| 腾讯云 TokenHub | `https://tokenhub.tencentmaas.com/v1` | 腾讯云控制台 → TokenHub → API Key | 15 个（文本 / 图像 / 向量） |
+| 阿里云百炼 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 百炼控制台 → API Key | 10 个（9 文本 + 1 向量） |
+| 火山方舟 | `https://ark.cn-beijing.volces.com/api/v3` | 方舟控制台 → API Key | 8 个（7 文本 + 1 图像） |
 
-模型清单按"旗舰 / 均衡 / 高性价比各留一档、同家族只留最新一代"的原则预置。清单外模型仍可在网关管理台手动添加。
+模型清单按「同厂商同类型只留最新一代、各家旗舰保留常规 + Flash 两档」的原则预置。清单外模型仍可在网关管理台手动添加。
 
 限制说明：
 
@@ -385,9 +385,9 @@ npm run bootstrap-admin -- "school_001:100234567"
 
 | 网关模型 ID | 腾讯云 | 阿里云 | 火山方舟 | 默认权重 |
 | --- | --- | --- | --- | --- |
-| `deepseek-v4.1-flash-1017` | 同名 | 同名 | `deepseek-v4-1-flash-261017` | 8 : 1 : 1 |
+| `deepseek/deepseek-flash` | 同名 | `deepseek-v4.1-flash-1214` | `deepseek-v4-1-flash-261017` | 8 : 1 : 1 |
 | `kimi-k3.1-pro` | 同名 | 同名 | `kimi-k3-1-pro-261024` | 8 : 1 : 1 |
-| `glm-5.3` | 同名 | 同名 | — | 8 : 1 |
+| `glm-5.4` | 同名 | 同名 | `glm-5-4-261123` | 8 : 1 : 1 |
 | `glm-5.3-flash` | 同名 | — | `glm-5-3-flash-260828` | 8 : 1 |
 
 默认腾讯云权重为 8，其余各 1，即主线路承担约八成流量。需要调整时，在网关管理台修改 `model_routes.weight`，或将模型的 `route_policy.strategy` 改为 `weight_priority`（高权重优先）或 `hash_affinity`（缓存亲和）。
