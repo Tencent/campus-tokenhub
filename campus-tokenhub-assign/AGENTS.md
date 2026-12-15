@@ -16,7 +16,7 @@
 
 对用户说话时用日常语言：说"浏览器打开登录页、用这个账号登录"，不要说"执行 curl 验证 health 接口"。
 
-如果用户说「上服务器部署」，按 [`docs/campus-tokenhub-assign-部署教程.md`](docs/campus-tokenhub-assign-部署教程.md) 第 1 章执行。
+如果用户说「上服务器部署」，按 [`docs/campus-tokenhub-assign-部署教程.md`](docs/campus-tokenhub-assign-部署教程.md) 第 1 章执行。配置前必须按 1.1.1 核对目标服务器资源和用量，先向用户给出逐容器建议及容量边界，确认后再应用。
 
 ## 硬性约定（改代码前必须知道）
 

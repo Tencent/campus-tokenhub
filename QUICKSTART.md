@@ -34,6 +34,8 @@ docker compose version                          # 需要 v2
 
 ---
 
+**服务器部署时，AI 必须先给出选配建议。** 按[部署教程](campus-tokenhub-assign/docs/campus-tokenhub-assign-部署教程.md)第 1.1.1 节核对目标机资源和学校用量，列出各容器配置、可支持人数、RPM、TPM 和限制条件，等用户确认后再改编排。默认单副本不代表[单机容量报告](campus-tokenhub-assign/docs/单机容量报告.md)中的多副本能力。
+
 ## 阶段 1 · 配置
 
 全栈只有一份 env：`campus-tokenhub-assign/.env.dual`（模板 `.env.dual.example`）。
