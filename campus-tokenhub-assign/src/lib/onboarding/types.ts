@@ -86,8 +86,10 @@ export type OnboardingPresetModel = {
     priority: number;
     /** 同层权重（整数 ≥ 1）；同款模型跨厂商共用一个路由池时按它分流 */
     weight?: number;
-    /** 缺省时只建 chat 一条，行为与改造前一致 */
+    /** 缺省时按 route 声明的 upstreamProtocol / upstreamOperation 建一条路由 */
     protocols?: OnboardingModelProtocol[];
+    /** 显式转换适配器（如 volcengine-image）；缺省为 passthrough */
+    adapter?: string;
     upstreamProtocol: string;
     upstreamOperation: string;
     priceOverride: OnboardingPriceOverride;
@@ -102,6 +104,42 @@ export function resolveModelProtocols(
   if (!list || list.length === 0) return ['chat'];
   // 去重并保持声明顺序，避免 preset 写重复导致重复创建
   return [...new Set(list)];
+}
+
+export type OnboardingRouteWire = {
+  /** 展示与日志里用的名字：声明了协议就是协议名，否则是上游 operation */
+  label: string;
+  upstreamProtocol: string;
+  upstreamOperation: string;
+};
+
+/**
+ * 模型实际要建的路由线。
+ *
+ * 声明了 `protocols` 的对话模型按协议展开；没声明的（图片 / 向量 / 老对话模型）
+ * 沿用推荐清单里的 `upstreamProtocol` / `upstreamOperation`，不能一律按 chat 处理——
+ * 否则图片模型会被建成 `openai/chat/passthrough`，调 `/v1/images/generations` 报 No available route。
+ */
+export function resolveRouteWires(
+  model: Pick<OnboardingPresetModel, 'route'>
+): OnboardingRouteWire[] {
+  const list = model.route.protocols;
+  if (!list || list.length === 0) {
+    return [
+      {
+        label: model.route.upstreamOperation,
+        upstreamProtocol: model.route.upstreamProtocol,
+        upstreamOperation: model.route.upstreamOperation,
+      },
+    ];
+  }
+  return [...new Set(list)].map((protocol) => ({
+    label: protocol,
+    ...(PROTOCOL_WIRE[protocol] ?? {
+      upstreamProtocol: model.route.upstreamProtocol,
+      upstreamOperation: model.route.upstreamOperation,
+    }),
+  }));
 }
 
 export type OnboardingPreset = {

@@ -50,7 +50,8 @@ ON CONFLICT (id) DO NOTHING;
 -- 只改 adapter 不改 protocol 会被 isRouteAdapterCompatible 判为不可用（报 No available route）。
 UPDATE octafuse_gateway.model_routes
 SET adapter = 'volcengine-image',
-	upstream_protocol = 'volcengine'
+	upstream_protocol = 'volcengine',
+	upstream_operation = 'images.generations'
 WHERE model_id LIKE 'seedream-image-%'
 	AND adapter = 'passthrough';
 
@@ -58,7 +59,8 @@ WHERE model_id LIKE 'seedream-image-%'
 UPDATE octafuse_gateway.model_routes
 SET provider_id = 'tencent-tokenhub-kling',
 	adapter = 'tokenhub-kling-image',
-	upstream_protocol = 'volcengine'
+	upstream_protocol = 'volcengine',
+	upstream_operation = 'images.generations'
 WHERE model_id LIKE 'kling-image-%'
 	AND EXISTS (
 		SELECT 1 FROM octafuse_gateway.providers WHERE id = 'tencent-tokenhub-kling'

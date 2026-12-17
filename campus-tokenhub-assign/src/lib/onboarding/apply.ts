@@ -11,16 +11,15 @@ import type { GatewayClient } from '@/lib/gateway/client';
 import { getGatewayClient } from '@/lib/gateway/client';
 import { ApiError } from '@/lib/api/guard';
 import { resetCatalogCache } from '@/lib/gateway/catalog';
-import { buildPlan, findRouteForProtocol, loadSnapshot, type GatewaySnapshot } from './plan';
+import { buildPlan, findRouteForWire, loadSnapshot, type GatewaySnapshot } from './plan';
 import { revealProviderApiKey } from './gateway-state';
 import { CURRENT_PRESET } from './preset';
 import { buildExtraPresetModel } from './extra-model';
 import { completionKeyForPreset, markCompleted } from './state';
 import { writeSystemConfig } from './gateway-state';
 import {
-  PROTOCOL_WIRE,
-  resolveModelProtocols,
-  type OnboardingModelProtocol,
+  resolveRouteWires,
+  type OnboardingRouteWire,
 } from './types';
 import type {
   ApplyResult,
@@ -101,14 +100,10 @@ function modelAlignmentBody(model: OnboardingPresetModel): Record<string, unknow
 function routeCreateBody(
   preset: OnboardingPreset,
   model: OnboardingPresetModel,
-  protocol: OnboardingModelProtocol
+  wire: Pick<OnboardingRouteWire, 'upstreamProtocol' | 'upstreamOperation'>
 ): Record<string, unknown> {
-  // 协议决定上游拓扑：messages 必须走 anthropic，否则路由会被判为不可用。
-  // 老 preset 没声明 protocols 时只建 chat，取值与改造前一致。
-  const wire = PROTOCOL_WIRE[protocol] ?? {
-    upstreamProtocol: model.route.upstreamProtocol,
-    upstreamOperation: model.route.upstreamOperation,
-  };
+  // 协议决定上游拓扑：messages 走 anthropic、转换型 adapter 必须指向对应上游协议，
+  // 否则路由会被 isRouteAdapterCompatible 判为不可用。
   return {
     model_id: model.id,
     provider_id: preset.provider.id,
@@ -118,6 +113,7 @@ function routeCreateBody(
     weight: model.route.weight ?? 1,
     upstream_protocol: wire.upstreamProtocol,
     upstream_operation: wire.upstreamOperation,
+    ...(model.route.adapter ? { adapter: model.route.adapter } : {}),
     price_override: model.route.priceOverride,
   };
 }
@@ -245,19 +241,19 @@ async function applyPlan(
     const item = plan.routes.find((entry) => entry.id === model.id);
     if (!item) continue;
     const existingRoutes = input.snapshot.routes.get(model.id);
-    const protocols = resolveModelProtocols(model);
+    const wires = resolveRouteWires(model);
 
     await runStep(
       steps,
       counters,
       { group: 'route', target: model.id, action: item.action },
       async () => {
-        for (const protocol of protocols) {
-          const existing = findRouteForProtocol(existingRoutes, protocol);
+        for (const wire of wires) {
+          const existing = findRouteForWire(existingRoutes, wire);
           if (!existing) {
             await client.admin('/api/admin/routes', {
               method: 'POST',
-              body: routeCreateBody(preset, model, protocol),
+              body: routeCreateBody(preset, model, wire),
             });
             continue;
           }

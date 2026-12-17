@@ -103,6 +103,7 @@ const entries = models
         priority: limit(route.priority) ?? 0,
         upstreamProtocol: route.upstream_protocol ?? 'openai',
         upstreamOperation: route.upstream_operation ?? 'chat',
+        ...(route.adapter && route.adapter !== 'passthrough' ? { adapter: route.adapter } : {}),
         priceOverride: parseJson(route.price_override),
       },
     };

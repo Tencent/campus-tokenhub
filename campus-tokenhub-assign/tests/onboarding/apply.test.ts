@@ -351,4 +351,46 @@ describe('多协议模型初始化', () => {
     expect(store.routes).toHaveLength(1);
     expect((store.routes[0] as { upstream_operation: string }).upstream_operation).toBe('chat');
   });
+
+  it('图片模型没声明 protocols 时按 preset 的 volcengine + images.generations 建路由', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+    const imagePreset: OnboardingPreset = {
+      ...preset,
+      models: [
+        {
+          ...preset.models[0],
+          id: 'seedream-image-v5.0-pro',
+          outputModalities: ['image'],
+          route: {
+            ...preset.models[0].route,
+            providerModelName: 'seedream-image-v5.0-pro',
+            upstreamProtocol: 'volcengine',
+            upstreamOperation: 'images.generations',
+            adapter: 'volcengine-image',
+          },
+        },
+      ],
+    };
+
+    const { result } = await applyOnboarding({
+      selectedModelIds: ['seedream-image-v5.0-pro'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset: imagePreset,
+      client,
+    });
+
+    expect(result?.ok).toBe(true);
+    expect(store.routes).toHaveLength(1);
+    const routeBody = store.routes[0] as {
+      upstream_protocol: string;
+      upstream_operation: string;
+      adapter?: string;
+    };
+    expect(routeBody.upstream_protocol).toBe('volcengine');
+    expect(routeBody.upstream_operation).toBe('images.generations');
+    expect(routeBody.adapter).toBe('volcengine-image');
+  });
 });

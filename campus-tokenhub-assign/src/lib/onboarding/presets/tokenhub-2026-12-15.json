@@ -750,8 +750,9 @@
         "providerModelName": "seedream-image-v5.0-flash",
         "status": "active",
         "priority": 0,
-        "upstreamProtocol": "openai",
+        "upstreamProtocol": "volcengine",
         "upstreamOperation": "images.generations",
+        "adapter": "volcengine-image",
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1
@@ -783,8 +784,9 @@
         "providerModelName": "seedream-image-v5.0-pro",
         "status": "active",
         "priority": 0,
-        "upstreamProtocol": "openai",
+        "upstreamProtocol": "volcengine",
         "upstreamOperation": "images.generations",
+        "adapter": "volcengine-image",
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1

@@ -18,10 +18,11 @@ import {
 import { CURRENT_PRESET } from './preset';
 import {
   PROTOCOL_WIRE,
-  resolveModelProtocols,
+  resolveRouteWires,
   type OnboardingModelProtocol,
   type OnboardingPlan,
   type OnboardingPreset,
+  type OnboardingRouteWire,
   type PlanAction,
   type PlanItem,
 } from './types';
@@ -158,22 +159,28 @@ function planModel(
 }
 
 /**
- * 找出某个协议对应的已有路由。
+ * 找出某条路由线对应的已有路由。
  *
- * 老数据里 `upstream_operation` 可能是 `*`（通配），视为能覆盖任意协议——
+ * 老数据里 `upstream_operation` 可能是 `*`（通配），视为能覆盖任意路由——
  * 这类路由不再重复创建，保持既有行为。
  */
-export function findRouteForProtocol(
+export function findRouteForWire(
   routes: readonly AdminRouteRow[] | undefined,
-  protocol: OnboardingModelProtocol
+  wire: Pick<OnboardingRouteWire, 'upstreamOperation'>
 ): AdminRouteRow | undefined {
-  const wire = PROTOCOL_WIRE[protocol];
   return routes?.find(
     (route) =>
       route.upstream_operation === wire.upstreamOperation ||
       route.upstream_operation === '*' ||
       route.upstream_operation == null
   );
+}
+
+export function findRouteForProtocol(
+  routes: readonly AdminRouteRow[] | undefined,
+  protocol: OnboardingModelProtocol
+): AdminRouteRow | undefined {
+  return findRouteForWire(routes, { upstreamOperation: PROTOCOL_WIRE[protocol].upstreamOperation });
 }
 
 function planRoute(
@@ -185,12 +192,12 @@ function planRoute(
   const model = preset.models.find((item) => item.id === modelId);
   if (!model) return { id: modelId, action: 'skip', reasons: ['推荐清单里没有这个模型'] };
 
-  const protocols = resolveModelProtocols(model);
+  const wires = resolveRouteWires(model);
   const existingRoutes = snapshot.routes.get(modelId);
-  const missing = protocols.filter((protocol) => !findRouteForProtocol(existingRoutes, protocol));
+  const missing = wires.filter((wire) => !findRouteForWire(existingRoutes, wire));
 
   if (missing.length > 0) {
-    const labels = missing.map((protocol) => protocol).join(' / ');
+    const labels = missing.map((wire) => wire.label).join(' / ');
     return {
       id: modelId,
       action: 'create',
@@ -204,8 +211,8 @@ function planRoute(
 
   // 权重是路由池分流的核心配置：不勾「强制覆盖」也要对齐，但只改 weight，不碰定价与折扣。
   const presetWeight = model.route.weight ?? 1;
-  const weightDrift = protocols
-    .map((protocol) => findRouteForProtocol(existingRoutes, protocol))
+  const weightDrift = wires
+    .map((wire) => findRouteForWire(existingRoutes, wire))
     .filter((route): route is AdminRouteRow => route != null)
     .filter((route) => (route.weight ?? 1) !== presetWeight);
 
