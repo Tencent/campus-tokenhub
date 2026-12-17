@@ -95,13 +95,19 @@ function IconExit() {
   );
 }
 
-function IconKey() {
+function IconChevron() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-      <circle cx="5.4" cy="10.6" r="2.7" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M7.4 8.7l6-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M10.6 5.4l2 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M12 4l1.8 1.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className="shrink-0">
+      <path d="M2.6 4.4L6 7.8l3.4-3.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconLock() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+      <rect x="3.2" y="7.2" width="9.6" height="6.4" rx="1.4" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5.6 7.2V5.4a2.4 2.4 0 014.8 0v1.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -297,9 +303,12 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
 
   const nav = buildNav({ mode, isAdmin, showSetup, showSettings, adminBase, memberReady });
 
@@ -310,6 +319,32 @@ export function Sidebar({
 
   // 改密页不在导航组里，单独判一次高亮，避免停在该页时整个侧栏毫无选中项
   const passwordPageActive = pathname === '/account/password';
+
+  // 账号菜单：点击账号区域展开，点外面或按 Esc 关闭；切页后自动收起
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+
+    const onPointerDown = (event: PointerEvent): void => {
+      if (accountMenuRef.current?.contains(event.target as Node)) return;
+      setAccountMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setAccountMenuOpen(false);
+      accountTriggerRef.current?.focus();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
+    setAccountMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -407,54 +442,89 @@ export function Sidebar({
 
         <span aria-hidden className="h-px w-full bg-cream-200" />
 
-        <div className="mt-auto flex flex-col gap-1 border-t border-cream-200 pt-3">
-          <div className="flex items-center gap-2.5">
+        <div ref={accountMenuRef} className="relative mt-auto border-t border-cream-200 pt-3">
+          {/* 账号操作（改密 / 退出）收进头像+名字这一块：点击才展开上方菜单卡片，
+              悬停只做底色反馈；点卡片外或按 Esc 收起，切页自动关闭。 */}
+          <button
+            ref={accountTriggerRef}
+            type="button"
+            onClick={() => setAccountMenuOpen((value) => !value)}
+            aria-haspopup="menu"
+            aria-expanded={accountMenuOpen}
+            aria-controls="account-menu"
+            className={`flex w-full items-center gap-2.5 rounded-control px-1.5 py-1 text-left transition hover:bg-cream-100 ${
+              accountMenuOpen ? 'bg-cream-100' : ''
+            }`}
+          >
             <span
               aria-hidden
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-orange-soft text-[13px] font-semibold text-[#2557D6]"
             >
               {userName.trim().charAt(0).toUpperCase() || '?'}
             </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium leading-tight text-ink-900" title={userName}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium leading-tight text-ink-900" title={userName}>
                 {userName}
-              </div>
+              </span>
               {/* 邮箱/账号在 232px 侧栏里必然被截断：补 title，悬停能看到完整值 */}
-              <div className="mt-0.5 truncate text-[11px] leading-4 text-ink-500" title={userSub}>
+              <span className="mt-0.5 block truncate text-[11px] leading-4 text-ink-500" title={userSub}>
                 {userSub}
+              </span>
+            </span>
+            <span
+              aria-hidden
+              className={`shrink-0 text-ink-400 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`}
+            >
+              <IconChevron />
+            </span>
+          </button>
+
+          {accountMenuOpen ? (
+            <div
+              id="account-menu"
+              role="menu"
+              aria-label="账号操作"
+              className="absolute bottom-full left-0 right-0 z-10 pb-2"
+            >
+              <div className="rounded-card border border-line bg-white p-1.5 shadow-pop">
+                {/* 账号密码登录的用户在网关侧有本地凭据，可以自助改密；
+                    SSO 用户的口令由学校统一认证管理，不给这个入口以免点了被接口拒绝。 */}
+                {canChangePassword ? (
+                  <>
+                    <Link
+                      // Link 会自己补 basePath，这里只能写不带前缀的路径（同导航项）
+                      href="/account/password"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setOpen(false);
+                      }}
+                      aria-current={passwordPageActive ? 'page' : undefined}
+                      className={`flex h-9 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition ${
+                        passwordPageActive
+                          ? 'bg-brand-orange-soft text-[#2557D6]'
+                          : 'text-ink-700 hover:bg-cream-100 hover:text-ink-900'
+                      }`}
+                    >
+                      <IconLock />
+                      修改密码
+                    </Link>
+                    <div aria-hidden className="my-1 h-px bg-cream-200" />
+                  </>
+                ) : null}
+                <form action={appPath('/api/auth/logout')} method="post">
+                  <button
+                    type="submit"
+                    role="menuitem"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-[13px] text-ink-700 transition hover:bg-cream-100 hover:text-ink-900"
+                  >
+                    <IconExit />
+                    退出登录
+                  </button>
+                </form>
               </div>
             </div>
-            <form action={appPath('/api/auth/logout')} method="post">
-              <button
-                type="submit"
-                aria-label="退出登录"
-                title="退出登录"
-                className="flex h-7 w-7 items-center justify-center rounded-control text-ink-500 transition hover:bg-cream-100 hover:text-ink-900"
-              >
-                <IconExit />
-              </button>
-            </form>
-          </div>
-
-          {/* 账号密码登录的用户在网关侧有本地凭据，可以自助改密；
-              SSO 用户的口令由学校统一认证管理，不给这个入口以免点了被接口拒绝。 */}
-          {canChangePassword ? (
-            <Link
-              // Link 会自己补 basePath，这里只能写不带前缀的路径（同导航项）
-              href="/account/password"
-              onClick={() => setOpen(false)}
-              aria-current={passwordPageActive ? 'page' : undefined}
-              className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition ${
-                passwordPageActive
-                  ? 'bg-brand-orange-soft text-[#2657D6]'
-                  : 'text-ink-700 hover:bg-cream-100'
-              }`}
-            >
-              <span className={`shrink-0 ${passwordPageActive ? 'text-[#2657D6]' : 'text-ink-500'}`}>
-                <IconKey />
-              </span>
-              修改密码
-            </Link>
           ) : null}
         </div>
       </aside>
