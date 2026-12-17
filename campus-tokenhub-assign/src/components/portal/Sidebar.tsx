@@ -513,10 +513,12 @@ export function Sidebar({
                   </>
                 ) : null}
                 <form action={appPath('/api/auth/logout')} method="post">
+                  {/* 不能在这里 onClick 里关菜单：会把表单从 DOM 里卸掉，
+                      浏览器随后的默认提交动作就找不到表单了（表现为点击没反应）。
+                      提交后整页跳转，菜单自然消失。 */}
                   <button
                     type="submit"
                     role="menuitem"
-                    onClick={() => setAccountMenuOpen(false)}
                     className="flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-[13px] text-ink-700 transition hover:bg-cream-100 hover:text-ink-900"
                   >
                     <IconExit />
