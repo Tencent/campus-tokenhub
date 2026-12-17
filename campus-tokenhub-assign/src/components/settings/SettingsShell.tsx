@@ -488,6 +488,7 @@ export function SettingsShell({
                 footerContact={draft['footerContact'] ?? ''}
                 brandColor={draft['brandColor'] ?? ''}
                 logoUrl={initial.logoUrl}
+                provider={draft['provider'] ?? ''}
               />
             </div>
           </div>

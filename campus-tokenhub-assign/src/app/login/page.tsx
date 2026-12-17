@@ -246,32 +246,11 @@ export default async function LoginPage({
     }
   }
 
-  // 本地账号登录：不跳转 IdP，直接渲染 SCRAM 表单
-  if (config?.auth.provider === 'local' && !authUnsafe) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-cream px-5 py-10">
-        <div className="w-full max-w-[440px] rounded-2xl border border-line bg-white p-8 shadow-sm">
-          <BrandMark size="sm" logoUrl={branding.logoUrl} brandColor={branding.brandColor} />
-          <h1 className="mt-6 text-2xl font-semibold text-ink-900">账号登录</h1>
-          <p className="mt-2 text-sm text-ink-500">{branding.schoolName}</p>
-          {message && (
-            <div
-              role="status"
-              className="mt-5 rounded-xl border border-brand-orange/25 bg-brand-orange-soft px-3.5 py-2.5 text-[13px] text-[#1E48B8]"
-            >
-              {message}
-            </div>
-          )}
-          <div className="mt-6">
-            <PasswordLoginForm next={target} />
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  // 登录方式三选一：引导期账号密码 / 学校 SSO / 尚未配置。
-  // 三者互斥，页面只渲染其中一种——关闭态不能露出任何账号密码痕迹。
+  // 登录方式三选一：账号密码 / 引导期账号密码 / 学校 SSO / 尚未配置。
+  // 账号密码登录（provider=local）与 SSO 共用同一张登录页：同一套品牌叙事、标题/副标题、
+  // 页脚与主题色（首页配置里的「登录页」这一组字段对两种方式都生效），
+  // 只是右栏换成账号口令表单，按钮文案是「登录」。
+  const localProvider = !authUnsafe && config?.auth.provider === 'local';
   const passwordState = config ? passwordLoginState(config) : 'unconfigured';
   const ssoConfigured = config ? isSsoConfigured(config.auth) : false;
   // 服务端刚判定「已关闭」时，不能再按本副本的旧快照把表单渲染出来：
@@ -338,7 +317,9 @@ export default async function LoginPage({
 
         <div className="relative flex items-center justify-between border-t border-line pt-6">
           <span className="text-xs text-ink-500">MaaS工作台 · 2026</span>
-          <span className="text-xs text-ink-500">校内统一部署 · 支持统一身份登录</span>
+          <span className="text-xs text-ink-500">
+            {localProvider ? '校内统一部署 · 账号密码登录' : '校内统一部署 · 支持统一身份登录'}
+          </span>
         </div>
       </section>
 
@@ -362,36 +343,44 @@ export default async function LoginPage({
           <div className="rounded-card border border-line bg-white p-6 shadow-pop lg:bg-cream lg:p-8">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-brand-link">
               <span aria-hidden className="h-[5px] w-[5px] rounded-full bg-brand-orange" />
-              {passwordMode
-                ? ssoConfigured
-                  ? '学校统一身份认证 SSO'
-                  : '部署管理员入口 · 引导配置'
-                : unconfiguredMode
-                  ? passwordState === 'disabled_by_switch'
-                    ? '登录方式已关闭'
-                    : '登录方式未配置'
-                  : '学校统一身份认证 SSO'}
+              {localProvider
+                ? '账号密码登录'
+                : passwordMode
+                  ? ssoConfigured
+                    ? '学校统一身份认证 SSO'
+                    : '部署管理员入口 · 引导配置'
+                  : unconfiguredMode
+                    ? passwordState === 'disabled_by_switch'
+                      ? '登录方式已关闭'
+                      : '登录方式未配置'
+                    : '学校统一身份认证 SSO'}
             </span>
 
             <h2 className="mt-3 text-[26px] font-semibold leading-9 tracking-tight text-ink-900 lg:text-[28px]">
               {branding.loginTitle}
             </h2>
             <p className="mt-3 text-[13.5px] leading-[22px] text-ink-700">
-              {passwordMode
-                ? ssoConfigured
-                  ? '已对接学校统一身份认证；下方保留部署管理员入口，仅在统一认证不可用时使用。'
-                  : '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「通道状态」改为关闭。'
-                : unconfiguredMode
-                  ? passwordState === 'disabled_by_switch'
-                    ? '部署管理员通道已被部署人员关闭，学校统一认证也还没对接完成。'
-                    : '当前没有可用的登录方式，需要部署人员先完成配置。'
-                  : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
+              {localProvider
+                ? branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'
+                : passwordMode
+                  ? ssoConfigured
+                    ? '已对接学校统一身份认证；下方保留部署管理员入口，仅在统一认证不可用时使用。'
+                    : '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「通道状态」改为关闭。'
+                  : unconfiguredMode
+                    ? passwordState === 'disabled_by_switch'
+                      ? '部署管理员通道已被部署人员关闭，学校统一认证也还没对接完成。'
+                      : '当前没有可用的登录方式，需要部署人员先完成配置。'
+                    : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
             </p>
 
             {message && (
               <div
-                role="alert"
-                className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-700"
+                role={error === 'password_changed' ? 'status' : 'alert'}
+                className={`mt-5 rounded-xl border px-3.5 py-2.5 text-[13px] ${
+                  error === 'password_changed'
+                    ? 'border-brand-orange/25 bg-brand-orange-soft text-[#1E48B8]'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
               >
                 {message}
               </div>
@@ -414,7 +403,16 @@ export default async function LoginPage({
               </div>
             )}
 
-            {authUnsafe ? (
+            {localProvider ? (
+              <>
+                <div className="mt-6">
+                  <PasswordLoginForm next={target} />
+                </div>
+                <p className="mt-4 text-center text-[12px] leading-5 text-ink-500">
+                  账号与初始口令由学校管理员开设，忘记口令请联系管理员重置
+                </p>
+              </>
+            ) : authUnsafe ? (
               // 守卫已拒绝签发会话：不再给出会绕回来的登录入口，只提示去设置页修正
               <div
                 aria-disabled="true"
@@ -547,11 +545,13 @@ export default async function LoginPage({
               <span aria-hidden className="mt-[2px] shrink-0">
                 <KeyGlyph />
               </span>
-              {passwordMode
-                ? '该账号仅用于完成 SSO 对接，不会在网关开通个人密钥空间'
-                : unconfiguredMode
-                  ? '配置完成后，师生用校内账号即可登录'
-                  : '首次登录自动开通个人密钥空间，可在「密钥」中查看'}
+              {localProvider
+                ? '首次登录自动开通个人密钥空间，可在「密钥」中查看'
+                : passwordMode
+                  ? '该账号仅用于完成 SSO 对接，不会在网关开通个人密钥空间'
+                  : unconfiguredMode
+                    ? '配置完成后，师生用校内账号即可登录'
+                    : '首次登录自动开通个人密钥空间，可在「密钥」中查看'}
             </p>
           </div>
 

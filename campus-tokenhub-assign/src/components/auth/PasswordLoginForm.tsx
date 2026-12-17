@@ -93,21 +93,23 @@ export function PasswordLoginForm({ next }: Props) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div>
-        <label htmlFor="local-username" className="mb-1.5 block text-sm font-medium text-ink-900">
+        <label htmlFor="local-username" className="mb-1.5 block text-[13px] font-medium text-ink-900">
           账号
         </label>
         <input
           id="local-username"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           value={username}
           onChange={(event) => setUsername(event.target.value)}
-          className="h-11 w-full rounded-[10px] border border-line bg-white px-3 text-sm text-ink-900 outline-none focus:border-brand-link"
+          className="h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition placeholder:text-ink-400 focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
           placeholder="学号 / 工号"
           required
         />
       </div>
       <div>
-        <label htmlFor="local-password" className="mb-1.5 block text-sm font-medium text-ink-900">
+        <label htmlFor="local-password" className="mb-1.5 block text-[13px] font-medium text-ink-900">
           口令
         </label>
         <input
@@ -116,20 +118,23 @@ export function PasswordLoginForm({ next }: Props) {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="h-11 w-full rounded-[10px] border border-line bg-white px-3 text-sm text-ink-900 outline-none focus:border-brand-link"
+          className="h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition placeholder:text-ink-400 focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
           placeholder="请输入口令"
           required
         />
       </div>
       {error ? (
-        <p role="alert" className="rounded-[8px] bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-control border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-rose-700"
+        >
           {error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={!ready || loading}
-        className="h-11 w-full rounded-[10px] bg-brand-orange text-sm font-semibold text-white disabled:opacity-60"
+        className="flex h-[54px] w-full items-center justify-center rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
       >
         {loading ? '登录中…' : '登录'}
       </button>

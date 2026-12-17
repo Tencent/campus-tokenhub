@@ -26,6 +26,8 @@ export type LoginPreviewProps = {
   footerContact: string;
   brandColor: string;
   logoUrl: string;
+  /** 当前草稿里的登录方式：local 时预览账号密码表单，其余按 SSO 预览 */
+  provider?: string;
 };
 
 function text(value: string): string {
@@ -39,12 +41,14 @@ export function LoginPreview({
   footerContact,
   brandColor,
   logoUrl,
+  provider = '',
 }: LoginPreviewProps) {
   const name = text(schoolName) || DEFAULT_SCHOOL_NAME;
   const title = text(loginTitle) || DEFAULT_LOGIN_TITLE;
   const subtitle = text(loginSubtitle);
   const footer = text(footerContact);
   const color = HEX_COLOR.test(text(brandColor)) ? text(brandColor) : DEFAULT_BRAND_COLOR;
+  const isPassword = provider === 'local';
 
   return (
     <section
@@ -115,7 +119,7 @@ export function LoginPreview({
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: color }}
               />
-              学校统一身份认证 SSO
+              {isPassword ? '账号密码登录' : '学校统一身份认证 SSO'}
             </span>
 
             <p className="text-[20px] font-semibold leading-7 tracking-tight text-ink-900">
@@ -125,17 +129,43 @@ export function LoginPreview({
               {subtitle || '用校内账号直接登录，不用再注册一个新账号'}
             </p>
 
-            <button
-              type="button"
-              disabled
-              className="mt-1 flex h-9 w-full items-center justify-center rounded-control text-[12px] font-semibold text-white"
-              style={{ backgroundColor: color }}
-            >
-              使用学校账号登录
-            </button>
-            <p className="text-center text-[10px] leading-4 text-ink-500">
-              将跳转至学校统一身份认证页面
-            </p>
+            {isPassword ? (
+              <>
+                <div className="space-y-2">
+                  <div className="flex h-9 items-center rounded-control border border-line bg-white px-2.5 text-[11px] text-ink-400">
+                    学号 / 工号
+                  </div>
+                  <div className="flex h-9 items-center rounded-control border border-line bg-white px-2.5 text-[11px] text-ink-400">
+                    口令
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-1 flex h-9 w-full items-center justify-center rounded-control text-[12px] font-semibold text-white"
+                  style={{ backgroundColor: color }}
+                >
+                  登录
+                </button>
+                <p className="text-center text-[10px] leading-4 text-ink-500">
+                  账号与初始口令由学校管理员开设
+                </p>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-1 flex h-9 w-full items-center justify-center rounded-control text-[12px] font-semibold text-white"
+                  style={{ backgroundColor: color }}
+                >
+                  使用学校账号登录
+                </button>
+                <p className="text-center text-[10px] leading-4 text-ink-500">
+                  将跳转至学校统一身份认证页面
+                </p>
+              </>
+            )}
 
             <hr className="h-px border-0 bg-cream-200" />
             <p className="text-[10px] leading-4 text-ink-700">
