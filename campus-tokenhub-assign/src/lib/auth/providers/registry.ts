@@ -7,11 +7,12 @@
 
 import { getConfig, type AppConfig } from '@/lib/config';
 import { assertAuthSafe } from '@/lib/config/auth-validate';
+import { isSsoMethod, ssoMethodsOf } from '@/lib/auth/login-methods';
 import { oauth2Adapter } from './oauth2';
 import { casAdapter } from './cas';
 import { wecomAdapter } from './wecom';
 import { localAdapter } from './local';
-import type { AuthAdapter } from './types';
+import { AuthFlowError, type AuthAdapter } from './types';
 
 const ADAPTERS: Record<AppConfig['auth']['provider'], AuthAdapter> = {
   oauth2: oauth2Adapter,
@@ -20,10 +21,28 @@ const ADAPTERS: Record<AppConfig['auth']['provider'], AuthAdapter> = {
   local: localAdapter,
 };
 
-export function getAuthAdapter(cfg: AppConfig = getConfig()): AuthAdapter {
+/**
+ * 取某个协议对应的适配器。
+ *
+ * 多种 SSO 协议可以同时启用，因此调用方要指明本次走哪一种：
+ * - `method` 省略时取第一种已启用的 SSO（只开账号密码时给 local 适配器）；
+ * - `method` 指定时必须是**已启用**的 SSO 协议，否则抛 `method_unavailable`——
+ *   发起登录与回调都靠它挡住「拿一个没启用的协议去跳转 / 收尾」。
+ */
+export function getAuthAdapter(
+  cfg: AppConfig = getConfig(),
+  method?: string | null
+): AuthAdapter {
   // 认证决策汇聚点守卫：默认参数与显式传入的 cfg 都必须先校验（安全红线）
   assertAuthSafe(cfg.auth, process.env.NODE_ENV ?? '');
-  return ADAPTERS[cfg.auth.provider];
+  const enabled = ssoMethodsOf(cfg.auth.loginMethods);
+  if (method) {
+    if (!isSsoMethod(method) || !enabled.includes(method)) {
+      throw new AuthFlowError('method_unavailable', `登录方式 ${method} 当前未启用`);
+    }
+    return ADAPTERS[method];
+  }
+  return ADAPTERS[enabled[0] ?? 'local'];
 }
 
 /**

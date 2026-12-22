@@ -36,11 +36,15 @@ type TxCookieResponse = {
 
 function setConfig(overrides: {
   provider?: string;
+  loginMethods?: string[];
   wecom?: Partial<Record<'corpId' | 'agentId' | 'secret' | 'scope', string>>;
 } = {}): void {
+  const provider = overrides.provider ?? 'wecom';
   mocks.getConfig.mockReturnValue({
     auth: {
-      provider: overrides.provider ?? 'wecom',
+      provider,
+      // 登录方式可多选：默认只启用当前协议，测试可显式给集合
+      loginMethods: overrides.loginMethods ?? [provider],
       sessionSecret: SECRET,
       cookieSecure: true,
       wecom: {
@@ -100,6 +104,51 @@ beforeEach(() => {
 describe('GET /api/auth/wecom/qr', () => {
   it('当前协议不是 wecom 时返回 400，不生成事务', async () => {
     setConfig({ provider: 'oauth2' });
+    const GET = await loadGet();
+
+    const response = await GET(makeRequest('', { origin: 'https://portal.test' }));
+
+    expect(response.status).toBe(400);
+    expect(await readBody(response)).toEqual({ error: 'auth_unsafe' });
+    expect(mocks.createOidcTx).not.toHaveBeenCalled();
+    expectNoTxCookie(response);
+  });
+
+  it('只启用账号密码登录时同样返回 400', async () => {
+    setConfig({ provider: 'local', loginMethods: ['local'] });
+    const GET = await loadGet();
+
+    const response = await GET(makeRequest('', { origin: 'https://portal.test' }));
+
+    expect(response.status).toBe(400);
+    expect(await readBody(response)).toEqual({ error: 'auth_unsafe' });
+    expect(mocks.createOidcTx).not.toHaveBeenCalled();
+    expectNoTxCookie(response);
+  });
+
+  it('企微与账号密码并存时扫码仍可用', async () => {
+    setConfig({ provider: 'wecom', loginMethods: ['wecom', 'local'] });
+    const GET = await loadGet();
+
+    const response = await GET(makeRequest('', { origin: 'https://portal.test' }));
+
+    expectQrAvailable(response);
+    expect(mocks.createOidcTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('企微与其它 SSO 协议并存时扫码仍可用，事务里记下本次是企微', async () => {
+    setConfig({ provider: 'oauth2', loginMethods: ['oauth2', 'wecom'] });
+    const GET = await loadGet();
+
+    const response = await GET(makeRequest('', { origin: 'https://portal.test' }));
+
+    expectQrAvailable(response);
+    // 回调靠事务里签名的协议选适配器：必须是 wecom，不能被并存的 oauth2 顶掉
+    expect(mocks.signOidcTx.mock.calls[0][0]).toMatchObject({ method: 'wecom' });
+  });
+
+  it('企微未启用（即使它是 provider 单值）时返回 400', async () => {
+    setConfig({ provider: 'wecom', loginMethods: ['oauth2', 'local'] });
     const GET = await loadGet();
 
     const response = await GET(makeRequest('', { origin: 'https://portal.test' }));

@@ -83,6 +83,24 @@ describe('oidc_tx 签名 Cookie', () => {
     });
   });
 
+  it('本次走的协议随事务签名并原样取回（多协议并存时回调靠它选适配器）', async () => {
+    const tx = await createOidcTx('/overview');
+    for (const method of ['oauth2', 'cas', 'wecom']) {
+      const token = await signOidcTx({ ...tx, method }, TX_SECRET);
+      const restored = await verifyOidcTx(token, TX_SECRET);
+      expect(restored?.method, method).toBe(method);
+    }
+  });
+
+  it('非 SSO 协议值一律丢弃：不能靠事务把回调引到账号密码适配器上', async () => {
+    const tx = await createOidcTx('/overview');
+    for (const method of ['local', 'wechat', '']) {
+      const token = await signOidcTx({ ...tx, method }, TX_SECRET);
+      const restored = await verifyOidcTx(token, TX_SECRET);
+      expect(restored?.method, method).toBeUndefined();
+    }
+  });
+
   it('换密钥或被篡改时返回 null（视为过期）', async () => {
     const tx = await createOidcTx('/overview');
     const token = await signOidcTx(tx, TX_SECRET);

@@ -19,10 +19,16 @@
 -- 部署前把下面几项填成学校的实际值。留空 = 不写入，保持数据库原值
 --（首次部署即视为「未对接」，用引导账号登录后在设置页补）。
 --
--- 登录方式：oauth2 / cas / wecom（企业微信自建应用）
+-- 登录方式可以多选：
+--   * 统一身份认证协议 oauth2 / cas / wecom（企业微信自建应用）可以同时启用多种；
+--   * 「账号密码」写作 local，可与上面任一种并存，也可单独启用。
+-- 本种子只写一种统一身份认证协议（下面 school_auth_provider 填一个），
+-- 要同时启用多种协议，部署后到「设置 → 登录认证」勾选。
 \set school_auth_provider 'oauth2'
+-- 填 local 表示同时启用「账号密码」登录（网关师生账号）；留空表示不启用
+\set school_password_login ''
 
--- ---- OAuth2（provider=oauth2 时生效）----
+-- ---- OAuth2（启用 oauth2 时生效）----
 -- 三个地址由学校 IdP 提供；client_id 是应用编号
 \set school_oauth2_authorization_endpoint ''
 \set school_oauth2_token_endpoint ''
@@ -33,12 +39,12 @@
 \set school_oauth2_token_auth_method ''
 \set school_oauth2_user_info_token_carrier ''
 
--- ---- CAS（provider=cas 时生效）----
+-- ---- CAS（启用 cas 时生效）----
 -- 注意：CAS 的 service 参数是回调地址，必须在 CAS Server 白名单里登记该域名
 \set school_cas_login_url ''
 \set school_cas_ticket_validate_url ''
 
--- ---- 企业微信（provider=wecom 时生效）----
+-- ---- 企业微信（启用 wecom 时生效）----
 -- CorpID / AgentID 从企微管理后台「我的企业 / 应用详情页」获取；scope 留空则用默认值 snsapi_base
 -- Secret 不写在这里：只能到「设置 → 登录认证」填一次，由门户进程加密落库。
 \set school_wecom_corp_id ''
@@ -55,7 +61,9 @@
 --   2. 不写 client_secret：密文由门户进程用 SESSION_SECRET（或 CONFIG_ENCRYPTION_KEY）
 --      派生密钥加解密，SQL 里写不出可解密的密文。密钥只能在部署后到
 --      「设置 → 登录认证」填一次（加密落库），不经过命令行、不进入本文件。
---   3. provider 只接受 oauth2 / cas / wecom，其它值按未配置处理，避免带着非法协议启动。
+--   3. 登录方式只接受 oauth2 / cas / wecom / local，其它值按未配置处理，
+--      避免带着非法协议启动。本脚本只从 school_auth_provider 写一种统一身份认证协议，
+--      多种协议并存需到「设置 → 登录认证」配置。
 
 SELECT to_regclass('portal.login_config') IS NOT NULL AS has_login_config \gset
 
@@ -68,6 +76,22 @@ UPDATE portal.login_config SET
   provider = COALESCE(provider,
     CASE WHEN :'school_auth_provider' IN ('oauth2', 'cas', 'wecom')
          THEN :'school_auth_provider' ELSE NULL END),
+
+  -- 登录方式集合：只在「集合与旧的单值都还是空」时按种子补写。
+  -- 集合优先于旧的 provider 单值，因此只要库里已有任一方式，就绝不能覆盖，
+  -- 否则会把运维在设置页选过的协议改回种子默认值。
+  login_methods = CASE
+    WHEN login_methods IS NULL AND provider IS NULL THEN (
+      SELECT array_agg(method ORDER BY ord)
+      FROM unnest(ARRAY[
+        CASE WHEN :'school_auth_provider' IN ('oauth2', 'cas', 'wecom')
+             THEN :'school_auth_provider' END,
+        CASE WHEN :'school_password_login' = 'local' THEN 'local' END
+      ]) WITH ORDINALITY AS t(method, ord)
+      WHERE method IS NOT NULL
+    )
+    ELSE login_methods
+  END,
 
   oauth2_authorization_endpoint = COALESCE(oauth2_authorization_endpoint,
     NULLIF(:'school_oauth2_authorization_endpoint', '')),
@@ -101,6 +125,7 @@ WHERE singleton;
 
 \echo '[seed] 登录配置已写入（仅补空缺）：'
 SELECT provider,
+       COALESCE(login_methods::text, '(未配置)')            AS login_methods,
        COALESCE(oauth2_client_id, '(未配置)')              AS client_id,
        COALESCE(oauth2_authorization_endpoint, '(未配置)') AS authorization_endpoint,
        COALESCE(cas_login_url, '(未配置)')                 AS cas_login_url,

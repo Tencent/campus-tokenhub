@@ -25,6 +25,7 @@ const ERROR_TEXT = new Map<string, string>([
   ['ticket_invalid', '统一认证票据校验失败，请重新登录。'],
   ['token_missing', '统一认证回调缺少登录凭证，请重新登录。'],
   ['login_start_failed', '发起登录失败，请稍后重试。'],
+  ['method_unavailable', '该登录方式当前不可用，请回到登录页重新选择。'],
   ['auth_unsafe', '登录认证配置无效，请在设置页修正登录方式与参数。'],
   // 引导期账号密码登录：关闭后统一提示改用学校认证，不透露账号是否存在
   ['password_invalid', '账号或密码不正确，请重试。'],

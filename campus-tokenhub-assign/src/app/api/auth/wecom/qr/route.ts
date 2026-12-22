@@ -6,6 +6,7 @@
  */
 import { NextResponse } from 'next/server';
 import { authCallbackUrl, readAdminLoginTarget, sanitizeNextPath } from '@/lib/auth/login';
+import { ssoMethodsOf } from '@/lib/auth/login-methods';
 import { getConfig } from '@/lib/config';
 import { buildOidcTxCookie, createOidcTx, signOidcTx } from '@/lib/auth/providers/oidc';
 
@@ -54,7 +55,8 @@ function requestOrigin(request: Request, callbackOrigin: URL): string | null {
 
 export async function GET(request: Request): Promise<NextResponse> {
   const cfg = getConfig();
-  if (cfg.auth.provider !== 'wecom') {
+  // 多种协议可以同时启用：只要企微在已启用集合里就能扫码（不必是唯一协议）
+  if (!ssoMethodsOf(cfg.auth.loginMethods).includes('wecom')) {
     return errorResponse('auth_unsafe');
   }
 
@@ -82,6 +84,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     ? defaultNext
     : sanitizeNextPath(url.searchParams.get('next'), defaultNext);
   const tx = await createOidcTx(next);
+  // 扫码面板成功后回到统一回调：事务里必须记下「本次是企微」，回调才用企微适配器收尾
+  tx.method = 'wecom';
   if (adminTarget) {
     tx.dest = adminTarget.dest;
     tx.adminNext = adminTarget.adminNext;

@@ -15,7 +15,8 @@ const captured = vi.hoisted(() => ({
   shellCount: 0,
   pathname: '/members/review',
   cookie: 'portal_mode=member',
-  provider: 'local',
+  /** 本次会话的登录方式：账号密码登录为 'local'，部署管理员为 'password'，SSO 会话不带该字段 */
+  loginMethod: 'local' as 'password' | 'local' | undefined,
   sub: '100051:10131002',
   getUser: vi.fn(async () => ({ status: 'active', user_type: 'teacher' })),
 }));
@@ -43,6 +44,7 @@ vi.mock('@/lib/auth/current', () => ({
     email: 'teacher@school.edu',
     name: '张三',
     octafuse_user_id: 'gw-1',
+    ...(captured.loginMethod ? { login_method: captured.loginMethod } : {}),
   }),
 }));
 
@@ -53,7 +55,7 @@ vi.mock('@/lib/onboarding/access', () => ({ canAccessSetup: async () => true }))
 vi.mock('@/lib/config', () => ({
   getConfig: () => ({
     modes: { assignEnabled: true, memberEnabled: true, defaultMode: 'assign' },
-    auth: { provider: captured.provider },
+    auth: { provider: 'local', loginMethods: ['local'] },
     portal: { adminPublicBaseUrl: '' },
   }),
 }));
@@ -135,7 +137,7 @@ describe('门户壳层 layout', () => {
 
   it('账号密码登录的本地账号展示改密入口', async () => {
     captured.pathname = '/overview';
-    captured.provider = 'local';
+    captured.loginMethod = 'local';
     captured.sub = 'school:2024001';
 
     await renderLayout();
@@ -145,16 +147,27 @@ describe('门户壳层 layout', () => {
 
   it('SSO 会话与切换到 SSO 后的旧本地会话都不展示改密入口', async () => {
     captured.pathname = '/overview';
-    captured.provider = 'oauth2';
+    // SSO 会话不带 login_method：即使学校也开了账号密码方式，门户里也没有本地口令可改
+    captured.loginMethod = undefined;
     captured.sub = 'school:2024001';
 
     await renderLayout();
     expect(captured.shell?.canChangePassword).toBe(false);
 
-    captured.provider = 'local';
+    captured.loginMethod = 'local';
     captured.sub = '100051:10131002';
 
     await renderLayout();
+    expect(captured.shell?.canChangePassword).toBe(false);
+  });
+
+  it('部署管理员引导会话不放改密入口（凭据来自 env）', async () => {
+    captured.pathname = '/overview';
+    captured.loginMethod = 'password';
+    captured.sub = 'local:admin';
+
+    await renderLayout();
+
     expect(captured.shell?.canChangePassword).toBe(false);
   });
 });

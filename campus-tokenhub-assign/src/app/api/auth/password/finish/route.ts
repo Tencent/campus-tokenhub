@@ -3,6 +3,9 @@ import { assertSameOrigin } from '@/lib/api/guard';
 import { GatewayError } from '@/lib/gateway/client';
 import { finishLocalAuth } from '@/lib/gateway/local-auth';
 import { finishBootstrapScram, isBootstrapState } from '@/lib/auth/bootstrap-scram';
+import { canUsePasswordLogin } from '@/lib/auth/local-admin';
+import { hasPasswordMethod } from '@/lib/auth/login-methods';
+import { refreshConfigOverlay } from '@/lib/config/overlay';
 import {
   PasswordRateLimitError,
   assertPasswordLoginAllowed,
@@ -41,8 +44,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ success: false, message: 'state, client_final and proof are required' }, { status: 400 });
     }
 
-    if (isBootstrapState(state)) {
-      const bootstrap = await finishBootstrapScram({ state, clientFinal, proof });
+    // 登录是安全决策点：先强制重读一次配置，避免拿 30 秒 TTL 的旧快照放行已关闭的入口
+    await refreshConfigOverlay();
+    const cfg = getConfig();
+    const bootstrap = isBootstrapState(state);
+    // 两类账号各看各的开关：部署管理员看「通道状态」，师生账号看登录方式是否勾选账号密码
+    const allowed = bootstrap
+      ? canUsePasswordLogin(cfg)
+      : hasPasswordMethod(cfg.auth.loginMethods);
+    if (!allowed) {
+      return NextResponse.json(
+        { success: false, message: '账号密码登录已关闭' },
+        { status: 403 }
+      );
+    }
+
+    if (bootstrap) {
+      const result = await finishBootstrapScram({ state, clientFinal, proof });
       const target = sanitizeNextPath(
         typeof body.next === 'string' ? body.next : '',
         '/overview'
@@ -52,9 +70,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // 不开户就会一登录就停在「账号正在开通中」，每次都要手点「重试开通」。
       // 开户失败仍然签发会话（null 走既有降级路径），登录不能被网关波动拦住。
       const identity = {
-        sub: `local:${bootstrap.username}`,
-        email: `${bootstrap.username}@local`,
-        name: bootstrap.username,
+        sub: `local:${result.username}`,
+        email: `${result.username}@local`,
+        name: result.username,
       };
       const { octafuseUserId, gatewayName } = await provisionSafely(identity, provisionUser);
       const token = await signSession({
@@ -63,6 +81,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         name: gatewayName || identity.name,
         octafuseUserId,
         admin: true,
+        // 必须打标记：运维把「通道状态」置 off 后，这个会话要在请求期立即失效
+        loginMethod: 'password',
         sid,
       });
       const cookie = buildSessionCookie(token);
@@ -73,7 +93,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
       response.cookies.set(cookie.name, cookie.value, cookie.options);
       clearLegacyRootSessionCookie(response, cookie);
-      const cfg = getConfig();
       const mode = resolveLoginModePreference({
         next: target,
         cookie: request.headers.get('cookie'),
@@ -104,7 +123,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         octafuseUserId: data.user.id,
         name: data.user.name,
       }),
-      { pwdChangeRequired: data.user.mustChangePassword, sid }
+      // 打标记：管理员取消勾选「账号密码」后，这个会话要在请求期立即失效
+      { pwdChangeRequired: data.user.mustChangePassword, sid, loginMethod: 'local' }
     );
     const cookie = buildSessionCookie(token);
     const response = NextResponse.json({
@@ -115,7 +135,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     response.cookies.set(cookie.name, cookie.value, cookie.options);
     clearLegacyRootSessionCookie(response, cookie);
 
-    const cfg = getConfig();
     const mode = resolveLoginModePreference({
       next: target,
       cookie: request.headers.get('cookie'),

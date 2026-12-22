@@ -3,15 +3,17 @@
 /**
  * 设置页「登录认证」分组。
  *
- * 顺序：部署管理员通道 → 用户登录方式（大按钮选择）→ 方式参数 → 登录限制。
+ * 顺序：部署管理员通道 → 用户登录方式（多选）→ 方式参数 → 登录限制。
  * 部署管理员放最前：先有能登进来的入口，才谈得上配用户的登录方式。
- * 先选用户登录方式，下面只显示该方式需要的标准协议参数；
+ * 登录方式是多选：统一身份认证的每种协议（OAuth2 / CAS / 企业微信）都可以同时启用，
+ * 「账号密码」也可以与它们并存；下面按已选方式逐个显示各自需要的标准协议参数；
  * OAuth2 额外支持「字段映射」：把 userinfo 里任意字段（支持 `data.user_id` 级联）
  * 映射到门户身份，不写死厂商 claim 名；
- * 最后是通用「登录限制」：开关 + 条件列表，条件之间是「且」，两种协议共用。
+ * 最后是通用「登录限制」：开关 + 条件列表，条件之间是「且」，各方式共用。
  * 密钥输入框留空表示不修改；保存由外壳统一提交。
  */
 
+import { Fragment } from 'react';
 import {
   FIELDS,
   RESTRICT_FIELD_NAMES,
@@ -22,6 +24,12 @@ import {
 import type { SettingsPayload } from '@/lib/config/settings-view';
 import type { PasswordLoginState } from '@/lib/auth/local-admin';
 import { PASSWORD_LOGIN_RISK_NOTICE } from '@/lib/auth/password-login-notice';
+import {
+  LOGIN_METHODS,
+  hasPasswordMethod,
+  normalizeLoginMethods,
+  ssoMethodsOf,
+} from '@/lib/auth/login-methods';
 import { FieldRow, NumberInput, SecretInput, SelectInput, TextInput, Toggle, FIELD_INPUT_CLASS } from './fields';
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -151,14 +159,42 @@ export type LoginAuthTabProps = {
 };
 
 /** 当前生效的登录方式说明：解释「登录页为什么长这样」，避免运维误判 */
-function LoginModeNotice({ state, provider }: { state: LoginAuthState; provider: string }) {
-  // 选了「账号密码」时，账号密码表单就是正式登录入口，不能再按「救急通道」的口径描述
-  if (provider === 'local') {
+function LoginModeNotice({
+  state,
+  ssoMethods,
+  passwordMethod,
+}: {
+  state: LoginAuthState;
+  ssoMethods: readonly string[];
+  passwordMethod: boolean;
+}) {
+  // 账号密码本身就是正式入口时，不能再按「救急通道」的口径描述
+  if (passwordMethod && ssoMethods.length === 0) {
     return (
       <div className="rounded-card border border-line bg-white px-4 py-3 text-[13px] leading-relaxed text-ink-700">
         <span className="font-medium">登录方式</span>
         <span className="mx-1.5 text-ink-300">|</span>
         账号密码登录 · 登录页直接显示账号密码表单，不跳转学校统一认证
+      </div>
+    );
+  }
+
+  // 统一认证与账号密码并存：登录页会并列给出各入口
+  if (passwordMethod && ssoMethods.length > 0) {
+    const text = state.ssoConfigured
+      ? '统一身份认证与账号密码均已启用 · 登录页各入口都会显示'
+      : '已启用统一身份认证与账号密码，但统一认证参数尚未配齐 · 登录页暂时只显示账号密码表单';
+    return (
+      <div
+        className={`rounded-card border px-4 py-3 text-[13px] leading-relaxed ${
+          state.ssoConfigured
+            ? 'border-line bg-white text-ink-700'
+            : 'border-amber-200 bg-amber-50 text-amber-800'
+        }`}
+      >
+        <span className="font-medium">当前登录状态</span>
+        <span className="mx-1.5 text-ink-300">|</span>
+        {text}
       </div>
     );
   }
@@ -206,14 +242,31 @@ export function LoginAuthTab({
   onBlur,
   onClearSecret,
 }: LoginAuthTabProps) {
-  const provider = draft.provider || 'oauth2';
-  const providerOptions = (FIELDS.provider.enumValues ?? ['oauth2', 'cas']).map(
-    (value) => ({ value, label: PROVIDER_LABELS[value] ?? value })
-  );
+  // 登录方式是集合：草稿里以逗号分隔字符串承载（与其它数组字段同一口径）
+  const methods = normalizeLoginMethods(draft.loginMethods ?? '');
+  const ssoMethods = ssoMethodsOf(methods);
+  const passwordMethod = hasPasswordMethod(methods);
+  const providerOptions = LOGIN_METHODS.map((value) => ({
+    value,
+    label: PROVIDER_LABELS[value] ?? value,
+  }));
   const restrictEnabled = (draft.restrictEnabled ?? 'false') !== 'false';
   const conditions = parseConditions(draft.restrictConditions);
   const setConditions = (next: RestrictCondition[]) =>
     onChange('restrictConditions', JSON.stringify(next));
+
+  /**
+   * 勾选 / 取消一种登录方式。
+   *
+   * 方式之间不再互斥：统一身份认证的每种协议可以同时启用（登录页按协议各给一个入口），
+   * 账号密码也可以与它们并存。只有最后一个方式不允许取消：留空等于全站无人可登录。
+   */
+  const toggleMethod = (value: string) => {
+    const checked = (methods as readonly string[]).includes(value);
+    if (checked && methods.length === 1) return;
+    const next = checked ? methods.filter((item) => item !== value) : [...methods, value];
+    onChange('loginMethods', next.join(','));
+  };
 
   const updateCondition = (index: number, patch: Partial<RestrictCondition>) => {
     setConditions(conditions.map((item, i) => (i === index ? { ...item, ...patch } : item)));
@@ -269,16 +322,21 @@ export function LoginAuthTab({
     );
   }
 
-  const hint =
-    provider === 'cas'
+  /** 每种协议参数区顶部的一句话说明 */
+  const protocolHint = (method: string): string =>
+    method === 'cas'
       ? '直接对接学校 CAS Server：认证 URL 负责跳转，Ticket 校验 URL 负责服务端验票。'
-      : provider === 'wecom'
+      : method === 'wecom'
         ? '企业微信自建应用：企微客户端内用网页授权；PC 浏览器在登录页内嵌官方扫码组件。'
         : '标准 OAuth2 授权码流程：授权 → 回调 code → token 端点换 token → 用户信息端点读身份。';
 
   return (
     <div className="max-w-2xl space-y-5">
-      <LoginModeNotice state={loginState} provider={provider} />
+      <LoginModeNotice
+        state={loginState}
+        ssoMethods={ssoMethods}
+        passwordMethod={passwordMethod}
+      />
 
       {/* 部署管理员通道：和下面「登录方式」是两套独立的东西，用卡片 + 角标把它隔开。
           放在最上面是因为「先有能登进来的入口，才谈得上配登录方式」；
@@ -321,57 +379,65 @@ export function LoginAuthTab({
         )}
       </div>
 
-      {/* 这一整块的标题：用户（师生）在登录页用哪种方式进来。
-          用大按钮直接选，避免藏在下拉里看不全；选完下面才显示该方式需要的参数。 */}
+      {/* 这一整块的标题：用户（师生）在登录页用哪些方式进来。
+          用复选框直接多选，选完下面按方式逐个显示各自需要的参数。 */}
       <div className="space-y-3 border-t border-line pt-4">
         <div>
           <h3 className="text-base font-semibold text-ink-900">用户登录方式</h3>
           <p className="mt-1 text-xs leading-relaxed text-ink-500">
-            师生在登录页用哪种方式进来；选完后，下面只显示该方式需要的参数。
+            师生在登录页可以用哪些方式进来，可以多选：统一身份认证（OAuth2 / CAS /
+            企业微信）与「账号密码」都可以同时启用，登录页会按方式并列给出入口。
+            至少要保留一种。选完后，下面只显示已选方式需要的参数。
           </p>
         </div>
-        <div role="radiogroup" aria-label="用户登录方式" className="grid gap-2 sm:grid-cols-2">
+        <div role="group" aria-label="用户登录方式" className="grid gap-2 sm:grid-cols-2">
           {providerOptions.map((option) => {
-            const checked = option.value === provider;
+            const checked = methods.includes(option.value);
+            // 最后一个方式不能取消：留空等于全站无人可登录
+            const lastOne = checked && methods.length === 1;
             return (
-              <button
+              <label
                 key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                onClick={() => onChange('provider', option.value)}
-                className={`rounded-control border px-4 py-3 text-left transition ${
+                title={lastOne ? '至少要保留一种登录方式' : undefined}
+                className={`flex items-start gap-3 rounded-control border px-4 py-3 transition ${
+                  lastOne ? 'cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   checked
-                    ? 'border-brand-orange bg-brand-orange-soft ring-2 ring-brand-orange/25'
+                    ? 'border-brand-orange bg-brand-orange-soft'
                     : 'border-line bg-white hover:border-ink-300'
                 }`}
               >
-                <span
-                  className={`block text-sm font-medium ${checked ? 'text-ink-900' : 'text-ink-800'}`}
-                >
-                  {option.label}
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-line text-brand-orange focus:ring-brand-orange disabled:cursor-not-allowed disabled:opacity-60"
+                  checked={checked}
+                  disabled={lastOne}
+                  onChange={() => toggleMethod(option.value)}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-ink-900">{option.label}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                    {PROVIDER_HINTS[option.value] ?? ''}
+                  </span>
                 </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
-                  {PROVIDER_HINTS[option.value] ?? ''}
-                </span>
-              </button>
+              </label>
             );
           })}
         </div>
-        {fieldErrors.provider ? (
+        {fieldErrors.loginMethods ? (
           <p role="alert" className="text-xs text-danger">
-            {fieldErrors.provider}
+            {fieldErrors.loginMethods}
           </p>
         ) : null}
       </div>
 
       {/* 账号密码登录不经过任何 IdP，因此没有协议参数可填：
           这里只说明账号从哪来，避免误以为「没配完」又去填 OAuth2 端点。 */}
-      {provider === 'local' ? (
+      {passwordMethod ? (
         <div className="space-y-3 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink-900">账号密码登录</h3>
           <p className="text-xs leading-relaxed text-ink-500">
-            登录页直接显示账号密码表单，不跳转学校统一认证，所以不需要填写任何 SSO 参数。
+            登录页会显示账号密码表单，不跳转学校统一认证，所以不需要填写任何 SSO 参数。
           </p>
           <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-ink-700">
             <li>
@@ -382,25 +448,30 @@ export function LoginAuthTab({
               上方的「部署管理员通道」只是部署方自己的引导账号，与这里给师生用的账号互不影响，可继续保留或关闭。
             </li>
             <li>「管理员角色同步」与「登录限制」只对 SSO 登录生效，账号密码登录按网关账号直接放行。</li>
-            <li>切换回 OAuth2 / CAS / 企业微信后，原先填写的参数仍然保留，不会被清空。</li>
+            <li>取消勾选后，已登录的账号密码会话会立即失效，需要改用统一身份认证登录。</li>
           </ul>
         </div>
       ) : null}
 
-      {provider === 'wecom' || provider === 'local' ? null : (
-        <div className="space-y-4 border-t border-line pt-4">
-          <h3 className="text-sm font-semibold text-ink-900">
-            {provider === 'cas' ? 'CAS 参数' : 'OAuth2 端点'}
-          </h3>
-          <p className="text-xs leading-relaxed text-ink-500">{hint}</p>
-          {(provider === 'cas' ? CAS_FIELDS : OAUTH2_ENDPOINT_FIELDS).map((field) => renderField(field))}
-        </div>
-      )}
+      {/* 每种已启用的协议各显示自己的参数区：协议之间互不影响，参数也都是各自一份 */}
+      {ssoMethods.map((method) => (
+        <Fragment key={method}>
+          {method === 'cas' || method === 'oauth2' ? (
+            <div className="space-y-4 border-t border-line pt-4">
+              <h3 className="text-sm font-semibold text-ink-900">
+                {method === 'cas' ? 'CAS 参数' : 'OAuth2 端点'}
+              </h3>
+              <p className="text-xs leading-relaxed text-ink-500">{protocolHint(method)}</p>
+              {(method === 'cas' ? CAS_FIELDS : OAUTH2_ENDPOINT_FIELDS).map((field) =>
+                renderField(field)
+              )}
+            </div>
+          ) : null}
 
-      {provider === 'wecom' ? (
+      {method === 'wecom' ? (
         <div className="space-y-4 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink-900">企业微信参数</h3>
-          <p className="text-xs leading-relaxed text-ink-500">{hint}</p>
+          <p className="text-xs leading-relaxed text-ink-500">{protocolHint(method)}</p>
           <p className="text-xs leading-relaxed text-ink-500">
             AgentID 来自自建应用详情页，只能是数字（如 <code>1000002</code>）；Secret
             留空表示不修改，如需清除请使用清除操作。
@@ -438,7 +509,7 @@ export function LoginAuthTab({
         </div>
       ) : null}
 
-      {provider === 'oauth2' ? (
+      {method === 'oauth2' ? (
         <div className="space-y-4 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink-900">客户端凭据</h3>
           <p className="text-xs leading-relaxed text-ink-500">
@@ -449,7 +520,7 @@ export function LoginAuthTab({
         </div>
       ) : null}
 
-      {provider === 'oauth2' ? (
+      {method === 'oauth2' ? (
         <div className="space-y-4 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink-900">字段映射</h3>
           <p className="text-xs leading-relaxed text-ink-500">
@@ -459,11 +530,13 @@ export function LoginAuthTab({
           {FIELD_MAP_FIELDS.map((field) => renderField(field))}
         </div>
       ) : null}
+        </Fragment>
+      ))}
 
       {/* 企微自建应用身份没有角色字段、且 snsapi_base 下企业成员均可登录；
           账号密码登录不走 IdP，既没有角色也没有可校验的声明字段。
-          这两块通用配置在 wecom / local 下不显示（oauth2 / cas 保留）。 */}
-      {provider === 'wecom' || provider === 'local' ? null : (
+          这两块通用配置只在启用了 oauth2 / cas 时显示（没启用 SSO、只选了账号密码时同样不显示）。 */}
+      {ssoMethods.some((method) => method === 'oauth2' || method === 'cas') ? null : (
       <>
       <div className="space-y-4 border-t border-line pt-4">
         <h3 className="text-sm font-semibold text-ink-900">用户身份映射</h3>

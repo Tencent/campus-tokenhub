@@ -157,7 +157,15 @@ export type AppConfig = {
     rateLimitTpm: number | null;
   };
   auth: {
+    /**
+     * 派生的单值「主登录方式」：有 SSO 用 SSO，否则按账号密码。
+     *
+     * 只给仍需要单值的调用点用（适配器注册表、日志、启动期判定）；
+     * 判断某条通道能不能用必须看 `loginMethods`。
+     */
     provider: AuthProvider;
+    /** 已启用的登录方式（多选）：多种 SSO 协议可并存，也可与账号密码（local）并存 */
+    loginMethods: AuthProvider[];
     sessionSecret: string;
     sessionTtlHours: number;
     cookieSecure: boolean;
@@ -353,6 +361,8 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
   // 这里不再读 AUTH_PROVIDER，也不再因「显式选了协议」而强校验必填项——
   // 未对接 SSO 的部署必须能正常启动，否则无法进入设置页完成配置。
   const provider: AuthProvider = 'oauth2';
+  // base 只给一种方式：未配置时按「只开 OAuth2」启动，与历史行为一致
+  const loginMethods: AuthProvider[] = ['oauth2'];
 
   const sessionSecret = required(env, 'SESSION_SECRET');
   if (sessionSecret.length < 32) {
@@ -392,6 +402,7 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
   // OAuth2 端点与凭证、协议细节全部只从数据库读；base 用协议默认值，overlay 加载后覆盖。
   const auth: AppConfig['auth'] = {
     provider,
+    loginMethods,
     sessionSecret,
     sessionTtlHours,
     cookieSecure,

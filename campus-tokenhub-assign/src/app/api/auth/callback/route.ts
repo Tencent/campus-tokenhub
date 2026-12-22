@@ -43,18 +43,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return response;
   };
 
+  // 多种协议可以同时启用：本次走哪一种以**签名事务**里记下的协议为准，
+  // 不看回调地址或 query（否则就能拿 A 协议的回调去喂 B 协议的适配器）。
+  const tx = await verifyOidcTx(request.cookies.get(OIDC_TX_COOKIE)?.value, cfg.auth.sessionSecret);
+
   let adapter: ReturnType<typeof getAuthAdapter>;
   try {
-    adapter = getAuthAdapter(cfg);
-  } catch {
-    // 守卫拒绝非法 provider：走统一的回登录页 + 审计，不抛 500
-    return backToLogin('auth_unsafe');
+    adapter = getAuthAdapter(cfg, tx?.method ?? null);
+  } catch (error) {
+    // 守卫拒绝非法配置，或事务里的协议已被管理员关掉
+    return backToLogin(authErrorCode(error) ?? 'auth_unsafe');
   }
   if (!adapter.requiresRedirect) {
     return backToLogin('callback_unavailable');
   }
 
-  const tx = await verifyOidcTx(request.cookies.get(OIDC_TX_COOKIE)?.value, cfg.auth.sessionSecret);
   const callback = {
     code: url.searchParams.get('code'),
     state: url.searchParams.get('state'),

@@ -16,9 +16,10 @@ export const getCurrentSession = cache(async (): Promise<SessionPayload | null> 
   if (!session) return null;
   // 已登出 / 被吊销的会话即使签名有效也不再放行
   if (await isSessionRevoked(session)) return null;
-  // 引导期密码会话：运维把开关置 off 后立即失效，避免「关掉之后旧会话还能用」。
+  // 账号密码会话：入口关掉（部署管理员通道置 off / 取消勾选账号密码）后立即失效，
+  // 避免「关掉之后旧会话还能用」。
   // 强制重读配置：内存快照有 30 秒 TTL，多副本下刚改完开关时可能还是旧值。
-  if (session.login_method === 'password') {
+  if (session.login_method) {
     await refreshConfigOverlay();
     if (!isPasswordSessionAllowed(session)) return null;
   }

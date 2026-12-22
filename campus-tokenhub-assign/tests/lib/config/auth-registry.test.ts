@@ -15,7 +15,7 @@ import {
   type ConfigValue,
   type LoginField,
 } from '@/lib/config/fields';
-import { getAuthAdapter } from '@/lib/auth/providers/registry';
+import { authErrorCode, getAuthAdapter } from '@/lib/auth/providers/registry';
 import { storedConfig } from '../../helpers/config';
 
 const BASE_ENV: Record<string, string> = {
@@ -57,6 +57,7 @@ describe('登录配置字段模型', () => {
   it('只声明标准 OAuth2 / CAS / 企业微信协议字段 + 字段映射 + 登录限制字段', () => {
     const required: LoginField[] = [
       'provider',
+      'loginMethods',
       'oauth2AuthorizationEndpoint',
       'oauth2TokenEndpoint',
       'oauth2UserInfoEndpoint',
@@ -92,6 +93,7 @@ describe('登录配置字段模型', () => {
 
   it('provider 只允许 oauth2 / cas / wecom / local，旧协议与硬编码名单字段都不存在', () => {
     expect(LOGIN_FIELDS.provider.enumValues).toEqual(['oauth2', 'cas', 'wecom', 'local']);
+    expect(LOGIN_FIELDS.loginMethods.enumValues).toEqual(['oauth2', 'cas', 'wecom', 'local']);
     for (const key of [
       'auth.oauth2.corpCode',
       'auth.cas.corpCode',
@@ -118,6 +120,17 @@ describe('applyOverlay 合并 auth', () => {
   it('DB 的 provider 覆盖 env AUTH_PROVIDER', () => {
     const merged = applyOverlay(loadBase(), storedConfig({ provider: 'cas' }));
     expect(merged.auth.provider).toBe('cas');
+    // 只存旧单值时，读取回落成单元素集合
+    expect(merged.auth.loginMethods).toEqual(['cas']);
+  });
+
+  it('DB 的登录方式集合优先于旧的 provider 单值，并派生回单值', () => {
+    const merged = applyOverlay(
+      loadBase(),
+      storedConfig({ provider: 'cas', loginMethods: ['oauth2', 'local'] })
+    );
+    expect(merged.auth.loginMethods).toEqual(['oauth2', 'local']);
+    expect(merged.auth.provider).toBe('oauth2');
   });
 
   it('DB 无登录字段时保持空值（配置只存数据库）', () => {
@@ -192,6 +205,7 @@ describe('applyOverlay 合并 auth', () => {
   it('每个登录字段都有可读写入口：applyLoginField 写入后 readLoginField 能读回', () => {
     const samples: Partial<Record<LoginField, ConfigValue>> = {
       provider: 'cas',
+      loginMethods: ['oauth2', 'local'],
       oauth2AuthorizationEndpoint: 'https://oauth2.example.com/authorize',
       oauth2TokenEndpoint: 'https://oauth2.example.com/token',
       oauth2UserInfoEndpoint: 'https://oauth2.example.com/userinfo',
@@ -251,5 +265,45 @@ describe('getAuthAdapter', () => {
     );
 
     expect(getAuthAdapter().kind).toBe('wecom');
+  });
+
+  /** 多协议并存的运行期配置：只改登录方式集合，其余沿用 base */
+  function withMethods(methods: string[]): AppConfig {
+    const base = loadBase();
+    return {
+      ...base,
+      auth: {
+        ...base.auth,
+        loginMethods: methods as AppConfig['auth']['loginMethods'],
+      },
+    };
+  }
+
+  it('多种协议并存时按指定协议取适配器', () => {
+    const cfg = withMethods(['oauth2', 'cas', 'wecom']);
+
+    expect(getAuthAdapter(cfg, 'oauth2').kind).toBe('oauth2');
+    expect(getAuthAdapter(cfg, 'cas').kind).toBe('cas');
+    expect(getAuthAdapter(cfg, 'wecom').kind).toBe('wecom');
+  });
+
+  it('不指定协议时取第一种已启用的 SSO；只开账号密码时给 local', () => {
+    expect(getAuthAdapter(withMethods(['cas', 'oauth2'])).kind).toBe('cas');
+    expect(getAuthAdapter(withMethods(['oauth2', 'local'])).kind).toBe('oauth2');
+    expect(getAuthAdapter(withMethods(['local'])).kind).toBe('local');
+  });
+
+  it('指定未启用的协议、或非 SSO 值时抛 method_unavailable', () => {
+    const cfg = withMethods(['oauth2', 'local']);
+
+    for (const method of ['cas', 'wecom', 'local', 'wechat']) {
+      let code: string | null = null;
+      try {
+        getAuthAdapter(cfg, method);
+      } catch (error) {
+        code = authErrorCode(error);
+      }
+      expect(code, method).toBe('method_unavailable');
+    }
   });
 });

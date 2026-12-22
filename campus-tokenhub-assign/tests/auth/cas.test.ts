@@ -27,6 +27,7 @@ const tx = {
 
 const authBase: AppConfig['auth'] = {
   provider: 'cas',
+  loginMethods: ['cas'],
   sessionSecret: 'x'.repeat(40),
   sessionTtlHours: 8,
   cookieSecure: false,

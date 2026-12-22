@@ -38,8 +38,15 @@ export type LoginTransaction = {
   codeVerifier: string;
   /** PKCE challenge，只在发起阶段用到，不落 Cookie */
   codeChallenge: string;
-  /** 登录成功后回到站内哪一页 */
+  /** 登录完成后回到站内哪一页 */
   next: string;
+  /**
+   * 本次登录走的 SSO 协议。
+   *
+   * 多种协议可以同时启用，回调必须知道该用哪个适配器收尾；协议随 Cookie 一起签名，
+   * 回调时不可篡改，也不依赖回调地址（学校的回调登记不用改）。
+   */
+  method?: string;
   /** 登录完成的落点：门户站内（默认）还是管理台 */
   dest?: 'portal' | 'admin';
   /** `dest=admin` 时管理台内的深链接（已净化，只可能是站内相对路径） */

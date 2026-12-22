@@ -22,13 +22,14 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getConfig, type AppConfig } from '@/lib/config';
+import { hasPasswordMethod } from './login-methods';
 import { PASSWORD_LOGIN_RISK_NOTICE } from './password-login-notice';
 
 /** 密码登录的三种状态：页面与接口只按这个决定「给不给入口」 */
 export type PasswordLoginState = 'available' | 'disabled_by_switch' | 'unconfigured';
 
 /** 只关心会话里的登录方式，避免把整个 SessionPayload 拖进来（middleware 也会用到类型） */
-export type PasswordSessionLike = { login_method?: 'password' };
+export type PasswordSessionLike = { login_method?: 'password' | 'local' };
 
 function normalizeUsername(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase();
@@ -124,7 +125,12 @@ export function isLocalAdminSub(sub: string, cfg: AppConfig = getConfig()): bool
 }
 
 /**
- * 请求期复核：密码会话在「已不允许密码登录」后立即失效。
+ * 请求期复核：账号密码会话在「对应入口已关掉」后立即失效。
+ *
+ * 两类账号各看各的开关，互不影响：
+ * - `password`（部署管理员）：看「通道状态」与凭据，置 `off` 后旧会话立即失效；
+ * - `local`（网关师生账号）：看登录方式集合里是否还启用着账号密码，
+ *   管理员取消勾选后旧会话立即失效，不留绕开学校统一认证的后门。
  *
  * SSO 会话恒为真——本函数只负责关掉后门，不影响正常登录态。
  */
@@ -132,8 +138,11 @@ export function isPasswordSessionAllowed(
   session: PasswordSessionLike,
   cfg: AppConfig = getConfig()
 ): boolean {
-  if (session.login_method !== 'password') return true;
-  return canUsePasswordLogin(cfg);
+  if (session.login_method === 'password') return canUsePasswordLogin(cfg);
+  if (session.login_method === 'local') {
+    return hasPasswordMethod(cfg.auth.loginMethods);
+  }
+  return true;
 }
 
 /**

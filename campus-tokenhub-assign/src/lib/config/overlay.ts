@@ -21,6 +21,7 @@ import {
 } from './fields';
 import { setRuntimeSecretProvider } from './secrets';
 import { toList } from './parse';
+import { normalizeLoginMethods, primaryLoginMethod } from '@/lib/auth/login-methods';
 
 /** 多副本下最坏延迟：写入后其它实例最多这么久看到新值 */
 export const OVERLAY_TTL_MS = 30_000;
@@ -91,6 +92,7 @@ function normalizeAuthUrl(value: string): string {
 export function cloneAuth(auth: AppConfig['auth']): AppConfig['auth'] {
   return {
     ...auth,
+    loginMethods: [...auth.loginMethods],
     oauth2: { ...auth.oauth2, fieldMap: { ...auth.oauth2.fieldMap } },
     cas: { ...auth.cas },
     wecom: { ...auth.wecom },
@@ -101,10 +103,23 @@ export function cloneAuth(auth: AppConfig['auth']): AppConfig['auth'] {
   };
 }
 
+/**
+ * 写入登录方式集合，并同步派生 `provider`。
+ *
+ * `provider` 是给旧调用点用的单值派生量，绝不能与集合脱节——
+ * 单独维护两份口径一定会出现「登录页按集合显示两个入口、适配器还按旧单值跳转」。
+ */
+function setLoginMethods(auth: AppConfig['auth'], raw: unknown): void {
+  const methods = normalizeLoginMethods(raw) as AppConfig['auth']['loginMethods'];
+  auth.loginMethods = methods;
+  auth.provider = primaryLoginMethod(methods) as AppConfig['auth']['provider'];
+}
+
 /** 按类型化字段读认证值：设置页回显与草稿校验共用，不再按字符串 key 查找 */
 export function readLoginField(auth: AppConfig['auth'], field: LoginField): ConfigValue | undefined {
   switch (field) {
     case 'provider': return auth.provider;
+    case 'loginMethods': return [...auth.loginMethods];
     case 'oauth2AuthorizationEndpoint': return auth.oauth2.authorizationEndpoint;
     case 'oauth2TokenEndpoint': return auth.oauth2.tokenEndpoint;
     case 'oauth2UserInfoEndpoint': return auth.oauth2.userInfoEndpoint;
@@ -144,7 +159,11 @@ export function applyLoginField(
   const text = Array.isArray(raw) ? raw.map(String).join(',') : String(raw);
   switch (field) {
     case 'provider':
-      auth.provider = text as AppConfig['auth']['provider'];
+      // 旧字段：写入即等价于「只启用这一种方式」，保证历史调用方与新集合口径一致
+      setLoginMethods(auth, [text]);
+      return;
+    case 'loginMethods':
+      setLoginMethods(auth, raw);
       return;
     case 'oauth2AuthorizationEndpoint':
       auth.oauth2.authorizationEndpoint = normalizeAuthUrl(text);
@@ -265,6 +284,7 @@ export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
   const modes = { ...base.modes };
   const auth: AppConfig['auth'] = {
     ...base.auth,
+    loginMethods: [...base.auth.loginMethods],
     oauth2: { ...base.auth.oauth2, fieldMap: { ...base.auth.oauth2.fieldMap } },
     cas: { ...base.auth.cas },
     wecom: { ...base.auth.wecom },

@@ -17,6 +17,7 @@ import {
   toList,
 } from './parse';
 import { isDangerousSvg, parseLogoDataUrl } from './logo';
+import { LOGIN_METHODS } from '@/lib/auth/login-methods';
 
 export class ConfigValueError extends Error {
   constructor(message: string) {
@@ -120,7 +121,14 @@ export type StoredAppConfig = {
 };
 
 export type StoredLoginConfig = {
+  /**
+   * 旧版单选登录方式：只为兼容历史数据保留。
+   *
+   * `loginMethods` 为空时按它回落成单元素集合；设置页不再写它。
+   */
   provider: string | null;
+  /** 已启用的登录方式（多选）：多种 SSO 协议可并存，也可与 `local`（账号密码）并存 */
+  loginMethods: string[] | null;
   oauth2AuthorizationEndpoint: string | null;
   oauth2TokenEndpoint: string | null;
   oauth2UserInfoEndpoint: string | null;
@@ -304,9 +312,16 @@ export const LOGIN_FIELDS: Record<LoginField, FieldDescriptor> = {
   },
   provider: {
     column: 'provider', section: 'login', auditName: 'auth.provider',
-    type: 'enum', label: '用户登录方式',
-    description: '师生在登录页用哪种方式进来；选完后下面只显示该方式需要的参数；保存后立即生效',
+    type: 'enum', label: '用户登录方式（旧字段）',
+    description: '历史单选字段，仅用于旧数据回落；设置页改用「登录方式（可多选）」',
     enumValues: ['oauth2', 'cas', 'wecom', 'local'],
+  },
+  loginMethods: {
+    column: 'login_methods', section: 'login', auditName: 'auth.loginMethods',
+    type: 'string[]', label: '登录方式（可多选）',
+    description:
+      '师生在登录页可以用哪些方式进来：统一身份认证（OAuth2 / CAS / 企业微信）可同时启用多种，也可与「账号密码」并存；保存后立即生效',
+    enumValues: LOGIN_METHODS,
   },
   oauth2AuthorizationEndpoint: {
     column: 'oauth2_authorization_endpoint', section: 'login', auditName: 'auth.oauth2.authorizationEndpoint',
@@ -486,20 +501,23 @@ for (const [provider, fields] of Object.entries(SSO_PROVIDER_FIELDS) as [
 }
 
 /**
- * 只保留「当前协议用得到」的坏字段。
+ * 只保留「当前启用的登录方式用得到」的坏字段。
  *
  * 实测场景：先配过企业微信、后来改用 oauth2，库里残留的 `wecom_client_secret_enc`
  * 是上一套 `CONFIG_ENCRYPTION_KEY` / `SESSION_SECRET` 加密的，换过密钥后永远解不开。
  * 它对 oauth2 登录没有任何影响（不参与必填判定，也不进登录流程），
  * 却让设置页顶部长期挂着「请重新填写」，而企微参数在 oauth2 下根本不显示——用户无从处理。
+ *
+ * 登录方式可多选，因此这里按**集合**判定：任一已启用方式的参数坏掉都要催重填。
  */
 export function brokenFieldsForProvider(
   brokenFields: readonly ConfigField[],
-  provider: string
+  methods: readonly string[] | string
 ): ConfigField[] {
+  const enabled = new Set(typeof methods === 'string' ? [methods] : methods);
   return brokenFields.filter((field) => {
     const owner = PROVIDER_FIELD_OWNER.get(field);
-    return owner === undefined || owner === provider;
+    return owner === undefined || enabled.has(owner);
   });
 }
 
@@ -694,6 +712,13 @@ export function toConfigValue(field: ConfigField, raw: unknown): ConfigValue {
       for (const item of list) {
         if (typeof item !== 'string') throw new ConfigValueError(`${def.label} 只能包含文本`);
         const value = item.trim();
+        // 声明了取值范围的数组字段（目前只有「登录方式」）必须逐项落在范围内：
+        // 非法协议混进配置表会让运行期守卫把整站登录拦掉，不如在写库前就拒。
+        if (value && def.enumValues && !def.enumValues.includes(value)) {
+          throw new ConfigValueError(
+            `${def.label} 只能包含 ${def.enumValues.join('、')}，当前包含 ${value}`
+          );
+        }
         if (value && !cleaned.includes(value)) cleaned.push(value);
       }
       return cleaned;

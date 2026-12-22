@@ -39,6 +39,7 @@ function wecomConfig(overrides: Partial<WecomAuthConfig> = {}): WecomAuthConfig 
 
 const authBase: AppConfig['auth'] = {
   provider: 'wecom',
+  loginMethods: ['wecom'],
   sessionSecret: 'x'.repeat(40),
   sessionTtlHours: 8,
   cookieSecure: false,

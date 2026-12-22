@@ -63,10 +63,31 @@ describe('首次部署：初始化 SQL 写库 + secret 由设置页填写', () =
     expect(
       decideStartupAuth({
         overlayLoaded: true,
-        provider: merged.auth.provider,
+        methods: merged.auth.loginMethods,
         nodeEnv: 'production',
       })
     ).toBe('ok');
+  });
+
+  it('种子只写旧的 provider 单值时，读取回落成单元素集合', () => {
+    const merged = applyOverlay(loadConfig(BASE_ENV), storedConfig(SEEDED));
+
+    expect(merged.auth.loginMethods).toEqual(['oauth2']);
+    expect(merged.auth.provider).toBe('oauth2');
+  });
+
+  it('种子写入 SSO + 账号密码集合时，两种方式并存且校验通过', () => {
+    const merged = applyOverlay(
+      loadConfig(BASE_ENV),
+      storedConfig({
+        ...SEEDED,
+        loginMethods: ['oauth2', 'local'],
+        oauth2ClientSecret: 'secret-from-settings',
+      })
+    );
+
+    expect(merged.auth.loginMethods).toEqual(['oauth2', 'local']);
+    expect(validateAuthSectionErrors(merged.auth, 'production')).toEqual([]);
   });
 
   it('环境变量里的 OAUTH2_CLIENT_SECRET 不再生效', () => {

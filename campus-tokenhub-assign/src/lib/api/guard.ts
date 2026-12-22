@@ -245,10 +245,10 @@ export async function requireSession(request: Request): Promise<SessionPayload> 
     }
   }
 
-  // 引导期密码会话：SSO 配齐（或运维显式关闭）后立即不再放行。
-  // 这里**强制重读**配置而不是用内存快照：快照有 30 秒 TTL，多副本下刚配完 SSO 的
-  // 瞬间仍可能读到旧值，等于给已关闭的入口留了一个宽限窗口。只有密码会话付这次读库成本。
-  if (session.login_method === 'password') {
+  // 账号密码会话：入口关掉后立即不再放行（部署管理员通道置 off / 取消勾选账号密码）。
+  // 这里**强制重读**配置而不是用内存快照：快照有 30 秒 TTL，多副本下刚改完配置的
+  // 瞬间仍可能读到旧值，等于给已关闭的入口留了一个宽限窗口。只有账号密码会话付这次读库成本。
+  if (session.login_method) {
     await refreshConfigOverlay();
     if (!isPasswordSessionAllowed(session)) {
       throw new ApiError(401, '登录状态已失效，请重新登录', 'unauthenticated');

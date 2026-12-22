@@ -32,10 +32,13 @@ export type SessionIdentity = {
    */
   admin?: boolean;
   /**
-   * 登录方式。只有引导期账号密码登录写 `password`，SSO 会话保持缺席。
-   * 请求期据此判断该会话是否已随「SSO 配齐」而失效（见 `isPasswordSessionAllowed`）。
+   * 登录方式。只有账号密码登录会写：
+   * - `password`：部署管理员（引导 / 救急账号）；
+   * - `local`：网关师生账号。
+   * SSO 会话保持缺席。请求期据此判断该会话是否已随「通道关闭 / 方式取消」而失效
+   * （见 `isPasswordSessionAllowed`）。
    */
-  loginMethod?: 'password';
+  loginMethod?: 'password' | 'local';
   /** 强制首登改密 */
   pwdChangeRequired?: boolean;
   /** 门户会话标识，用于绑定改密票据 */
@@ -51,8 +54,8 @@ export type SessionPayload = {
   octafuse_user_id: string | null;
   /** 是否为白名单管理员；管理台只认 true，且要求签名有效。 */
   admin: boolean;
-  /** 登录方式；只有引导期账号密码登录的会话带 `password` */
-  login_method?: 'password';
+  /** 登录方式；只有账号密码登录的会话带 `password`（部署管理员）或 `local`（师生账号） */
+  login_method?: 'password' | 'local';
   pwd_change_required?: boolean;
   sid?: string;
   iat: number;
@@ -104,8 +107,8 @@ export async function signSession(
     ...(identity.schoolName ? { school_name: identity.schoolName } : {}),
     // 只在 true 时写入：非管理员留空，避免历史 token 出现 "admin: false" 的歧义
     ...(identity.admin === true ? { admin: true } : {}),
-    // 只有引导期账号密码登录才写：SSO 会话保持缺席，避免多一个可伪造语义的字段
-    ...(identity.loginMethod === 'password' ? { login_method: 'password' } : {}),
+    // 只有账号密码登录才写：SSO 会话保持缺席，避免多一个可伪造语义的字段
+    ...(identity.loginMethod ? { login_method: identity.loginMethod } : {}),
     ...(identity.pwdChangeRequired === true ? { pwd_change_required: true } : {}),
     ...(identity.sid ? { sid: identity.sid } : {}),
   })
@@ -145,8 +148,10 @@ export async function verifySession(
         typeof payload.octafuse_user_id === 'string' ? payload.octafuse_user_id : null,
       // 严格布尔：字符串 "true" 等真值不算管理员
       admin: payload.admin === true,
-      // 严格字面量：只认 'password'，其余（含 'sso' 之类臆造值）当缺席，按 SSO 会话处理
-      ...(payload.login_method === 'password' ? { login_method: 'password' as const } : {}),
+      // 严格字面量：只认 'password' / 'local'，其余（含 'sso' 之类臆造值）当缺席，按 SSO 会话处理
+      ...(payload.login_method === 'password' || payload.login_method === 'local'
+        ? { login_method: payload.login_method }
+        : {}),
       ...(payload.pwd_change_required === true ? { pwd_change_required: true } : {}),
       ...(typeof payload.sid === 'string' && payload.sid ? { sid: payload.sid } : {}),
       iat: Number(payload.iat),

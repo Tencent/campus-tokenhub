@@ -7,6 +7,7 @@
 
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 import { assertOutboundAllowed } from '@/lib/security/url-guard';
+import { isSsoMethod } from '@/lib/auth/login-methods';
 import type {
   Identity,
   LoginTransaction,
@@ -139,6 +140,8 @@ export async function signOidcTx(tx: OidcTx, secret: string): Promise<string> {
     nonce: tx.nonce,
     codeVerifier: tx.codeVerifier,
     next: tx.next,
+    // 本次走的 SSO 协议：与 state 一起签名，回调据此选适配器，不可被篡改
+    ...(tx.method ? { method: tx.method } : {}),
     // 管理台目标：与 state 一起签名，回调时不可被篡改
     ...(tx.dest === 'admin' ? { dest: 'admin', adminNext: tx.adminNext ?? '/' } : {}),
   })
@@ -178,6 +181,10 @@ export async function verifyOidcTx(token: string | null | undefined, secret: str
       nonce: payload.nonce,
       codeVerifier: payload.codeVerifier,
       next: typeof payload.next === 'string' ? payload.next : '/overview',
+      // 只接受已登记的 SSO 协议；是否「已启用」由 registry 按当前配置再判一次
+      ...(typeof payload.method === 'string' && isSsoMethod(payload.method)
+        ? { method: payload.method }
+        : {}),
       ...(payload.dest === 'admin' ? { dest: 'admin' as const, adminNext } : {}),
     };
   } catch {

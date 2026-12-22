@@ -246,10 +246,9 @@ export async function PUT(request: Request): Promise<NextResponse> {
     // 显式勾选才写网关数据：一次保存 = 改默认值 + 刷新存量用户，不再让管理员点第二个按钮
     const applied = payload.overwriteExistingUsers ? await refreshExistingUsers() : null;
 
-    // 后门收口（第二层）：本次保存让 SSO 变齐全时，引导期密码会话立即作废。
+    // 后门收口（第二层）：本次保存关掉了当前会话依赖的账号密码入口时，会话立即作废。
     // 请求期 gate 会在下一个请求就拦住它，这里再落一条吊销记录，跨副本与 API 路径一起生效。
-    const loginClosed =
-      session.login_method === 'password' && !isPasswordSessionAllowed(session);
+    const loginClosed = Boolean(session.login_method) && !isPasswordSessionAllowed(session);
     if (loginClosed) {
       await revokeSessionsFor(session.sub).catch(() => undefined);
     }

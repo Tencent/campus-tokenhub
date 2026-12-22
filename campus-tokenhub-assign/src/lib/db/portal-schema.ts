@@ -100,6 +100,7 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS ${LOGIN_CONFIG_TABLE} (
      singleton                       boolean PRIMARY KEY DEFAULT true CHECK (singleton),
      provider                        text,
+     login_methods                   text[],
      oauth2_authorization_endpoint   text,
      oauth2_token_endpoint           text,
      oauth2_user_info_endpoint       text,
@@ -154,6 +155,9 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_server_key text`,
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS local_admin_verifier_updated_at timestamptz`,
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS oauth2_field_map_department text`,
+  // 登录方式改为多选：多种 SSO 协议可并存，也可与账号密码并存。
+  // 老库这一列是 NULL，读取时按旧的 `provider` 单值回落成单元素集合（见 overlay）。
+  `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS login_methods text[]`,
   // 角色自动同步管理员：登录用户角色命中配置值时加入管理员名单（只增不删）
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS admin_roles text[]`,
   `ALTER TABLE ${LOGIN_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS teacher_roles text[]`,

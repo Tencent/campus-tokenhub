@@ -50,6 +50,7 @@ const tx = {
 
 const authBase: AppConfig['auth'] = {
   provider: 'oauth2',
+  loginMethods: ['oauth2'],
   sessionSecret: 'x'.repeat(40),
   sessionTtlHours: 8,
   cookieSecure: false,

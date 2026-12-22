@@ -186,15 +186,25 @@ export async function loadSettingsPayload(): Promise<SettingsPayload> {
     ...effective.values,
     ...values,
   };
-  // 坏字段只报当前协议用得到的：切到 oauth2 之后，残留的企微密文解不开也不影响登录
-  const provider = String(mergedEffective.provider ?? 'oauth2');
+  // 坏字段只报当前启用方式用得到的：切到 oauth2 之后，残留的企微密文解不开也不影响登录。
+  // 口径与 overlay 一致：库里存了集合就用集合；只存了旧的 provider 单值就按单值回落；
+  // 两者都没存才用当前生效值（默认只开 OAuth2）。
+  const storedMethods = values.loginMethods;
+  const storedProvider = values.provider;
+  const methods = Array.isArray(storedMethods)
+    ? (storedMethods as string[])
+    : typeof storedProvider === 'string'
+      ? [storedProvider]
+      : Array.isArray(mergedEffective.loginMethods)
+        ? (mergedEffective.loginMethods as string[])
+        : [String(mergedEffective.provider ?? 'oauth2')];
 
   return {
     values,
     effective: mergedEffective,
     // 密钥：数据库有值即显示「已配置」；未配置时为空
     secrets: { ...effective.secrets, ...secrets },
-    brokenFields: brokenFieldsForProvider(stored.brokenFields, provider),
+    brokenFields: brokenFieldsForProvider(stored.brokenFields, methods),
     logoUrl: brandLogoUrl(stored.app.logo ?? ''),
     retention: retentionState(),
     groupStatus,

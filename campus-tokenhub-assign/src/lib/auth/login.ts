@@ -62,7 +62,7 @@ export async function provisionSafely(
 export async function establishSession(
   identity: Identity,
   provision?: Provisioner,
-  extra?: { pwdChangeRequired?: boolean; sid?: string }
+  extra?: { pwdChangeRequired?: boolean; sid?: string; loginMethod?: 'password' | 'local' }
 ): Promise<string> {
   const { octafuseUserId, gatewayName } = await provisionSafely(identity, provision);
   // 全新部署（名单为空）时，首个合法登录者自动成为管理员。
@@ -81,6 +81,8 @@ export async function establishSession(
       octafuseUserId,
       pwdChangeRequired: extra?.pwdChangeRequired,
       sid: extra?.sid,
+      // 账号密码登录要打标记：入口关闭后旧会话在请求期立即失效（见 isPasswordSessionAllowed）
+      ...(extra?.loginMethod ? { loginMethod: extra.loginMethod } : {}),
     })
   );
 }

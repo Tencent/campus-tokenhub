@@ -74,10 +74,10 @@ export async function register(): Promise<void> {
     if (errors.length > 0) {
       const decision = decideStartupAuth({
         overlayLoaded: overlayReady,
-        provider: cfg.auth.provider,
+        methods: cfg.auth.loginMethods,
         nodeEnv,
       });
-      // 仅「overlay 已加载（true）且最终协议非法」拒绝启动；
+      // 仅「overlay 已加载（true）且最终登录方式非法」拒绝启动；
       // DB 不可达/超时（false）只 warn（R8 可用性权衡）。
       if (decision === 'fail') {
         throw new Error(errors.join('；'));
@@ -87,7 +87,7 @@ export async function register(): Promise<void> {
     }
 
     console.log(
-      `[portal] 配置校验通过：网关 ${cfg.octafuse.adminBase}，认证方式 ${cfg.auth.provider}`
+      `[portal] 配置校验通过：网关 ${cfg.octafuse.adminBase}，登录方式 ${cfg.auth.loginMethods.join('、')}`
     );
 
     // 客户端 IP 来源：漏配 TRUST_PROXY_HEADERS 时所有请求共用一个限流桶，必须在日志里可见
@@ -215,8 +215,8 @@ export async function register(): Promise<void> {
         // 只有当前登录协议用得到的坏字段才催重填：切到 oauth2 之后，库里残留的企微密文
         // 用旧密钥加密、永远解不开，但它既不参与必填判定也不进登录流程，
         // 报出来只会让人去改一个当前协议下界面上根本不显示的项。
-        const provider = getConfig().auth.provider;
-        const active = brokenFieldsForProvider(status.brokenFields, provider);
+        const methods = getConfig().auth.loginMethods;
+        const active = brokenFieldsForProvider(status.brokenFields, methods);
         const inert = status.brokenFields.filter((field) => !active.includes(field));
         if (active.length > 0) {
           console.warn(
@@ -225,7 +225,7 @@ export async function register(): Promise<void> {
         }
         if (inert.length > 0) {
           console.warn(
-            `[portal] 以下配置无法解密/解析，但当前登录协议（${provider}）不使用，可忽略：${inert.join('、')}`
+            `[portal] 以下配置无法解密/解析，但当前登录方式（${methods.join('、')}）不使用，可忽略：${inert.join('、')}`
           );
         }
       }

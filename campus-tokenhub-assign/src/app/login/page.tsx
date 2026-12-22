@@ -4,9 +4,14 @@ import { appPath } from '@/lib/paths';
 import { getConfig, type AppConfig } from '@/lib/config';
 import { ensureConfigOverlayFresh } from '@/lib/config/overlay';
 import { getAuthAdapter } from '@/lib/auth/providers/registry';
+import { hasPasswordMethod, type SsoMethod } from '@/lib/auth/login-methods';
 import { isWecomClient } from '@/lib/auth/providers/wecom';
 import { WecomQrLogin } from '@/components/auth/WecomQrLogin';
 import { PasswordLoginForm } from '@/components/auth/PasswordLoginForm';
+import {
+  LoginMethodEntries,
+  type LoginMethodEntry,
+} from '@/components/auth/LoginMethodEntries';
 import {
   adminReturnUrl,
   loginLandingHome,
@@ -17,7 +22,7 @@ import {
 import { resolvePortalAdmin } from '@/lib/auth/admin';
 import { getCurrentSession } from '@/lib/auth/current';
 import { passwordLoginRiskNotice, passwordLoginState } from '@/lib/auth/local-admin';
-import { isSsoConfigured } from '@/lib/config/auth-validate';
+import { configuredSsoMethods } from '@/lib/config/auth-validate';
 import { resolveLoginErrorMessage } from '@/lib/auth/login-errors';
 import {
   DEFAULT_BRAND_COLOR,
@@ -190,11 +195,11 @@ export default async function LoginPage({
 
   // 守卫可能拒绝非法协议：fallback 渲染，避免整页 500 挡住管理员自助恢复
   let config: AppConfig | null = null;
-  let adapter: ReturnType<typeof getAuthAdapter> | null = null;
   let authUnsafe = false;
   try {
     config = getConfig();
-    adapter = getAuthAdapter(config);
+    // 认证决策汇聚点的守卫：登录方式集合非法时整页降级，不给会绕回来的入口
+    getAuthAdapter(config);
   } catch {
     authUnsafe = true;
   }
@@ -246,26 +251,119 @@ export default async function LoginPage({
     }
   }
 
-  // 登录方式三选一：账号密码 / 引导期账号密码 / 学校 SSO / 尚未配置。
-  // 账号密码登录（provider=local）与 SSO 共用同一张登录页：同一套品牌叙事、标题/副标题、
-  // 页脚与主题色（首页配置里的「登录页」这一组字段对两种方式都生效），
-  // 只是右栏换成账号口令表单，按钮文案是「登录」。
-  const localProvider = !authUnsafe && config?.auth.provider === 'local';
+  // 登录方式可多选：统一身份认证的每种协议各一个入口，账号密码再算一个。
+  // 各方式共用同一张登录页：同一套品牌叙事、标题/副标题、页脚与主题色
+  // （首页配置里的「登录页」这一组字段对所有方式都生效）。
+  const methods = config?.auth.loginMethods ?? [];
+  const passwordMethod = !authUnsafe && hasPasswordMethod(methods);
   const passwordState = config ? passwordLoginState(config) : 'unconfigured';
-  const ssoConfigured = config ? isSsoConfigured(config.auth) : false;
+  // 只给「已启用且参数配齐」的协议入口：参数没配齐的协议给按钮只会必然失败
+  const ssoMethods: SsoMethod[] = config && !authUnsafe ? configuredSsoMethods(config.auth) : [];
+  const hasSso = ssoMethods.length > 0;
   // 服务端刚判定「已关闭」时，不能再按本副本的旧快照把表单渲染出来：
   // 内存配置有 30 秒 TTL，多副本下这里可能还没同步到最新值。
   const closedByServer = error === 'password_disabled';
-  const showSso = !authUnsafe && (ssoConfigured || closedByServer);
-  const passwordMode = !authUnsafe && passwordState === 'available' && !closedByServer;
+  // 部署管理员通道：与「账号密码」方式是两套独立开关，救急时仍单独露出
+  const bootstrapMode =
+    !authUnsafe && passwordState === 'available' && !closedByServer && !passwordMethod;
 
   // auto 且可用时提示风险：这条通道会绕过学校 MFA 与离校回收
-  const passwordRisk = passwordMode && config ? passwordLoginRiskNotice(config) : null;
-  const unconfiguredMode = !authUnsafe && !passwordMode && !showSso;
+  const passwordRisk = bootstrapMode && config ? passwordLoginRiskNotice(config) : null;
+  const unconfiguredMode = !authUnsafe && !passwordMethod && !hasSso && !bootstrapMode;
   // 企微协议下，企微客户端内仍走原有 302 网页授权；系统浏览器改为内嵌扫码。
   // Next 16 的 headers() 是 async API，必须在服务端 await 后再判定 UA。
-  const showWecomQr =
-    config?.auth.provider === 'wecom' && showSso && !isWecomClient(headerList.get('user-agent'));
+  const inWecomClient = isWecomClient(headerList.get('user-agent'));
+
+  // SSO 跳转地址：带上本次要走的协议（多协议并存时回调靠事务里记下的协议收尾）；
+  // 管理台发起的登录带 dest=admin，否则回用户原目标
+  const ssoHrefFor = (method: string): string =>
+    appPath(
+      adminTarget
+        ? `/api/auth/login?method=${method}&dest=admin&next=${encodeURIComponent(adminTarget.adminNext)}`
+        : `/api/auth/login?method=${method}&next=${encodeURIComponent(target)}`
+    );
+
+  /** 适配器文案：只取按钮文案，取不到就回落通用文案（不能让入口整体消失） */
+  const adapterLabel = (method: SsoMethod): string => {
+    if (!config) return '学校统一身份认证登录';
+    try {
+      return getAuthAdapter(config, method).label;
+    } catch {
+      return '学校统一身份认证登录';
+    }
+  };
+
+  // 只启用一种协议时不必把协议名挂在标题上；并存时必须能分清哪个是哪个
+  const ssoTitleFor = (method: SsoMethod): string => {
+    if (method === 'wecom') return '企业微信';
+    if (ssoMethods.length <= 1) return '统一身份认证';
+    return method === 'cas' ? '统一身份认证（CAS）' : '统一身份认证（OAuth2）';
+  };
+
+  const ssoHintFor = (method: SsoMethod): string =>
+    method === 'wecom'
+      ? '扫码登录，或在企微内免密进入'
+      : method === 'cas'
+        ? '跳转学校 CAS，用学校账号登录'
+        : '跳转学校登录页，用学校账号登录';
+
+  // 账号密码表单：网关师生账号与部署管理员账号共用同一张 SCRAM 表单
+  const passwordPanel = (
+    <>
+      <div className="mt-6">
+        <PasswordLoginForm next={target} />
+      </div>
+      <p className="mt-4 text-center text-[12px] leading-5 text-ink-500">
+        账号与初始口令由学校管理员开设，忘记口令请联系管理员重置
+      </p>
+    </>
+  );
+
+  // 入口列表：每种已配齐的 SSO 协议一个，再加账号密码。
+  // 面板自带外边距，切换器不再重复加，单一入口时直接复用同一份节点。
+  const entries: LoginMethodEntry[] = [
+    ...ssoMethods.map((method) => ({
+      key: method,
+      title: ssoTitleFor(method),
+      hint: ssoHintFor(method),
+      icon: method === 'wecom' ? ('qr' as const) : ('shield' as const),
+      panel:
+        method === 'wecom' && !inWecomClient ? (
+          <div className="mt-6">
+            <WecomQrLogin next={next} dest={dest} adminNext={adminTarget?.adminNext} />
+          </div>
+        ) : (
+          <>
+            <a
+              href={ssoHrefFor(method)}
+              className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px"
+            >
+              {adapterLabel(method)}
+              <span
+                aria-hidden
+                className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/45"
+              >
+                <ArrowGlyph />
+              </span>
+            </a>
+            <p className="mt-2.5 text-center text-[11.5px] text-ink-500">
+              将跳转到学校配置的登录服务，按页面提示完成身份验证
+            </p>
+          </>
+        ),
+    })),
+    ...(passwordMethod
+      ? [
+          {
+            key: 'local',
+            title: '账号密码',
+            hint: '用学号 / 工号和口令直接登录',
+            icon: 'lock' as const,
+            panel: passwordPanel,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <main className="relative flex min-h-screen bg-cream">
@@ -318,7 +416,11 @@ export default async function LoginPage({
         <div className="relative flex items-center justify-between border-t border-line pt-6">
           <span className="text-xs text-ink-500">MaaS工作台 · 2026</span>
           <span className="text-xs text-ink-500">
-            {localProvider ? '校内统一部署 · 账号密码登录' : '校内统一部署 · 支持统一身份登录'}
+            {hasSso && passwordMethod
+              ? '校内统一部署 · 统一身份认证与账号密码均可登录'
+              : passwordMethod
+                ? '校内统一部署 · 账号密码登录'
+                : '校内统一部署 · 支持统一身份登录'}
           </span>
         </div>
       </section>
@@ -343,34 +445,38 @@ export default async function LoginPage({
           <div className="rounded-card border border-line bg-white p-6 shadow-pop lg:bg-cream lg:p-8">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-brand-link">
               <span aria-hidden className="h-[5px] w-[5px] rounded-full bg-brand-orange" />
-              {localProvider
-                ? '账号密码登录'
-                : passwordMode
-                  ? ssoConfigured
+              {entries.length > 1
+                ? '多种登录方式'
+                : passwordMethod
+                  ? '账号密码登录'
+                  : hasSso
                     ? '学校统一身份认证 SSO'
-                    : '部署管理员入口 · 引导配置'
-                  : unconfiguredMode
-                    ? passwordState === 'disabled_by_switch'
-                      ? '登录方式已关闭'
-                      : '登录方式未配置'
-                    : '学校统一身份认证 SSO'}
+                    : bootstrapMode
+                      ? '部署管理员入口 · 引导配置'
+                      : unconfiguredMode
+                        ? passwordState === 'disabled_by_switch'
+                          ? '登录方式已关闭'
+                          : '登录方式未配置'
+                        : '学校统一身份认证 SSO'}
             </span>
 
             <h2 className="mt-3 text-[26px] font-semibold leading-9 tracking-tight text-ink-900 lg:text-[28px]">
               {branding.loginTitle}
             </h2>
             <p className="mt-3 text-[13.5px] leading-[22px] text-ink-700">
-              {localProvider
-                ? branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'
-                : passwordMode
-                  ? ssoConfigured
-                    ? '已对接学校统一身份认证；下方保留部署管理员入口，仅在统一认证不可用时使用。'
-                    : '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「通道状态」改为关闭。'
-                  : unconfiguredMode
-                    ? passwordState === 'disabled_by_switch'
-                      ? '部署管理员通道已被部署人员关闭，学校统一认证也还没对接完成。'
-                      : '当前没有可用的登录方式，需要部署人员先完成配置。'
-                    : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
+              {entries.length > 1
+                ? '学校提供了多种登录方式，任选一种登录即可。'
+                : passwordMethod
+                  ? branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'
+                  : hasSso
+                    ? branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'
+                    : bootstrapMode
+                      ? '学校统一身份认证尚未对接完成，请先用部署管理员账号登录并完成配置。确认学校账号能正常登录后，可把「通道状态」改为关闭。'
+                      : unconfiguredMode
+                        ? passwordState === 'disabled_by_switch'
+                          ? '部署管理员通道已被部署人员关闭，学校统一认证也还没对接完成。'
+                          : '当前没有可用的登录方式，需要部署人员先完成配置。'
+                        : branding.loginSubtitle || '用学校账号登录，不用在门户单独注册'}
             </p>
 
             {message && (
@@ -403,16 +509,7 @@ export default async function LoginPage({
               </div>
             )}
 
-            {localProvider ? (
-              <>
-                <div className="mt-6">
-                  <PasswordLoginForm next={target} />
-                </div>
-                <p className="mt-4 text-center text-[12px] leading-5 text-ink-500">
-                  账号与初始口令由学校管理员开设，忘记口令请联系管理员重置
-                </p>
-              </>
-            ) : authUnsafe ? (
+            {authUnsafe ? (
               // 守卫已拒绝签发会话：不再给出会绕回来的登录入口，只提示去设置页修正
               <div
                 aria-disabled="true"
@@ -420,122 +517,87 @@ export default async function LoginPage({
               >
                 登录暂不可用，请先修正登录认证配置
               </div>
-            ) : showWecomQr ? (
-              // 企微 + 非企微客户端：优先内嵌扫码；即便密码救急入口开着也以 SSO 为主
-              <WecomQrLogin
-                next={next}
-                dest={dest}
-                adminNext={adminTarget?.adminNext}
-              />
-            ) : passwordMode ? (
-              <>
-                {ssoConfigured ? (
-                  <>
-                    {/* SSO 已齐全但部署方强制开着密码登录（PORTAL_ADMIN_LOGIN=on）：
-                        正式入口仍是统一认证，密码表单降级为救急通道，不能把它藏起来。 */}
-                    <a
-                      href={appPath(
-                        adminTarget
-                          ? `/api/auth/login?dest=admin&next=${encodeURIComponent(adminTarget.adminNext)}`
-                          : `/api/auth/login?next=${encodeURIComponent(next ? target : '/')}`
-                      )}
-                      className="mt-6 flex h-[54px] w-full items-center justify-center rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px"
-                    >
-                      使用学校账号登录
-                    </a>
-                    <p className="mt-4 text-center text-[12px] text-ink-500">
-                      统一认证不可用时，可用部署管理员账号登录
-                    </p>
-                  </>
-                ) : null}
-              <form
-                action={appPath('/api/auth/password')}
-                method="post"
-                className="mt-6 space-y-4"
-              >
-                {adminTarget ? (
-                  <>
-                    <input type="hidden" name="dest" value="admin" />
-                    <input type="hidden" name="next" value={adminTarget.adminNext} />
-                  </>
-                ) : (
-                  // 引导登录的唯一目的是完成 SSO 对接：一律落到设置页。
-                  // 不能沿用 next——从站点根访问时中间件会带 ?next=/overview 过来，
-                  // 那会把刚部署完、还没配 SSO 的人直接丢进首页，配置入口反而找不到。
-                  <input type="hidden" name="next" value="/settings" />
-                )}
-                <label className="block">
-                  <span className="text-[13px] font-medium text-ink-900">管理员账号</span>
-                  <input
-                    name="username"
-                    required
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="mt-1.5 h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[13px] font-medium text-ink-900">密码</span>
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    className="mt-1.5 h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
-                  />
-                </label>
-                {passwordRisk ? (
-                  <p className="text-[12px] leading-relaxed text-amber-700">{passwordRisk}</p>
-                ) : null}
-                <button
-                  type="submit"
-                  className="flex h-[54px] w-full items-center justify-center rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px"
-                >
-                  登录并继续配置
-                </button>
-              </form>
-              </>
-            ) : unconfiguredMode ? (
-              // 既没有可用 SSO 也没有可用引导账号：不给会连点两次都失败的按钮
-              <div className="mt-6 rounded-control border border-line bg-white px-4 py-3.5 text-[13px] leading-[22px] text-ink-700">
-                <p className="font-semibold text-ink-900">
-                  {passwordState === 'disabled_by_switch' ? '登录方式已关闭' : '登录方式尚未配置'}
-                </p>
-                {passwordState === 'disabled_by_switch' ? (
-                  <p className="mt-1">
-                    部署人员已把「通道状态」设为 <code>off</code>，且学校 SSO
-                    尚未对接完成。请联系部署人员完成 SSO 对接，或临时改回 <code>auto</code>{' '}
-                    后用引导账号登录配置。
-                  </p>
-                ) : (
-                  <p className="mt-1">
-                    请联系部署人员配置 <code>PORTAL_ADMIN_USERNAME</code> /{' '}
-                    <code>PORTAL_ADMIN_PASSWORD</code>，或完成学校 SSO 对接后使用统一认证登录。
-                  </p>
-                )}
-              </div>
             ) : (
               <>
-                <a
-                  href={appPath(
-                    adminTarget
-                      ? `/api/auth/login?dest=admin&next=${encodeURIComponent(adminTarget.adminNext)}`
-                      : `/api/auth/login?next=${encodeURIComponent(target)}`
-                  )}
-                  className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px"
-                >
-                  {adapter?.label || '学校统一身份认证登录'}
-                  <span
-                    aria-hidden
-                    className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white/45"
+                {entries.length > 1 ? (
+                  // 多种方式并存：入口并排露出，点哪张卡片走哪条通道
+                  <LoginMethodEntries entries={entries} />
+                ) : (
+                  // 单一入口：不给多余的一次点击，直接把入口摆在最显眼的位置
+                  <>{entries[0]?.panel ?? null}</>
+                )}
+
+                {/* 部署管理员通道：未启用「账号密码」方式时才单独露出，仅用于引导 / 救急 */}
+                {bootstrapMode ? (
+                  <form
+                    action={appPath('/api/auth/password')}
+                    method="post"
+                    className="mt-6 space-y-4"
                   >
-                    <ArrowGlyph />
-                  </span>
-                </a>
-                <p className="mt-2.5 text-center text-[11.5px] text-ink-500">
-                  将跳转到学校配置的登录服务，按页面提示完成身份验证
-                </p>
+                    {adminTarget ? (
+                      <>
+                        <input type="hidden" name="dest" value="admin" />
+                        <input type="hidden" name="next" value={adminTarget.adminNext} />
+                      </>
+                    ) : (
+                      // 引导登录的唯一目的是完成 SSO 对接：一律落到设置页。
+                      // 不能沿用 next——从站点根访问时中间件会带 ?next=/overview 过来，
+                      // 那会把刚部署完、还没配 SSO 的人直接丢进首页，配置入口反而找不到。
+                      <input type="hidden" name="next" value="/settings" />
+                    )}
+                    <label className="block">
+                      <span className="text-[13px] font-medium text-ink-900">管理员账号</span>
+                      <input
+                        name="username"
+                        required
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        className="mt-1.5 h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[13px] font-medium text-ink-900">密码</span>
+                      <input
+                        name="password"
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        className="mt-1.5 h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[15px] text-ink-900 outline-none transition focus-visible:border-brand-orange focus-visible:ring-4 focus-visible:ring-brand-orange/20"
+                      />
+                    </label>
+                    {passwordRisk ? (
+                      <p className="text-[12px] leading-relaxed text-amber-700">{passwordRisk}</p>
+                    ) : null}
+                    <button
+                      type="submit"
+                      className="flex h-[54px] w-full items-center justify-center rounded-control bg-brand-orange text-[15px] font-semibold text-white shadow-cta transition hover:bg-brand-orange-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 active:translate-y-px"
+                    >
+                      登录并继续配置
+                    </button>
+                  </form>
+                ) : null}
+
+                {/* 既没有可用 SSO 也没有可用账号密码：不给会连点两次都失败的按钮 */}
+                {unconfiguredMode ? (
+                  <div className="mt-6 rounded-control border border-line bg-white px-4 py-3.5 text-[13px] leading-[22px] text-ink-700">
+                    <p className="font-semibold text-ink-900">
+                      {passwordState === 'disabled_by_switch' ? '登录方式已关闭' : '登录方式尚未配置'}
+                    </p>
+                    {passwordState === 'disabled_by_switch' ? (
+                      <p className="mt-1">
+                        部署人员已把「通道状态」设为 <code>off</code>，且学校 SSO
+                        尚未对接完成。请联系部署人员完成 SSO 对接，或临时改回 <code>auto</code>{' '}
+                        后用引导账号登录配置。
+                      </p>
+                    ) : (
+                      <p className="mt-1">
+                        请联系部署人员配置 <code>PORTAL_ADMIN_USERNAME</code> /{' '}
+                        <code>PORTAL_ADMIN_PASSWORD</code>，或完成学校 SSO 对接后使用统一认证登录。
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </>
             )}
 
@@ -545,13 +607,11 @@ export default async function LoginPage({
               <span aria-hidden className="mt-[2px] shrink-0">
                 <KeyGlyph />
               </span>
-              {localProvider
-                ? '首次登录自动开通个人密钥空间，可在「密钥」中查看'
-                : passwordMode
+              {unconfiguredMode
+                ? '配置完成后，师生用校内账号即可登录'
+                : bootstrapMode
                   ? '该账号仅用于完成 SSO 对接，不会在网关开通个人密钥空间'
-                  : unconfiguredMode
-                    ? '配置完成后，师生用校内账号即可登录'
-                    : '首次登录自动开通个人密钥空间，可在「密钥」中查看'}
+                  : '首次登录自动开通个人密钥空间，可在「密钥」中查看'}
             </p>
           </div>
 
