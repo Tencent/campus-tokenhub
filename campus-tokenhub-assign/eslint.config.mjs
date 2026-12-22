@@ -1,13 +1,9 @@
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { FlatCompat } from '@eslint/eslintrc';
+import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
+import nextTypescript from 'eslint-config-next/typescript';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-// eslint-config-next@15 只提供 eslintrc 格式配置，用 FlatCompat 桥接到 ESLint 9 flat config
-const compat = new FlatCompat({ baseDirectory: __dirname });
-
+// eslint-config-next@16 原生导出 flat config 数组（`Linter.Config[]`），
+// 不需要再用 FlatCompat 按 eslintrc 格式桥接——桥接会在校验阶段
+// JSON.stringify 配置对象时撞上插件间的循环引用而直接崩溃。
 const config = [
   {
     ignores: [
@@ -19,7 +15,8 @@ const config = [
       '*.tsbuildinfo',
     ],
   },
-  ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  ...nextCoreWebVitals,
+  ...nextTypescript,
   {
     files: ['tests/**/*.ts', 'tests/**/*.tsx', 'tests/helpers/**/*.ts'],
     rules: {
