@@ -30,6 +30,23 @@ function flatten(nodes: DepartmentNode[], depth = 0): Option[] {
   return options;
 }
 
+function IconEye({ hidden }: { hidden: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="8" r="1.9" stroke="currentColor" strokeWidth="1.6" />
+      {hidden ? (
+        <path d="M2.6 2.6L13.4 13.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      ) : null}
+    </svg>
+  );
+}
+
 function validatePassword(password: string): 'length' | 'classes' | null {
   if (password.length < 8 || password.length > 128) return 'length';
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
@@ -48,6 +65,8 @@ export function UserLocalAccountPanel({ userId }: { userId: string }) {
   const [dialogMode, setDialogMode] = useState<'reset' | 'create' | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -105,6 +124,8 @@ export function UserLocalAccountPanel({ userId }: { userId: string }) {
     setDialogError('');
     setNewPassword('');
     setConfirm('');
+    setShowNewPassword(false);
+    setShowConfirm(false);
     setMessage('');
     setError('');
   };
@@ -113,6 +134,8 @@ export function UserLocalAccountPanel({ userId }: { userId: string }) {
     if (busy === 'password') return;
     setDialogMode(null);
     setDialogError('');
+    setShowNewPassword(false);
+    setShowConfirm(false);
   };
 
   const submitCredentials = async () => {
@@ -149,6 +172,8 @@ export function UserLocalAccountPanel({ userId }: { userId: string }) {
       setMessage(creating ? t('configureAccountDone') : t('resetPasswordDone'));
       setNewPassword('');
       setConfirm('');
+      setShowNewPassword(false);
+      setShowConfirm(false);
       setDialogMode(null);
     } catch (cause) {
       setDialogError(cause instanceof Error ? cause.message : '重置失败');
@@ -279,30 +304,54 @@ export function UserLocalAccountPanel({ userId }: { userId: string }) {
             <label htmlFor="user-new-password" className="mb-1 block text-xs text-gray-500">
               {t('newPassword')}
             </label>
-            <input
-              id="user-new-password"
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              className="h-9 w-full rounded-md border border-gray-300 px-2 text-sm"
-              autoComplete="new-password"
-              disabled={busy === 'password'}
-            />
+            <div className="relative">
+              <input
+                id="user-new-password"
+                type={showNewPassword ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                className="h-9 w-full rounded-md border border-gray-300 pl-2 pr-9 text-sm"
+                autoComplete="new-password"
+                disabled={busy === 'password'}
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((next) => !next)}
+                aria-label={showNewPassword ? t('hidePassword') : t('showPassword')}
+                aria-pressed={showNewPassword}
+                title={showNewPassword ? t('hidePassword') : t('showPassword')}
+                className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+              >
+                <IconEye hidden={showNewPassword} />
+              </button>
+            </div>
             <p className="mt-1 text-xs text-gray-500">{t('passwordHint')}</p>
           </div>
           <div>
             <label htmlFor="user-confirm-password" className="mb-1 block text-xs text-gray-500">
               {t('confirmPassword')}
             </label>
-            <input
-              id="user-confirm-password"
-              type="password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              className="h-9 w-full rounded-md border border-gray-300 px-2 text-sm"
-              autoComplete="new-password"
-              disabled={busy === 'password'}
-            />
+            <div className="relative">
+              <input
+                id="user-confirm-password"
+                type={showConfirm ? 'text' : 'password'}
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                className="h-9 w-full rounded-md border border-gray-300 pl-2 pr-9 text-sm"
+                autoComplete="new-password"
+                disabled={busy === 'password'}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((next) => !next)}
+                aria-label={showConfirm ? t('hidePassword') : t('showPassword')}
+                aria-pressed={showConfirm}
+                title={showConfirm ? t('hidePassword') : t('showPassword')}
+                className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+              >
+                <IconEye hidden={showConfirm} />
+              </button>
+            </div>
           </div>
           {dialogError ? <p className="text-xs text-red-600">{dialogError}</p> : null}
         </div>
