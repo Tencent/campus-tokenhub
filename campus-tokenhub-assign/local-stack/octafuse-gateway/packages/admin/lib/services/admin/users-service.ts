@@ -18,6 +18,7 @@ import {
 import {
 	coerceRateLimitInput,
 	getBusinessTimezone,
+	normalizeUserVisibleModelsInput,
 	rateLimitEquals,
 	sanitizeUserName,
 	serializeApiKeyRateLimit,
@@ -288,6 +289,13 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 		}
 	}
 
+	if (!existedBefore && Object.prototype.hasOwnProperty.call(input, 'visible_models')) {
+		const visibleIn = normalizeUserVisibleModelsInput(input.visible_models);
+		if (!visibleIn.ok) throw badRequest(visibleIn.message);
+		const ok = await repos.users.setUserVisibleModelsById(user.id, visibleIn.json);
+		if (!ok) throw new Error('Failed to update user');
+	}
+
 	if (input.department_path?.trim()) {
 		const deptSql = departmentSql(repos);
 		const path = input.department_path.trim();
@@ -401,6 +409,14 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	if (!rateLimitIn.ok) throw badRequest(rateLimitIn.message);
 	const hasRateLimit = !('omit' in rateLimitIn);
 
+	const hasVisibleModels = Object.prototype.hasOwnProperty.call(input, 'visible_models');
+	let nextVisibleModelsJson: string | null = null;
+	if (hasVisibleModels) {
+		const visibleIn = normalizeUserVisibleModelsInput(input.visible_models);
+		if (!visibleIn.ok) throw badRequest(visibleIn.message);
+		nextVisibleModelsJson = visibleIn.json;
+	}
+
 	if (
 		input.user_type === undefined &&
 		!hasBudgetField &&
@@ -412,10 +428,11 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		!hasName &&
 		!hasExternalIdentity &&
 		!hasChargedCostFactors &&
-		!hasRateLimit
+		!hasRateLimit &&
+		!hasVisibleModels
 	) {
 		throw badRequest(
-			'Provide at least one of email, name, budget_max, budget_base, budget_spent, budget_period, reset_budget, budget_reset_at, wallet_granted, wallet_spent, metadata, metadata_replace, status, external_system, external_user_id, charged_cost_factors, rate_limit'
+			'Provide at least one of email, name, budget_max, budget_base, budget_spent, budget_period, reset_budget, budget_reset_at, wallet_granted, wallet_spent, metadata, metadata_replace, status, external_system, external_user_id, charged_cost_factors, rate_limit, visible_models'
 		);
 	}
 
@@ -458,6 +475,10 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	}
 	if (!('omit' in rateLimitIn)) {
 		const ok = await repos.users.updateUserRateLimit(userId, serializeApiKeyRateLimit(rateLimitIn.value));
+		if (!ok) throw new Error('Failed to update user');
+	}
+	if (hasVisibleModels) {
+		const ok = await repos.users.setUserVisibleModelsById(userId, nextVisibleModelsJson);
 		if (!ok) throw new Error('Failed to update user');
 	}
 
@@ -542,6 +563,8 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 	const externalChanged = externalSystemChanged || externalUserIdChanged;
 	const chargedCostFactorsChanged =
 		(row.charged_cost_factors ?? null) !== (rowAfter.charged_cost_factors ?? null);
+	const visibleModelsChanged =
+		JSON.stringify(row.visible_models ?? null) !== JSON.stringify(rowAfter.visible_models ?? null);
 	const rateLimitChanged = !rateLimitEquals(row.rate_limit, rowAfter.rate_limit);
 
 	let profileAuditPayload: Record<string, unknown> | null = null;
@@ -553,6 +576,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		nameChanged ||
 		externalChanged ||
 		chargedCostFactorsChanged ||
+		visibleModelsChanged ||
 		rateLimitChanged
 	) {
 		profileAuditPayload = {};
@@ -596,6 +620,12 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 			profileAuditPayload.charged_cost_factors = {
 				from: parseUserChargedCostFactors(row.charged_cost_factors),
 				to: parseUserChargedCostFactors(rowAfter.charged_cost_factors),
+			};
+		}
+		if (visibleModelsChanged) {
+			profileAuditPayload.visible_models = {
+				from: row.visible_models ?? null,
+				to: rowAfter.visible_models ?? null,
 			};
 		}
 		if (rateLimitChanged) {
@@ -646,6 +676,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 		nameChanged ||
 		externalChanged ||
 		chargedCostFactorsChanged ||
+		visibleModelsChanged ||
 		rateLimitChanged
 	) {
 		// 口径：只改一个字段才用专属 reasonCode；同时改多个一律 admin_patch_profile。
@@ -658,6 +689,7 @@ export async function updateAdminUser(repos: GatewayRepositories, raw: string, i
 			['admin_patch_name', nameChanged],
 			['admin_patch_external_identity', externalChanged],
 			['admin_patch_charged_cost_factors', chargedCostFactorsChanged],
+			['admin_patch_visible_models', visibleModelsChanged],
 			['admin_patch_rate_limit', rateLimitChanged],
 		];
 		const changedFlags = changedFlagToReasonCode.filter(([, changed]) => changed);

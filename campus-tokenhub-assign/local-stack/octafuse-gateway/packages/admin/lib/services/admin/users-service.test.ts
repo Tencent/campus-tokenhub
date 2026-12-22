@@ -63,6 +63,11 @@ function mockRepos(initial: UserRow) {
 				current.metadata = metadata;
 				return true;
 			},
+			setUserVisibleModelsById: async (id: string, visibleModelsJson: string | null) => {
+				if (id !== current.id) return false;
+				current.visible_models = visibleModelsJson ? (JSON.parse(visibleModelsJson) as string[]) : null;
+				return true;
+			},
 			updateUserPlan: async (
 				id: string,
 				budget_max: number | null,
@@ -147,11 +152,52 @@ describe('updateAdminUser audit', () => {
 	});
 });
 
+describe('updateAdminUser visible_models', () => {
+	it('写入可见模型并记录审计', async () => {
+		const { repos, audits } = mockRepos(baseUser());
+		const updated = await updateAdminUser(
+			repos,
+			USER_ID,
+			{ visible_models: ['glm-5.3', 'hy4'] },
+			'admin_key:test'
+		);
+		assert.deepEqual(updated?.visible_models, ['glm-5.3', 'hy4']);
+		assert.equal(audits.length, 1);
+		assert.equal(audits[0].reasonCode, 'admin_patch_visible_models');
+		const changed = JSON.parse(String(audits[0].changedFields ?? '[]')) as string[];
+		assert.ok(changed.includes('visible_models'));
+	});
+
+	it('null 或空数组都清空为不过滤', async () => {
+		for (const value of [null, [] as string[]]) {
+			const { repos, audits } = mockRepos(baseUser({ visible_models: ['glm-5.3'] }));
+			const updated = await updateAdminUser(
+				repos,
+				USER_ID,
+				{ visible_models: value },
+				'admin_key:test'
+			);
+			assert.equal(updated?.visible_models, null);
+			assert.equal(audits.length, 1);
+			assert.equal(audits[0].reasonCode, 'admin_patch_visible_models');
+		}
+	});
+
+	it('非法 visible_models 报 400', async () => {
+		const { repos } = mockRepos(baseUser());
+		await assert.rejects(
+			() => updateAdminUser(repos, USER_ID, { visible_models: [1] as unknown as string[] }, 'admin_key:test'),
+			/visible_models/
+		);
+	});
+});
+
 // ------------------------------------------------ createAdminUser：开户时写入默认限流
 function createRepos(options: { existing?: UserRow | null }) {
 	const state = {
 		current: options.existing ? { ...options.existing } : null,
 		rateLimitWrites: [] as (string | null)[],
+		visibleModelsWrites: [] as (string | null)[],
 		nameWrites: [] as (string | null)[],
 		createdName: undefined as string | null | undefined,
 	};
@@ -191,6 +237,10 @@ function createRepos(options: { existing?: UserRow | null }) {
 			getById: async (id: string) => (state.current?.id === id ? { ...state.current } : null),
 			updateUserRateLimit: async (_id: string, json: string | null) => {
 				state.rateLimitWrites.push(json);
+				return true;
+			},
+			setUserVisibleModelsById: async (_id: string, json: string | null) => {
+				state.visibleModelsWrites.push(json);
 				return true;
 			},
 			setUserNameById: async (_id: string, name: string | null) => {
@@ -298,6 +348,30 @@ describe('姓名写入与自愈', () => {
 		const { repos, state } = createRepos({});
 		await createAdminUser(repos, input, 'admin');
 		assert.equal(state.createdName, null);
+	});
+
+	it('writes visible_models when the user is created', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(
+			repos,
+			{ ...input, visible_models: ['glm-5.3', 'hy4'] },
+			'admin'
+		);
+		assert.deepEqual(state.visibleModelsWrites, ['["glm-5.3","hy4"]']);
+	});
+
+	it('ignores visible_models when the user already exists', async () => {
+		const { repos, state } = createRepos({
+			existing: baseUser({ external_system: 'school', external_user_id: 'sub-1' }),
+		});
+		await createAdminUser(repos, { ...input, visible_models: ['glm-5.3'] }, 'admin');
+		assert.deepEqual(state.visibleModelsWrites, []);
+	});
+
+	it('empty visible_models is stored as null (no filtering)', async () => {
+		const { repos, state } = createRepos({});
+		await createAdminUser(repos, { ...input, visible_models: [] }, 'admin');
+		assert.deepEqual(state.visibleModelsWrites, [null]);
 	});
 });
 

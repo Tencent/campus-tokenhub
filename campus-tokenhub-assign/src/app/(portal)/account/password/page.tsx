@@ -35,7 +35,7 @@ export default async function AccountPasswordPage() {
             <p className="mt-1 text-sm leading-relaxed text-ink-500">
               {forced
                 ? '首次登录需要修改初始口令后才能继续使用。'
-                : '修改成功后会自动退出登录，请使用新口令重新登录；其它设备上的会话也会失效。'}
+                : '修改成功后当前设备会保持登录；其它设备上的会话会失效。'}
             </p>
           </div>
         </div>
@@ -49,7 +49,7 @@ export default async function AccountPasswordPage() {
                 <circle cx="8" cy="11" r="0.9" fill="currentColor" />
               </svg>
             </span>
-            <span>为了账号安全，请先设置一个新口令；修改后会自动退出，需要用新口令重新登录。</span>
+            <span>为了账号安全，请先设置一个新口令；修改成功后会自动进入门户。</span>
           </div>
         ) : null}
 

@@ -26,6 +26,11 @@ export type GatewayUser = {
    * 门户统一用 `readRateLimit` 防御式解析两维上限。
    */
   rate_limit?: unknown;
+  /**
+   * 用户可见模型 ID 列表（网关 users.visible_models）。
+   * `null` / 空数组 / 缺失都表示不过滤（展示全部模型）。
+   */
+  visible_models?: string[] | null;
   status: string;
   external_system: string | null;
   external_user_id: string | null;

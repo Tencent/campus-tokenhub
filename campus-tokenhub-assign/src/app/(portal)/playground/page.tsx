@@ -6,6 +6,7 @@ import { getCatalog } from '@/lib/gateway/catalog';
 import { listKeys } from '@/lib/gateway/keys';
 import type { GatewayKey } from '@/lib/gateway/types';
 import { excludeStatus } from '@/lib/playground/allowlist';
+import { filterModelsByVisible, loadVisibleModelFilter } from '@/lib/portal/visible-models';
 import { PlaygroundClient } from '@/components/playground/PlaygroundClient';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
 import { PlaygroundGridSkeleton } from '@/components/portal/Skeleton';
@@ -39,9 +40,10 @@ async function PlaygroundSection({
   keyId: string;
   modelId: string;
 }) {
-  const [catalogResult, boundKey] = await Promise.allSettled([
+  const [catalogResult, boundKey, visibleFilterResult] = await Promise.allSettled([
     getCatalog(),
     resolveBoundKey(userId, keyId),
+    loadVisibleModelFilter(userId),
   ]);
 
   if (catalogResult.status === 'rejected') {
@@ -52,7 +54,9 @@ async function PlaygroundSection({
     );
   }
 
-  const models = excludeStatus(catalogResult.value.models);
+  const visibleFilter =
+    visibleFilterResult.status === 'fulfilled' ? visibleFilterResult.value : null;
+  const models = filterModelsByVisible(excludeStatus(catalogResult.value.models), visibleFilter);
   const key = boundKey.status === 'fulfilled' ? boundKey.value : null;
 
   return (

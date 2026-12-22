@@ -14,6 +14,7 @@
 
 import { getCatalog } from '@/lib/gateway/catalog';
 import { resolveCatalogCategory, type CatalogCategoryKey } from '@/lib/gateway/catalog-category';
+import { filterModelsByVisible, type VisibleModelFilter } from '@/lib/portal/visible-models';
 import type { CatalogModel } from '@/lib/gateway/types';
 
 export type CapabilityGroupKey = 'image' | 'embedding' | 'tts' | 'asr';
@@ -140,12 +141,15 @@ export function groupByCapability(models: readonly CatalogModel[]): CapabilityGr
  * 降级必须打日志：静默吞错会让「目录里明明有生图模型但页面空白」这种问题
  * 只能靠翻源码定位（本次就这么踩过）。页面照常渲染，原因留在服务端日志里。
  */
-export async function loadCapabilityGroups(): Promise<CapabilityGroup[]> {
+export async function loadCapabilityGroups(
+  visibleModels: VisibleModelFilter = null
+): Promise<CapabilityGroup[]> {
   try {
     const snapshot = await getCatalog();
-    const groups = groupByCapability(snapshot.models);
+    const models = filterModelsByVisible(snapshot.models, visibleModels);
+    const groups = groupByCapability(models);
     console.info(
-      `[guide] 能力分组：目录 ${snapshot.models.length} 个模型 → ${groups.length} 组` +
+      `[guide] 能力分组：目录 ${models.length} 个模型 → ${groups.length} 组` +
         (snapshot.stale ? '（目录来自缓存，可能不是最新）' : '')
     );
     return groups;

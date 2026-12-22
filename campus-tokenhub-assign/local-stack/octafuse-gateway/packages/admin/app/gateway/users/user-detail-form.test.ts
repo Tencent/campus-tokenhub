@@ -180,3 +180,21 @@ test('姓名未变时不发该字段', () => {
     { reason: 'gwui:user-plan' }
   );
 });
+
+test('visible model edits send the array; unchanged lists stay silent', () => {
+  const saved = { visibleModels: ['glm-5.3'] };
+  const current = { visibleModels: ['glm-5.3', 'hy4'] };
+  assert.deepEqual(
+    pickChangedUserFields({ visible_models: ['glm-5.3', 'hy4'], reason: 'edit' }, current, saved),
+    { reason: 'edit', visible_models: ['glm-5.3', 'hy4'] }
+  );
+  assert.deepEqual(
+    pickChangedUserFields({ visible_models: ['glm-5.3'], reason: 'edit' }, saved, saved),
+    { reason: 'edit' }
+  );
+  // 清空可见模型发 null（恢复不过滤）
+  assert.deepEqual(
+    pickChangedUserFields({ visible_models: null, reason: 'edit' }, { visibleModels: [] }, saved),
+    { reason: 'edit', visible_models: null }
+  );
+});

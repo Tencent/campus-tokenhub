@@ -2980,6 +2980,8 @@
 		"resetPassword": "パスワード再設定",
 		"newPassword": "新しいパスワード",
 		"confirmPassword": "新しいパスワード（確認）",
+		"showPassword": "パスワードを表示",
+		"hidePassword": "パスワードを隠す",
 		"passwordMismatch": "入力したパスワードが一致しません",
 		"passwordLengthError": "パスワードは 8〜128 文字で入力してください",
 		"passwordClassesError": "パスワードは 2 種類以上の文字を含めてください",
@@ -3019,6 +3021,15 @@
 			"confirmRemoveHint": "「{name}」を削除しますか？",
 			"nameLabel": "部門名",
 			"removeHint": "サブ部門もユーザーもいない部門のみ削除できます。"
+		},
+		"visibleModels": {
+			"title": "表示可能なモデル",
+			"hint": "ユーザーはポータルの「モデル一覧」と「アクセスガイド」で、ここで選択したモデルのみ表示されます。空欄の場合はフィルタリングせず全モデルを表示します。",
+			"unlimited": "制限なし（全モデルを表示）",
+			"selectedCount": "{count} 件のモデルを選択",
+			"search": "モデル名または ID を検索",
+			"clear": "クリア（フィルタリングなし）",
+			"empty": "一致するモデルはありません"
 		}
 	},
 	"oauthAccessTokensPage": {

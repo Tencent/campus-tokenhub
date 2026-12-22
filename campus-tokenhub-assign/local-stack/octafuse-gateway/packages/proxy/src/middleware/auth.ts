@@ -47,6 +47,8 @@ export type ApiKeyContext = {
   rateLimit: ApiKeyRateLimit | null;
   /** `users.rate_limit`; null = user layer unlimited */
   userRateLimit: ApiKeyRateLimit | null;
+  /** `users.visible_models`; null / empty = no model restriction */
+  visibleModels: string[] | null;
   /** Request Host (observe only) */
   ingressHost: string | null;
   /** 当日按模型赠送剩余总额（鉴权时快照，仅用于预检与 /v1/me 展示） */
@@ -325,6 +327,7 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         chargedCostFactors: authResult.chargedCostFactors,
         rateLimit: authResult.rateLimit,
         userRateLimit: authResult.userRateLimit,
+        visibleModels: authResult.visibleModels,
         ingressHost,
         requestStartedAt,
         grantRemaining,
@@ -352,6 +355,7 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
       chargedCostFactors: authResult.chargedCostFactors,
       rateLimit: authResult.rateLimit,
       userRateLimit: authResult.userRateLimit,
+      visibleModels: authResult.visibleModels,
       ingressHost,
       requestStartedAt,
       grantRemaining,

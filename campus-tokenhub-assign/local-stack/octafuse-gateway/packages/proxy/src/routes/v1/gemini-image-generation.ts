@@ -22,6 +22,7 @@ import type { ApiKeyContext } from '../../middleware/auth';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
 import { resolveRoutesForSurface } from '../../services/model-router';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import type { ResolvedModelRouting } from '../../services/resolve-model-route-group';
 import {
 	buildAffinityKey,
@@ -86,6 +87,14 @@ async function forwardGeminiImage(
 	timing: RequestTimingCollector,
 ): Promise<Response> {
 	const { model, baseModelId, explicitGroup } = preview;
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return gatewayErrorJson(c, {
+			status: visibilityDenied.status,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
+		});
+	}
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	let resolvedSurface;
 	try {

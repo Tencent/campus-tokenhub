@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { ModelIcon } from '@/components/models/ModelIcon';
 import {
@@ -39,6 +39,8 @@ export type ModelCardData = {
   isNew: boolean;
   /** 网关 tags 里带 `hot` 的模型（运营手动标记的热门） */
   isHot: boolean;
+  /** 当前账号是否已开通（`users.visible_models` 未包含时仍展示，但打「未开通」标识） */
+  available: boolean;
 };
 
 type FilterKey = 'all' | CatalogCategoryKey;
@@ -48,7 +50,7 @@ const PAGE_SIZE = 12;
 const ALL_TAB: { key: FilterKey; label: string; hint: string } = {
   key: 'all',
   label: '全部',
-  hint: '管理员开放的模型全部展示。',
+  hint: '管理员开放的模型全部展示，当前账号未开通的会标注「未开通」。',
 };
 
 function IconArrow() {
@@ -124,6 +126,15 @@ function NewBadge() {
   );
 }
 
+/** 当前账号未开通该模型：置灰展示，点击提示联系管理员开通 */
+function UnavailableBadge() {
+  return (
+    <span className="h-5 shrink-0 rounded-[4px] bg-cream-100 px-1.5 text-[11px] font-medium leading-5 text-ink-500">
+      未开通
+    </span>
+  );
+}
+
 /** 热门：运营在网关模型 tags 里标 `hot`，颜色取设计稿的「热门」橙 */
 function HotBadge() {
   return (
@@ -134,15 +145,37 @@ function HotBadge() {
 }
 
 /** 卡片视图 */
-function ModelCard({ model }: { model: ModelCardData }) {
+function ModelCard({
+  model,
+  onUnavailable,
+}: {
+  model: ModelCardData;
+  onUnavailable: (model: ModelCardData) => void;
+}) {
   return (
-    <article className="group relative flex flex-col gap-3 rounded-card border border-line bg-white p-[18px] transition-[border-color,box-shadow] duration-150 hover:border-brand-orange/40 hover:shadow-card-hover">
+    <article
+      className={`group relative flex flex-col gap-3 rounded-card border border-line p-[18px] transition-[border-color,box-shadow] duration-150 ${
+        model.available
+          ? 'bg-white hover:border-brand-orange/40 hover:shadow-card-hover'
+          : 'border-dashed bg-[#FAFAFB]'
+      }`}
+    >
       {/* 整卡可点：透明覆盖层 + 内容 pointer-events-none，只有复制按钮重新接收点击 */}
-      <Link href={model.href} aria-label={`查看 ${model.name} 详情`} className="absolute inset-0 z-0 rounded-card" />
+      {model.available ? (
+        <Link href={model.href} aria-label={`查看 ${model.name} 详情`} className="absolute inset-0 z-0 rounded-card" />
+      ) : (
+        <button
+          type="button"
+          aria-label={`${model.name} 未开通，请联系管理员开通`}
+          onClick={() => onUnavailable(model)}
+          className="absolute inset-0 z-0 cursor-pointer rounded-card"
+        />
+      )}
 
       <div className="pointer-events-none relative z-[1] flex items-center gap-2.5">
         <VendorMark vendor={model.vendor} modelId={model.id} modelName={model.name} />
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold leading-5 text-ink-900">{model.name}</h3>
+        {!model.available && <UnavailableBadge />}
         {model.isHot && <HotBadge />}
         {model.isNew && <NewBadge />}
       </div>
@@ -175,9 +208,13 @@ function ModelCard({ model }: { model: ModelCardData }) {
           {model.scheduleHint && <p className="mt-0.5 text-[11px] leading-4 text-ink-500">{model.scheduleHint}</p>}
           {model.providerNote && <p className="mt-0.5 text-[11px] leading-4 text-success">{model.providerNote}</p>}
         </div>
-        <span className="flex shrink-0 items-center gap-1 text-xs leading-5 text-brand-orange">
-          查看详情
-          <IconArrow />
+        <span
+          className={`flex shrink-0 items-center gap-1 text-xs leading-5 ${
+            model.available ? 'text-brand-orange' : 'text-ink-500'
+          }`}
+        >
+          {model.available ? '查看详情' : '请联系管理员开通'}
+          {model.available && <IconArrow />}
         </span>
       </div>
     </article>
@@ -208,10 +245,29 @@ function ModelListHeader() {
 }
 
 /** 列表视图：信息密度更高，筛选后快速浏览 */
-function ModelRow({ model }: { model: ModelCardData }) {
+function ModelRow({
+  model,
+  onUnavailable,
+}: {
+  model: ModelCardData;
+  onUnavailable: (model: ModelCardData) => void;
+}) {
   return (
-    <article className="group relative flex items-center gap-4 rounded-card border border-line bg-white px-4 py-3 transition hover:border-brand-orange/40">
-      <Link href={model.href} aria-label={`查看 ${model.name} 详情`} className="absolute inset-0 z-0 rounded-card" />
+    <article
+      className={`group relative flex items-center gap-4 rounded-card border border-line px-4 py-3 transition ${
+        model.available ? 'bg-white hover:border-brand-orange/40' : 'border-dashed bg-[#FAFAFB]'
+      }`}
+    >
+      {model.available ? (
+        <Link href={model.href} aria-label={`查看 ${model.name} 详情`} className="absolute inset-0 z-0 rounded-card" />
+      ) : (
+        <button
+          type="button"
+          aria-label={`${model.name} 未开通，请联系管理员开通`}
+          onClick={() => onUnavailable(model)}
+          className="absolute inset-0 z-0 cursor-pointer rounded-card"
+        />
+      )}
 
       <span className={`pointer-events-none relative z-[1] ${LIST_COL.icon}`}>
         <VendorMark vendor={model.vendor} modelId={model.id} modelName={model.name} />
@@ -220,6 +276,7 @@ function ModelRow({ model }: { model: ModelCardData }) {
       <div className="pointer-events-none relative z-[1] min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <h3 className="truncate text-sm font-semibold text-ink-900">{model.name}</h3>
+          {!model.available && <UnavailableBadge />}
           {model.isHot && <HotBadge />}
           {model.isNew && <NewBadge />}
         </div>
@@ -249,10 +306,12 @@ function ModelRow({ model }: { model: ModelCardData }) {
       </p>
 
       <span
-        className={`pointer-events-none relative z-[1] ${LIST_COL.action} flex items-center justify-end gap-1 text-xs text-brand-orange`}
+        className={`pointer-events-none relative z-[1] ${LIST_COL.action} flex items-center justify-end gap-1 text-right text-xs ${
+          model.available ? 'text-brand-orange' : 'text-ink-500'
+        }`}
       >
-        查看详情
-        <IconArrow />
+        {model.available ? '查看详情' : '请联系管理员开通'}
+        {model.available && <IconArrow />}
       </span>
     </article>
   );
@@ -264,6 +323,22 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
   const [vendor, setVendor] = useState('all');
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [page, setPage] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | null>(null);
+
+  /** 未开通模型点击：toast 提示联系管理员开通，并自动消失 */
+  function showUnavailableNotice(model: ModelCardData): void {
+    setNotice(`「${model.name}」当前未开通，请联系管理员开通`);
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 2600);
+  }
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    },
+    []
+  );
 
   const counts = useMemo(() => {
     const result = {} as Record<CatalogCategoryKey, number>;
@@ -423,14 +498,14 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
       ) : view === 'grid' ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((model) => (
-            <ModelCard key={model.id} model={model} />
+            <ModelCard key={model.id} model={model} onUnavailable={showUnavailableNotice} />
           ))}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
           <ModelListHeader />
           {visible.map((model) => (
-            <ModelRow key={model.id} model={model} />
+            <ModelRow key={model.id} model={model} onUnavailable={showUnavailableNotice} />
           ))}
         </div>
       )}
@@ -478,6 +553,16 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
           </div>
         )}
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control bg-ink-900 px-4 py-2 text-xs text-white shadow-card"
+        >
+          {notice}
+        </div>
+      )}
     </div>
   );
 }

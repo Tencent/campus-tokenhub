@@ -444,6 +444,7 @@ export async function getUserInfo(repos: GatewayRepositories, userId: string) {
 		external_user_id: row.external_user_id,
 		user_type: row.user_type,
 		user_type_source: row.user_type_source,
+		visible_models: row.visible_models ?? null,
 		budget_max: effectiveBudgetMax,
 		budget_base: roundGatewayMoney(Number(row.budget_base ?? 0)),
 		budget_spent: roundGatewayMoney(budget_spent),

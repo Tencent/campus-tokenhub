@@ -14,6 +14,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import { resolveRoutesForSurface, type RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -81,6 +82,7 @@ function fileField(value: unknown): File | null {
 async function resolveElevenLabsSttRoutes(
 	repos: GatewayRepositories,
 	rawModelId: string,
+	visibleModels?: readonly string[] | null,
 ): Promise<
 	| {
 			ok: true;
@@ -92,7 +94,7 @@ async function resolveElevenLabsSttRoutes(
 			poolTierStrategies: string | null;
 			stickySurface: ResolvedModelSurfaceRow | null;
 	  }
-	| { ok: false; status: 400 | 404 | 502; code: GatewayErrorCodeValue; error: string }
+	| { ok: false; status: 400 | 403 | 404 | 502; code: GatewayErrorCodeValue; error: string }
 > {
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
@@ -104,6 +106,10 @@ async function resolveElevenLabsSttRoutes(
 		};
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
+	const visibilityDenied = modelVisibilityDenied(visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, ...visibilityDenied };
+	}
 	const guardMessage = audioModelGuardMessage(model, 'asr', 'ElevenLabs transcription passthrough');
 	if (guardMessage) {
 		return { ok: false, status: 400, code: GatewayErrorCode.invalidRequest, error: guardMessage };
@@ -220,7 +226,7 @@ elevenLabsSpeechToTextRoutes.post('/', async (c) => {
 	}
 	const request: ElevenLabsSttPassthroughRequest = { file, fields };
 
-	const routed = await resolveElevenLabsSttRoutes(repos, rawModelId);
+	const routed = await resolveElevenLabsSttRoutes(repos, rawModelId, apiKey.visibleModels);
 	if (!routed.ok) {
 		return gatewayErrorJson(c, { status: routed.status, code: routed.code, message: routed.error });
 	}

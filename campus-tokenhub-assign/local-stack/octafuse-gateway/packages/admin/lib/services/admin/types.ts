@@ -47,6 +47,8 @@ export type AdminUserCreateInput = {
 	 * 因此调用方（例如门户每次登录都发的开户请求）不必担心覆盖管理员后来调整的值。
 	 */
 	rate_limit?: unknown;
+	/** 用户可见模型 ID 列表；空数组 / null = 不过滤。只在真正建号时生效。 */
+	visible_models?: string[] | null;
 	/** 部门路径；本地导入默认自动建，SSO 开户只匹配 */
 	department_path?: string | null;
 	department_match_only?: boolean;
@@ -85,6 +87,8 @@ export type AdminUserUpdateInput = {
 	wallet_spent?: number | null;
 	/** 用户层限流 JSON；`null` 表示该层不限。形状与 Key `rate_limit` 相同。 */
 	rate_limit?: ApiKeyRateLimit | null;
+	/** 用户可见模型 ID 列表；`null` / `[]` = 不过滤（门户展示全部模型）。 */
+	visible_models?: string[] | null;
 };
 
 /** ---------- `/admin/users/:id/budget/transition` 请求体 ---------- */

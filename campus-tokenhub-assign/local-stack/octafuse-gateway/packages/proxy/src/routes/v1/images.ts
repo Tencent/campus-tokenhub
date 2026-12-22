@@ -26,6 +26,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import type { RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import { buildProxyFailoverOptions, loadProxyRouteSurface } from '../../services/proxy-pipeline';
 import { proxyImageEdits, proxyImageGenerations, type ProxyResult } from '../../services/proxy';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
@@ -90,7 +91,8 @@ imageRoutes.use('*', requireApiKey);
 async function resolveOpenAiImageRoutes(
 	repos: GatewayRepositories,
 	rawModelId: string,
-	requestOperation: 'images.generations' | 'images.edits'
+	requestOperation: 'images.generations' | 'images.edits',
+	visibleModels?: readonly string[] | null
 ): Promise<
 	| {
 			ok: true;
@@ -102,7 +104,7 @@ async function resolveOpenAiImageRoutes(
 			poolTierStrategies: string | null;
 			stickySurface: ResolvedModelSurfaceRow | null;
 	  }
-	| { ok: false; status: 400 | 404 | 502; code: GatewayErrorCodeValue; error: string }
+	| { ok: false; status: 400 | 403 | 404 | 502; code: GatewayErrorCodeValue; error: string }
 > {
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
@@ -116,6 +118,10 @@ async function resolveOpenAiImageRoutes(
 		};
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
+	const visibilityDenied = modelVisibilityDenied(visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, ...visibilityDenied };
+	}
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	const loaded = await loadProxyRouteSurface(repos, {
 		modelId: baseModelId,
@@ -796,7 +802,7 @@ imageRoutes.post('/generations', async (c) => {
 		});
 	}
 
-	const routed = await resolveOpenAiImageRoutes(repos, rawModelId, 'images.generations');
+	const routed = await resolveOpenAiImageRoutes(repos, rawModelId, 'images.generations', apiKey.visibleModels);
 	if (!routed.ok) {
 		return rejectImageRequest(c, routed.status, routed.error, {
 			operation: 'generations',
@@ -1037,7 +1043,7 @@ imageRoutes.post('/edits', async (c) => {
 	}
 	const { model: rawModelId, edit, totalUploadBytes } = parsed;
 
-	const routed = await resolveOpenAiImageRoutes(repos, rawModelId, 'images.edits');
+	const routed = await resolveOpenAiImageRoutes(repos, rawModelId, 'images.edits', apiKey.visibleModels);
 	if (!routed.ok) {
 		return rejectImageRequest(c, routed.status, routed.error, {
 			operation: 'edits',

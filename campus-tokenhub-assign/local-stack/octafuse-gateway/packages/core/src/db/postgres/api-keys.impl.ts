@@ -4,6 +4,7 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
+import { parseUserVisibleModels } from '../user-visible-models';
 import { roundGatewayMoney } from '../../lib/money-precision';
 import { userKeywordPattern } from '../../lib/user-name';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
@@ -78,6 +79,7 @@ function mapPgResolvedRow(
 		userMetadata: string | null;
 		userChargedCostFactors: string | null;
 		userRateLimit: string | null;
+		userVisibleModels: string | null;
 		walletGranted: string;
 		walletSpent: string;
 	}
@@ -89,6 +91,7 @@ function mapPgResolvedRow(
 		user_metadata: r.userMetadata,
 		user_charged_cost_factors: r.userChargedCostFactors ?? null,
 		user_rate_limit: parseApiKeyRateLimit(r.userRateLimit),
+		user_visible_models: parseUserVisibleModels(r.userVisibleModels),
 		budget_max: r.budgetMax == null ? null : parseMoney(r.budgetMax),
 		budget_base: parseMoney(r.budgetBase),
 		budget_spent: parseMoney(r.budgetSpent),
@@ -165,6 +168,7 @@ const resolvedCols = {
 	userMetadata: pgUsersTable.metadata,
 	userChargedCostFactors: pgUsersTable.chargedCostFactors,
 	userRateLimit: pgUsersTable.rateLimit,
+	userVisibleModels: pgUsersTable.visibleModels,
 } as const;
 
 export function createPostgresApiKeysRepository(db: PostgresDatabaseClient): ApiKeysRepository {

@@ -20,6 +20,7 @@ const userFieldToFormField = {
   external_user_id: 'external_user_id',
   metadata_replace: 'metadata',
   charged_cost_factors: 'chargedCostFactorRows',
+  visible_models: 'visibleModels',
 } as const;
 
 /**

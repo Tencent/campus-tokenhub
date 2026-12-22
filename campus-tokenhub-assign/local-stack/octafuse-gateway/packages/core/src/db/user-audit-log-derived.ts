@@ -35,6 +35,8 @@ export function parseUserAuditSnapshotFromJson(raw: string | null | undefined): 
 			o.charged_cost_factors === undefined || o.charged_cost_factors === null
 				? null
 				: String(o.charged_cost_factors);
+		const visible_models =
+			o.visible_models === undefined || o.visible_models === null ? null : String(o.visible_models);
 		const external_system =
 			o.external_system === undefined || o.external_system === null ? null : String(o.external_system);
 		const external_user_id =
@@ -54,6 +56,7 @@ export function parseUserAuditSnapshotFromJson(raw: string | null | undefined): 
 			metadata,
 			rate_limit,
 			charged_cost_factors,
+			visible_models,
 			external_system,
 			external_user_id,
 		};

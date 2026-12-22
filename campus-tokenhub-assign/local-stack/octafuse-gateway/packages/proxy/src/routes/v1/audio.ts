@@ -10,6 +10,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import type { RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import { buildProxyFailoverOptions, loadProxyRouteSurface } from '../../services/proxy-pipeline';
 import {
 	proxyAudioSpeech,
@@ -74,7 +75,8 @@ audioRoutes.use('*', requireApiKey);
 async function resolveOpenAiAudioRoutes(
 	repos: GatewayRepositories,
 	rawModelId: string,
-	requestOperation: 'audio.transcriptions' | 'audio.speech'
+	requestOperation: 'audio.transcriptions' | 'audio.speech',
+	visibleModels?: readonly string[] | null
 ): Promise<
 	| {
 			ok: true;
@@ -86,7 +88,7 @@ async function resolveOpenAiAudioRoutes(
 			poolTierStrategies: string | null;
 			stickySurface: ResolvedModelSurfaceRow | null;
 	  }
-	| { ok: false; status: 400 | 404 | 502; code: GatewayErrorCodeValue; error: string }
+	| { ok: false; status: 400 | 403 | 404 | 502; code: GatewayErrorCodeValue; error: string }
 > {
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
@@ -100,6 +102,10 @@ async function resolveOpenAiAudioRoutes(
 		};
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
+	const visibilityDenied = modelVisibilityDenied(visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, ...visibilityDenied };
+	}
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	const loaded = await loadProxyRouteSurface(repos, {
 		modelId: baseModelId,
@@ -310,7 +316,7 @@ audioRoutes.post('/transcriptions', async (c) => {
 	}
 	const { model: rawModelId, transcription } = parsed;
 
-	const routed = await resolveOpenAiAudioRoutes(repos, rawModelId, 'audio.transcriptions');
+	const routed = await resolveOpenAiAudioRoutes(repos, rawModelId, 'audio.transcriptions', apiKey.visibleModels);
 	if (!routed.ok) {
 		if (routed.code !== GatewayErrorCode.modelNotFound) {
 			console.warn(
@@ -545,7 +551,7 @@ audioRoutes.post('/speech', async (c) => {
 		});
 	}
 	const { model: rawModelId, speech } = parsed;
-	const routed = await resolveOpenAiAudioRoutes(repos, rawModelId, 'audio.speech');
+	const routed = await resolveOpenAiAudioRoutes(repos, rawModelId, 'audio.speech', apiKey.visibleModels);
 	if (!routed.ok) {
 		return gatewayErrorJson(c, {
 			status: routed.status as 400 | 403 | 404 | 502,

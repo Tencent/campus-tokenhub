@@ -17,6 +17,7 @@ import {
 	type UserListSortOrder,
 } from '../users-list-sort';
 import { parseMoney } from '../../storage/critical-write-paths-utils';
+import { parseUserVisibleModels } from '../user-visible-models';
 
 function userListOrderByClauses(sort: UserListSortField, order: UserListSortOrder) {
 	const isAsc = order === 'asc';
@@ -65,6 +66,7 @@ function mapPgUserRow(r: {
 	externalUserId: string | null;
 	userType: string;
 	userTypeSource: string;
+	visibleModels: string | null;
 	createdAt: string;
 	updatedAt: string;
 }): UserRow {
@@ -87,6 +89,7 @@ function mapPgUserRow(r: {
 		external_user_id: r.externalUserId,
 		user_type: r.userType,
 		user_type_source: r.userTypeSource,
+		visible_models: parseUserVisibleModels(r.visibleModels),
 		created_at: r.createdAt,
 		updated_at: r.updatedAt,
 	};
@@ -318,6 +321,16 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 			const updated = await drizzle
 				.update(pgUsersTable)
 				.set({ chargedCostFactors: chargedCostFactorsJson, updatedAt: now })
+				.where(eq(pgUsersTable.id, id))
+				.returning({ id: pgUsersTable.id });
+			return updated.length > 0;
+		},
+
+		async setUserVisibleModelsById(id: string, visibleModelsJson: string | null): Promise<boolean> {
+			const now = new Date().toISOString();
+			const updated = await drizzle
+				.update(pgUsersTable)
+				.set({ visibleModels: visibleModelsJson, updatedAt: now })
 				.where(eq(pgUsersTable.id, id))
 				.returning({ id: pgUsersTable.id });
 			return updated.length > 0;

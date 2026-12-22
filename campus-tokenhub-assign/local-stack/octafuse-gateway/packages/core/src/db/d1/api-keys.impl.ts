@@ -4,6 +4,7 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
+import { parseUserVisibleModels } from '../user-visible-models';
 import { roundGatewayMoney } from '../../lib/money-precision';
 import { userKeywordPattern } from '../../lib/user-name';
 import type { D1DatabaseClient } from '../../storage/database-client';
@@ -52,6 +53,7 @@ type ResolvedSqlRow = KeySqlRow & {
 	user_metadata: string | null;
 	user_charged_cost_factors: string | null;
 	user_rate_limit: string | null;
+	user_visible_models: string | null;
 	budget_max: number | null;
 	budget_base: number;
 	budget_spent: number;
@@ -69,6 +71,7 @@ function mapResolvedRow(r: ResolvedSqlRow): ResolvedGatewayKeyRow {
 		user_metadata: r.user_metadata,
 		user_charged_cost_factors: r.user_charged_cost_factors ?? null,
 		user_rate_limit: parseApiKeyRateLimit(r.user_rate_limit),
+		user_visible_models: parseUserVisibleModels(r.user_visible_models),
 		budget_max: r.budget_max == null ? null : roundGatewayMoney(Number(r.budget_max)),
 		budget_base: roundGatewayMoney(Number(r.budget_base ?? 0)),
 		budget_spent: roundGatewayMoney(Number(r.budget_spent)),
@@ -92,7 +95,7 @@ export function buildInsertApiKeyStatement(db: D1Database, params: InsertKeyPara
 export function createD1ApiKeysRepository(db: D1DatabaseClient): ApiKeysRepository & ApiKeysD1Statements {
 	const raw = db.raw;
 	const resolvedSelect = `SELECT k.id, k.key, k.user_id, k.name, k.status, k.metadata, k.last_used_at, k.rate_limit, k.created_at, k.updated_at,
-    u.email AS user_email, u.metadata AS user_metadata, u.charged_cost_factors AS user_charged_cost_factors, u.rate_limit AS user_rate_limit, u.budget_max, u.budget_base, u.budget_spent, u.budget_period, u.budget_reset_at, u.wallet_granted, u.wallet_spent
+    u.email AS user_email, u.metadata AS user_metadata, u.charged_cost_factors AS user_charged_cost_factors, u.rate_limit AS user_rate_limit, u.visible_models AS user_visible_models, u.budget_max, u.budget_base, u.budget_spent, u.budget_period, u.budget_reset_at, u.wallet_granted, u.wallet_spent
     FROM api_keys k INNER JOIN users u ON u.id = k.user_id`;
 
 	return {

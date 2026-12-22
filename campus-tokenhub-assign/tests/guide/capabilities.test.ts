@@ -162,6 +162,21 @@ describe('loadCapabilityGroups', () => {
     expect(groups.map((group) => group.key)).toEqual(['image']);
   });
 
+  it('配置用户可见模型后只保留可见模型再分组', async () => {
+    vi.mocked(getCatalog).mockResolvedValue({
+      models: [
+        model('seedream-image-v5.0-flash', { output: ['image'] }),
+        model('kinfra-text-embedding-4b', { output: ['embedding'] }),
+      ],
+      stale: false,
+      fetchedAt: Date.now(),
+    });
+
+    const groups = await loadCapabilityGroups(new Set(['kinfra-text-embedding-4b']));
+    expect(groups.map((group) => group.key)).toEqual(['embedding']);
+    expect(groups[0].models.map((item) => item.id)).toEqual(['kinfra-text-embedding-4b']);
+  });
+
   it('getCatalog 抛错时降级为空数组，不向上抛', async () => {
     vi.mocked(getCatalog).mockRejectedValue(new Error('gateway down'));
 

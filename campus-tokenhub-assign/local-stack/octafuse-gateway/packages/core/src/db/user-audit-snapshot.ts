@@ -22,6 +22,7 @@ export type UserAuditSnapshot = {
 	metadata: string | null;
 	rate_limit: string | null;
 	charged_cost_factors: string | null;
+	visible_models: string | null;
 	external_system: string | null;
 	external_user_id: string | null;
 };
@@ -42,6 +43,7 @@ export function userRowToSnapshot(row: UserRow): UserAuditSnapshot {
 		metadata: row.metadata,
 		rate_limit: serializeApiKeyRateLimit(row.rate_limit),
 		charged_cost_factors: row.charged_cost_factors,
+		visible_models: Array.isArray(row.visible_models) && row.visible_models.length > 0 ? JSON.stringify(row.visible_models) : null,
 		external_system: row.external_system,
 		external_user_id: row.external_user_id,
 	};
@@ -73,6 +75,7 @@ export function computeChangedFields(before: UserAuditSnapshot, after: UserAudit
 		'metadata',
 		'rate_limit',
 		'charged_cost_factors',
+		'visible_models',
 		'external_system',
 		'external_user_id',
 	];

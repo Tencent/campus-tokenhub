@@ -18,6 +18,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import { resolveRoutesForSurface, type RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -101,6 +102,7 @@ async function resolveDashScopeMultimodalRoutes(
 	repos: GatewayRepositories,
 	rawModelId: string,
 	requestOperation: string,
+	visibleModels?: readonly string[] | null,
 ): Promise<
 	| {
 			ok: true;
@@ -112,7 +114,7 @@ async function resolveDashScopeMultimodalRoutes(
 			poolTierStrategies: string | null;
 			stickySurface: ResolvedModelSurfaceRow | null;
 	  }
-	| { ok: false; status: 400 | 404 | 502; code: GatewayErrorCodeValue; error: string }
+	| { ok: false; status: 400 | 403 | 404 | 502; code: GatewayErrorCodeValue; error: string }
 > {
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
@@ -124,6 +126,10 @@ async function resolveDashScopeMultimodalRoutes(
 		};
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
+	const visibilityDenied = modelVisibilityDenied(visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, ...visibilityDenied };
+	}
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	try {
 		const resolvedSurface = await resolveRoutesForSurface(repos, {
@@ -201,8 +207,16 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 			message: `Model not found: ${rawModelId.trim().slice(0, 200)}`,
 		});
 	}
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, preview.baseModelId);
+	if (visibilityDenied) {
+		return gatewayErrorJson(c, {
+			status: visibilityDenied.status,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
+		});
+	}
 	const requestOperation = dashScopeMultimodalOperation(preview.model);
-	const routed = await resolveDashScopeMultimodalRoutes(repos, rawModelId, requestOperation);
+	const routed = await resolveDashScopeMultimodalRoutes(repos, rawModelId, requestOperation, apiKey.visibleModels);
 	if (!routed.ok) {
 		return gatewayErrorJson(c, {
 			status: routed.status,

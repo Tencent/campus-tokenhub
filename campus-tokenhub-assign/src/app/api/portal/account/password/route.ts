@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requireSession } from '@/lib/api/guard';
 import { changeLocalPassword, finishLocalAuth } from '@/lib/gateway/local-auth';
 import { GatewayError } from '@/lib/gateway/client';
-import { clearLegacyRootSessionCookie, clearSessionCookie } from '@/lib/auth/session';
+import { buildSessionCookie, clearLegacyRootSessionCookie, signSession } from '@/lib/auth/session';
 import { revokeSessionsFor } from '@/lib/auth/revocation';
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
@@ -55,11 +55,20 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     });
 
     await revokeSessionsFor(session.sub);
-    // 改密后强制重新登录：旧会话立即作废，Cookie 一并清掉。
-    // 只重签当前会话会让人以为「改完就完事」，但其它设备已经掉线，本机却还留着旧会话，
-    // 状态不一致；统一退出，用新密码重新登录一次最不容易出错。
-    const cookie = clearSessionCookie();
-    const response = NextResponse.json({ success: true });
+    // 吊销其它设备上的旧会话，但为当前设备重签一份会话保持登录（不再要求重新登录）：
+    // 新会话不再带 pwd_change_required，强制改密解除；旧 Cookie 因吊销时间点立即失效。
+    const token = await signSession({
+      sub: session.sub,
+      email: session.email,
+      name: session.name,
+      ...(session.school_name ? { schoolName: session.school_name } : {}),
+      octafuseUserId: session.octafuse_user_id,
+      admin: session.admin,
+      ...(session.login_method ? { loginMethod: session.login_method } : {}),
+      sid: crypto.randomUUID(),
+    });
+    const cookie = buildSessionCookie(token);
+    const response = NextResponse.json({ success: true, next: '/overview' });
     response.cookies.set(cookie.name, cookie.value, cookie.options);
     clearLegacyRootSessionCookie(response, cookie);
     return response;

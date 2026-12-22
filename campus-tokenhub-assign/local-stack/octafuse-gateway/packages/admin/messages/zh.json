@@ -2980,6 +2980,8 @@
 		"resetPassword": "重置口令",
 		"newPassword": "新口令",
 		"confirmPassword": "确认新口令",
+		"showPassword": "显示密码",
+		"hidePassword": "隐藏密码",
 		"passwordMismatch": "两次输入的新口令不一致",
 		"passwordLengthError": "口令长度必须在 8–128 之间",
 		"passwordClassesError": "口令至少包含两类字符",
@@ -3019,6 +3021,15 @@
 			"confirmRemoveHint": "删除「{name}」？",
 			"nameLabel": "部门名称",
 			"removeHint": "只能删除没有子部门、也没有用户的部门。"
+		},
+		"visibleModels": {
+			"title": "可见模型",
+			"hint": "用户在门户「模型集市」与「接入指南」中只看到这里勾选的模型；留空表示不过滤（展示全部模型）。",
+			"unlimited": "不限制（展示全部模型）",
+			"selectedCount": "已选 {count} 个模型",
+			"search": "搜索模型名称或 ID",
+			"clear": "清空（不过滤）",
+			"empty": "没有匹配的模型"
 		}
 	},
 	"oauthAccessTokensPage": {

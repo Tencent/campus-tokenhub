@@ -32,6 +32,8 @@ export const usersTable = pgTable(
 		externalSystem: text('external_system'),
 		userType: text('user_type').notNull().default('teacher'),
 		userTypeSource: text('user_type_source').notNull().default('default'),
+		/** 用户可见模型 ID JSON 数组；NULL / [] = 不过滤 */
+		visibleModels: text('visible_models'),
 		externalUserId: text('external_user_id'),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull(),

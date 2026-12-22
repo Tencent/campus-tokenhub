@@ -4,6 +4,7 @@
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
 import type { ApiKeyRow, ResolvedGatewayKeyRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
+import { parseUserVisibleModels } from '../user-visible-models';
 import { roundGatewayMoney } from '../../lib/money-precision';
 import { userKeywordPatternBang } from '../../lib/user-name';
 import type { MySqlDatabaseClient } from '../../storage/database-client';
@@ -78,6 +79,7 @@ function mapMyResolvedRow(
 		userMetadata: string | null;
 		userChargedCostFactors: string | null;
 		userRateLimit: string | null;
+		userVisibleModels: string | null;
 		walletGranted: string;
 		walletSpent: string;
 	}
@@ -89,6 +91,7 @@ function mapMyResolvedRow(
 		user_metadata: r.userMetadata,
 		user_charged_cost_factors: r.userChargedCostFactors ?? null,
 		user_rate_limit: parseApiKeyRateLimit(r.userRateLimit),
+		user_visible_models: parseUserVisibleModels(r.userVisibleModels),
 		budget_max: r.budgetMax == null ? null : parseMoney(r.budgetMax),
 		budget_base: parseMoney(r.budgetBase),
 		budget_spent: parseMoney(r.budgetSpent),
@@ -163,6 +166,7 @@ const resolvedCols = {
 	userMetadata: myUsersTable.metadata,
 	userChargedCostFactors: myUsersTable.chargedCostFactors,
 	userRateLimit: myUsersTable.rateLimit,
+	userVisibleModels: myUsersTable.visibleModels,
 } as const;
 
 export function createMySqlApiKeysRepository(db: MySqlDatabaseClient): ApiKeysRepository {

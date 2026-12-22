@@ -2980,6 +2980,8 @@
 		"resetPassword": "Reset password",
 		"newPassword": "New password",
 		"confirmPassword": "Confirm new password",
+		"showPassword": "Show password",
+		"hidePassword": "Hide password",
 		"passwordMismatch": "The two passwords do not match",
 		"passwordLengthError": "Password must be 8–128 characters long",
 		"passwordClassesError": "Password must contain at least two character classes",
@@ -3019,6 +3021,15 @@
 			"confirmRemoveHint": "Delete “{name}”?",
 			"nameLabel": "Department name",
 			"removeHint": "Only departments with no sub-departments and no users can be deleted."
+		},
+		"visibleModels": {
+			"title": "Visible models",
+			"hint": "Users only see the models selected here in the portal's model catalog and access guide. Leave empty to show all models (no filtering).",
+			"unlimited": "Unlimited (show all models)",
+			"selectedCount": "{count} model(s) selected",
+			"search": "Search model name or ID",
+			"clear": "Clear (no filtering)",
+			"empty": "No matching models"
 		}
 	},
 	"oauthAccessTokensPage": {

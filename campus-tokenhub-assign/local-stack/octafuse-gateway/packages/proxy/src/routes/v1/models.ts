@@ -27,6 +27,7 @@ import {
 	parseTags,
 } from '../../lib/model-list-parse';
 import { collectInboundSurfaces, type InboundSurface } from '../../services/inbound-surfaces';
+import { isModelVisibleToApiKey } from '../../services/model-visibility';
 import { buildModelDisplayDiscounts, loadPublicModelListContext } from '../../services/public-models';
 
 type ModelsEnv = Env & { Variables: { apiKey: import('../../middleware/auth').ApiKeyContext } };
@@ -121,6 +122,9 @@ modelsRoutes.get('/', async (c) => {
 
 	const list: ModelResponse[] = [];
 	for (const m of models) {
+		if (!isModelVisibleToApiKey(apiKey.visibleModels, m.id)) {
+			continue;
+		}
 		const kindFields = {
 			output_modalities: m.output_modalities,
 			input_modalities: m.input_modalities,

@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
+import { requireCurrentSession } from '@/lib/auth/current';
 import { getCatalog, listModelMeta, formatPricing } from '@/lib/gateway/catalog';
 import { describeModelCapabilities, resolveCatalogCategories } from '@/lib/gateway/catalog-category';
 import { resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
 import { formatPointsPrice } from '@/lib/portal/points';
 import { formatTokens as formatTokensLib } from '@/lib/portal/usage-format';
+import { annotateModelsWithVisibility, loadVisibleModelFilter, sortModelsAvailableFirst } from '@/lib/portal/visible-models';
 import type { CatalogModel } from '@/lib/gateway/types';
 import ModelCatalog, { type ModelCardData } from '@/components/models/ModelCatalog';
 import { ModelGridSkeleton } from '@/components/portal/Skeleton';
@@ -46,7 +48,12 @@ function isNewModel(iso: string | null, at: Date): boolean {
 }
 
 /** 目录模型 → 卡片数据：价格与时段在服务端算好，分类按模态与命名推导。 */
-function toCardData(model: CatalogModel, at: Date, meta: { note: string | null; releasedAt: string | null } | undefined): ModelCardData {
+function toCardData(
+  model: CatalogModel,
+  at: Date,
+  meta: { note: string | null; releasedAt: string | null } | undefined,
+  available: boolean
+): ModelCardData {
   const pricing = formatPricing(model, at);
   const categories = resolveCatalogCategories(model);
   const primary = categories[0];
@@ -75,16 +82,18 @@ function toCardData(model: CatalogModel, at: Date, meta: { note: string | null; 
     isNew: isNewModel(meta?.releasedAt ?? null, at),
     // 运营在网关模型 tags 里标 `hot` 即为热门
     isHot: (model.tags ?? []).some((tag) => tag.trim().toLowerCase() === HOT_TAG),
+    available,
   };
 }
 
 /** 数据区：模型目录拉回来后替换骨架 */
-async function ModelList() {
-  // 目录与简介互不依赖，并发取；串行会白白多等一轮网关往返
-  const [snapshot, metaMap] = await Promise.all([
+async function ModelList({ userId }: { userId: string | null }) {
+  // 目录、简介与用户可见模型互不依赖，并发取；串行会白白多等一轮网关往返
+  const [snapshot, metaMap, visibleFilter] = await Promise.all([
     getCatalog().catch(() => null),
     // 简介与上架日期只在管理端有；读不到时返回空 Map，集市照常展示
     listModelMeta(),
+    loadVisibleModelFilter(userId),
   ]);
 
   if (!snapshot) {
@@ -95,8 +104,13 @@ async function ModelList() {
     );
   }
 
+  // 模型广场展示全量目录：当前账号未开通的模型仍列出，但打「未开通」标识并提示联系管理员
+  const annotatedModels = annotateModelsWithVisibility(snapshot.models, visibleFilter);
   const at = new Date();
-  const cards = snapshot.models.map((model) => toCardData(model, at, metaMap.get(model.id)));
+  // 已开通的模型排在前面，同状态内保持目录原顺序
+  const cards = sortModelsAvailableFirst(
+    annotatedModels.map((model) => toCardData(model, at, metaMap.get(model.id), model.available))
+  );
 
   if (cards.length === 0) {
     return (
@@ -121,10 +135,11 @@ async function ModelList() {
   );
 }
 
-export default function ModelsPage() {
+export default async function ModelsPage() {
+  const session = await requireCurrentSession();
   return (
     <Suspense fallback={<ModelGridSkeleton />}>
-      <ModelList />
+      <ModelList userId={session.octafuse_user_id ?? null} />
     </Suspense>
   );
 }

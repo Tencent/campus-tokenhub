@@ -16,6 +16,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import { resolveRoutesForSurface } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -110,6 +111,14 @@ async function handleElevenLabsSpeech(
 			status: 404,
 			code: GatewayErrorCode.modelNotFound,
 			message: `Model not found: ${rawModelId.slice(0, 200)}`,
+		});
+	}
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, preview.baseModelId);
+	if (visibilityDenied) {
+		return gatewayErrorJson(c, {
+			status: visibilityDenied.status,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
 		});
 	}
 	const guardMessage = audioModelGuardMessage(preview.model, 'tts', 'ElevenLabs speech passthrough');

@@ -1,6 +1,10 @@
 import { getCatalog, listChatModels, type ChatModelOption } from '@/lib/gateway/catalog';
 import { resolveCatalogCategories, type CatalogCategoryKey } from '@/lib/gateway/catalog-category';
 import { catalogSupportsReasoning } from '@/lib/onboarding/model-catalog';
+import {
+  filterModelsByVisible,
+  type VisibleModelFilter,
+} from '@/lib/portal/visible-models';
 import type { GuideModel } from './workbuddy';
 
 /**
@@ -30,7 +34,9 @@ const BLOCKED_CATEGORY_REASON: Partial<Record<CatalogCategoryKey, string>> = {
  *
  * 页面与「一条命令接入」接口共用这一份，避免两处各写一套、慢慢长歪。
  */
-export async function loadChatModels(): Promise<GuideModel[]> {
+export async function loadChatModels(
+  visibleModels: VisibleModelFilter = null
+): Promise<GuideModel[]> {
   const [adminModels, snapshot] = await Promise.all([
     listChatModels().catch((): ChatModelOption[] => []),
     getCatalog().catch(() => null),
@@ -38,7 +44,7 @@ export async function loadChatModels(): Promise<GuideModel[]> {
 
   const catalogModels = snapshot?.models ?? [];
   const byId = new Map(catalogModels.map((model) => [model.id, model]));
-  const options: ChatModelOption[] =
+  const rawOptions: ChatModelOption[] =
     adminModels.length > 0
       ? adminModels
       : catalogModels
@@ -49,6 +55,7 @@ export async function loadChatModels(): Promise<GuideModel[]> {
             inputModalities: model.input_modalities ?? [],
             outputModalities: model.output_modalities ?? [],
           }));
+  const options = filterModelsByVisible(rawOptions, visibleModels);
 
   return options.map((option) => {
     const meta = byId.get(option.id);

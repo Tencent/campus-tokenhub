@@ -12,6 +12,7 @@ import type { Env } from '../../app';
 import { requireApiKey, type ApiKeyContext } from '../../middleware/auth';
 import { resolveRoutesForSurface, type RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -83,6 +84,7 @@ function modelDisplayName(model: { display_name?: string | null }, baseModelId: 
 async function resolveMiniMaxSpeechRoutes(
 	repos: GatewayRepositories,
 	rawModelId: string,
+	visibleModels?: readonly string[] | null,
 ): Promise<
 	| {
 			ok: true;
@@ -94,7 +96,7 @@ async function resolveMiniMaxSpeechRoutes(
 			poolTierStrategies: string | null;
 			stickySurface: ResolvedModelSurfaceRow | null;
 	  }
-	| { ok: false; status: 400 | 404 | 502; code: GatewayErrorCodeValue; error: string }
+	| { ok: false; status: 400 | 403 | 404 | 502; code: GatewayErrorCodeValue; error: string }
 > {
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
@@ -106,6 +108,10 @@ async function resolveMiniMaxSpeechRoutes(
 		};
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
+	const visibilityDenied = modelVisibilityDenied(visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, ...visibilityDenied };
+	}
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	try {
 		const resolvedSurface = await resolveRoutesForSurface(repos, {
@@ -210,7 +216,7 @@ miniMaxSpeechToTextRoutes.post('/', async (c) => {
 		languageHeader,
 	};
 
-	const routed = await resolveMiniMaxSpeechRoutes(repos, rawModelId);
+	const routed = await resolveMiniMaxSpeechRoutes(repos, rawModelId, apiKey.visibleModels);
 	if (!routed.ok) {
 		return gatewayErrorJson(c, {
 			status: routed.status,

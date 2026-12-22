@@ -27,6 +27,8 @@ export type AuthenticatedApiKey = {
 	rateLimit: ApiKeyRateLimit | null;
 	/** `users.rate_limit`；null = user layer unlimited */
 	userRateLimit: ApiKeyRateLimit | null;
+	/** `users.visible_models`；null = 不限制可见模型 */
+	visibleModels: string[] | null;
 };
 
 /**
@@ -75,5 +77,6 @@ export async function authenticateApiKey(repos: GatewayRepositories, key: string
 		chargedCostFactors: row.user_charged_cost_factors ?? null,
 		rateLimit: row.rate_limit ?? null,
 		userRateLimit: row.user_rate_limit ?? null,
+		visibleModels: row.user_visible_models ?? null,
 	};
 }

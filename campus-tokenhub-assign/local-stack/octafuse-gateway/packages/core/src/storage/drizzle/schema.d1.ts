@@ -29,6 +29,8 @@ export const usersTable = sqliteTable(
 		externalSystem: text('external_system'),
 		userType: text('user_type').notNull().default('teacher'),
 		userTypeSource: text('user_type_source').notNull().default('default'),
+		/** 用户可见模型 ID JSON 数组；NULL / [] = 不过滤 */
+		visibleModels: text('visible_models'),
 		externalUserId: text('external_user_id'),
 		createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 		updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),

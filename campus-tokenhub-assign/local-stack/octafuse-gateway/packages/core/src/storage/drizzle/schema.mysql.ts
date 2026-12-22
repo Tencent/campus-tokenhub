@@ -55,6 +55,8 @@ export const usersTable = mysqlTable(
 		externalSystem: varchar('external_system', { length: COL.EXTERNAL_SYSTEM }),
 		userType: varchar('user_type', { length: 20 }).notNull().default('teacher'),
 		userTypeSource: varchar('user_type_source', { length: 20 }).notNull().default('default'),
+		/** 用户可见模型 ID JSON 数组；NULL / [] = 不过滤 */
+		visibleModels: text('visible_models'),
 		externalUserId: varchar('external_user_id', { length: COL.EXTERNAL_USER_ID }),
 		/**
 		 * MySQL-only generated column: `COALESCE(external_system, '')`. 与 `email` 组成

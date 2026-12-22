@@ -45,6 +45,7 @@ import { compareRouteGroupsForDisplay, normalizeRouteGroup, routeGroupBadgeClass
 import { pickChangedUserFields } from '../user-detail-form';
 import { UserFactorEditor } from '../user-factor-editor';
 import { UserModelsPreviewPanel } from '../user-models-preview';
+import { UserVisibleModelsEditor } from '../user-visible-models-editor';
 import { UserOAuthAccessTokensPanel } from './user-oauth-access-tokens-panel';
 import { UserLocalAccountPanel } from './user-local-account-panel';
 import { adminApiPath } from '@/lib/admin-browser-path';
@@ -87,6 +88,8 @@ type UserDetail = {
   metadata: Record<string, unknown> | null;
   charged_cost_factors?: Record<string, ChargedCostFactorValue> | null;
   rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
+  /** 用户可见模型；null / [] = 不过滤 */
+  visible_models?: string[] | null;
   created_at: string;
   updated_at: string;
 };
@@ -270,14 +273,23 @@ export default function GatewayUserDetailPage() {
     rateLimitRpm: '',
     rateLimitTpm: '',
     rateLimitMaxConcurrency: '',
+    visibleModels: [] as string[],
   });
   const savedFormRef = useRef<typeof planForm | null>(null);
   const hasChanges = savedFormRef.current != null && JSON.stringify(planForm) !== JSON.stringify(savedFormRef.current);
   const overviewFields = ['email', 'name', 'user_type', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
+  const modelsFields = ['visibleModels'] as const;
   const overviewHasChanges = savedFormRef.current != null && overviewFields.some((field) => planForm[field] !== savedFormRef.current?.[field]);
+  const modelsHasChanges =
+    savedFormRef.current != null &&
+    JSON.stringify(planForm.visibleModels) !== JSON.stringify(savedFormRef.current.visibleModels);
   const billingHasChanges = savedFormRef.current != null && Object.keys(planForm).some((field) => {
     const key = field as keyof typeof planForm;
-    return !overviewFields.some((overviewKey) => overviewKey === key) && JSON.stringify(planForm[key]) !== JSON.stringify(savedFormRef.current?.[key]);
+    return (
+      !overviewFields.some((overviewKey) => overviewKey === key) &&
+      !modelsFields.some((modelsKey) => modelsKey === key) &&
+      JSON.stringify(planForm[key]) !== JSON.stringify(savedFormRef.current?.[key])
+    );
   });
 
   useEffect(() => {
@@ -347,6 +359,7 @@ export default function GatewayUserDetailPage() {
         rateLimitTpm: u.rate_limit?.tpm == null ? '' : String(u.rate_limit.tpm),
         rateLimitMaxConcurrency:
           u.rate_limit?.maxConcurrency == null ? '' : String(u.rate_limit.maxConcurrency),
+        visibleModels: Array.isArray(u.visible_models) ? [...u.visible_models] : [],
       };
       savedFormRef.current = nextForm;
       setPlanForm(nextForm);
@@ -727,6 +740,7 @@ export default function GatewayUserDetailPage() {
         external_system: extS || null,
         external_user_id: extU || null,
         charged_cost_factors: factors.value,
+        visible_models: planForm.visibleModels.length > 0 ? planForm.visibleModels : null,
         reason: 'gwui:user-plan',
       };
       if (meta.value != null) {
@@ -969,7 +983,9 @@ export default function GatewayUserDetailPage() {
             }`}
           >
             {(() => { const Icon = {overview:UserCircleIcon,billing:WalletIcon,keys:KeyIcon,activity:ListBulletIcon,models:CubeIcon}[section]; return <Icon className="h-4 w-4" aria-hidden />; })()}{section === 'keys' ? t('apiKeys') : t(`detailUx.${section}`)}
-            {((section === 'overview' && overviewHasChanges) || (section === 'billing' && billingHasChanges)) && (
+            {((section === 'overview' && overviewHasChanges) ||
+              (section === 'billing' && billingHasChanges) ||
+              (section === 'models' && modelsHasChanges)) && (
               <span
                 aria-label={t('detailUx.unsaved')}
                 className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-amber-500"
@@ -1531,6 +1547,15 @@ export default function GatewayUserDetailPage() {
         hidden={activeSection !== 'models'}
         tabIndex={0}
       >
+        <UserVisibleModelsEditor
+          models={catalogModels}
+          selected={planForm.visibleModels}
+          disabled={isSavingPlan}
+          onChange={(next) => {
+            setPlanForm((prev) => ({ ...prev, visibleModels: next }));
+            setPlanError('');
+          }}
+        />
         <UserModelsPreviewPanel userId={userId} factorsDirty={factorJsonPreview.dirty} />
       </section>
       <section

@@ -36,6 +36,7 @@ import {
 import { createWorkersDeferredRealtime } from '../../services/egress/dashscope-realtime-driver';
 import { recordAudioUsage } from '../../services/audio-usage-charge';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -224,6 +225,14 @@ async function connectUpfront(
 			status: 404,
 			code: GatewayErrorCode.modelNotFound,
 			message: `Model not found: ${rawModelId.slice(0, 200)}`,
+		});
+	}
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, resolved.baseModelId);
+	if (visibilityDenied) {
+		return gatewayErrorJson(c, {
+			status: visibilityDenied.status,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
 		});
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
@@ -421,6 +430,10 @@ async function runDeferredInferenceSession(params: {
 			GatewayErrorCode.modelNotFound,
 			`Model not found: ${request.model.slice(0, 200)}`
 		);
+	}
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, resolved.baseModelId);
+	if (visibilityDenied) {
+		return fail(visibilityDenied.code, visibilityDenied.error);
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';

@@ -200,10 +200,10 @@ export function ChangePasswordForm() {
           verifier,
         }),
       });
-      const result = (await response.json()) as { success?: boolean; message?: string };
+      const result = (await response.json()) as { success?: boolean; message?: string; next?: string };
       if (!response.ok || !result.success) throw new Error(result.message || '改密失败');
-      // 改密成功后服务端已吊销会话并清掉 Cookie，这里回到登录页用新密码重新登录
-      window.location.assign(appPath('/login?error=password_changed'));
+      // 改密成功后服务端会重签当前会话保持登录，直接进入门户即可
+      window.location.assign(appPath(result.next || '/overview'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '改密失败');
     } finally {

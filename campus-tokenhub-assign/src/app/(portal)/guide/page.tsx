@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
+import { requireCurrentSession } from '@/lib/auth/current';
 import { getConfig, getPublicProxyBase } from '@/lib/config';
 import { loadChatModels } from '@/lib/guide/chat-models';
 import { loadCapabilityGroups } from '@/lib/guide/capabilities';
+import { loadVisibleModelFilter } from '@/lib/portal/visible-models';
 import { appPath } from '@/lib/paths';
 import { GuideClient } from '@/components/guide/GuideClient';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
@@ -48,8 +50,20 @@ async function resolvePortalBaseUrl(): Promise<string> {
  * `loadChatModels` 走管理端（对话模型 + 不可接入原因），`loadCapabilityGroups` 走公开目录
  * （生图 / 向量 / 语音四组）。两者内部都做了降级，任一失败返回空数组，不会让整页 500。
  */
-async function GuideDataSection({ proxyBase, portalBaseUrl }: { proxyBase: string; portalBaseUrl: string }) {
-  const [models, capabilityGroups] = await Promise.all([loadChatModels(), loadCapabilityGroups()]);
+async function GuideDataSection({
+  proxyBase,
+  portalBaseUrl,
+  userId,
+}: {
+  proxyBase: string;
+  portalBaseUrl: string;
+  userId: string | null;
+}) {
+  const visibleFilter = await loadVisibleModelFilter(userId);
+  const [models, capabilityGroups] = await Promise.all([
+    loadChatModels(visibleFilter),
+    loadCapabilityGroups(visibleFilter),
+  ]);
 
   return (
     <GuideClient
@@ -62,6 +76,7 @@ async function GuideDataSection({ proxyBase, portalBaseUrl }: { proxyBase: strin
 }
 
 export default async function GuidePage() {
+  const session = await requireCurrentSession();
   const proxyBase = getPublicProxyBase();
   const portalBaseUrl = await resolvePortalBaseUrl();
 
@@ -78,7 +93,11 @@ export default async function GuidePage() {
       <ProxyBaseNotice proxyBase={proxyBase} />
 
       <Suspense fallback={<GuideInfoSkeleton />}>
-        <GuideDataSection proxyBase={proxyBase} portalBaseUrl={portalBaseUrl} />
+        <GuideDataSection
+          proxyBase={proxyBase}
+          portalBaseUrl={portalBaseUrl}
+          userId={session.octafuse_user_id ?? null}
+        />
       </Suspense>
 
       <section className="rounded-card border border-line bg-white p-6 shadow-card">

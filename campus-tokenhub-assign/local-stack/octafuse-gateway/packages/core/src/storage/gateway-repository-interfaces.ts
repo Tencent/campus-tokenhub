@@ -193,6 +193,8 @@ export interface UsersRepository {
 	updateUserRateLimit(id: string, rateLimitJson: string | null): Promise<boolean>;
 	setUserMetadataById(id: string, metadataJson: string | null): Promise<boolean>;
 	setUserChargedCostFactorsById(id: string, chargedCostFactorsJson: string | null): Promise<boolean>;
+	/** 写用户可见模型 ID 列表（JSON 数组字符串；`null` 表示不过滤）。 */
+	setUserVisibleModelsById(id: string, visibleModelsJson: string | null): Promise<boolean>;
 	setUserEmailById(id: string, email: string): Promise<boolean>;
 	/** 写姓名（`null` 表示清空）。开户自愈与 PATCH 共用。 */
 	setUserType(id: string, userType: 'student' | 'teacher' | null, source: 'default' | 'manual' | 'login' | 'import'): Promise<void>;

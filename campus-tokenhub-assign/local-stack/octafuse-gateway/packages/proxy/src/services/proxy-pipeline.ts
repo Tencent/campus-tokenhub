@@ -30,6 +30,7 @@ import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE, type GatewayErrorCodeValu
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
 import { recordUsage } from './usage-tracker';
 import { resolveModelRouting } from './resolve-model-route-group';
+import { modelVisibilityDenied } from './model-visibility';
 import { resolveRoutesForSurface, type RouteResult } from './model-router';
 import {
 	buildAffinityKey,
@@ -166,14 +167,19 @@ export async function resolveProxySurface(
 		rawModelId: string;
 		requestProtocol: UpstreamProtocol;
 		requestOperation: string;
+		visibleModels?: readonly string[] | null;
 	}
 ): Promise<
 	| { ok: true; surface: ResolvedProxySurface }
-	| { ok: false; status: 404 | 502; message: string; cause?: unknown; baseModelId?: string }
+	| { ok: false; status: 403 | 404 | 502; message: string; cause?: unknown; baseModelId?: string }
 > {
 	const resolved = await resolveModelRouting(repos, input.rawModelId);
 	if (!resolved) {
 		return { ok: false, status: 404, message: 'Model not found' };
+	}
+	const visibilityDenied = modelVisibilityDenied(input.visibleModels, resolved.baseModelId);
+	if (visibilityDenied) {
+		return { ok: false, status: 403, message: visibilityDenied.error };
 	}
 	const { model, baseModelId, explicitGroup } = resolved;
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
@@ -386,6 +392,23 @@ export async function runProxyPipeline<TBody>(
 	const effectiveRouteGroup = explicitGroup?.trim() || 'default';
 	const nameForLog = modelDisplayName(model, baseModelId);
 	const requestBodyForLog = spec.accounting.requestBodyForLog(body);
+
+	// 用户可见模型：配置了 visible_models 时拦截未开放模型（空/未配置=不过滤）
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, baseModelId);
+	if (visibilityDenied) {
+		return recordLocalRejectionLog(c, repos, apiKey, {
+			baseModelId,
+			modelName: nameForLog,
+			requestBodyForLog,
+			requestProtocol: spec.requestProtocol,
+			requestOperation: spec.requestOperation,
+			status: 403,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
+			startMs: start,
+			timing,
+		});
+	}
 
 	// 字段级校验放在预算与选路之前：参数不对就是 400，不该先被余额/路由挡住，
 	// 但仍要写一条 error 请求日志（不扣费、不打上游）。

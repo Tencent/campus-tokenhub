@@ -19,6 +19,8 @@ export const GatewayErrorCode = {
 	invalidJson: 'gateway.invalid_json',
 	missingModel: 'gateway.missing_model',
 	modelNotFound: 'gateway.model_not_found',
+	/** 模型存在但不在该账号的可见模型清单内；403。 */
+	modelNotVisible: 'gateway.model_not_visible',
 	budgetExceeded: 'gateway.budget_exceeded',
 	/** 请求来源不在全校 IP 白名单内（`system_config.MODEL_API_IP_ALLOWLIST`）；403。 */
 	ipRestricted: 'gateway.ip_restricted',

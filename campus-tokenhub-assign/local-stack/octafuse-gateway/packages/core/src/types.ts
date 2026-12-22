@@ -90,6 +90,8 @@ export interface UserRow {
 	external_user_id: string | null;
 	user_type?: string;
 	user_type_source?: string;
+	/** 用户可见模型 ID 列表；NULL / []（解析后为 null）= 不过滤 */
+	visible_models?: string[] | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -114,6 +116,8 @@ export interface ResolvedGatewayKeyRow extends ApiKeyRow {
 	wallet_spent: number;
 	/** `users.rate_limit`；NULL = 用户层不限 */
 	user_rate_limit: ApiKeyRateLimit | null;
+	/** `users.visible_models` 解析结果；NULL / []（归一为 null）= 不过滤 */
+	user_visible_models?: string[] | null;
 }
 
 /** `providers.status` 枚举。 */

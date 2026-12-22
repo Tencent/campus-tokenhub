@@ -12,6 +12,7 @@ import {
 } from './user-audit-snapshot';
 import type { InsertUserAuditLogParams } from './user-audit-logs-types';
 import type { UserRow } from '../types';
+import { parseUserVisibleModels } from './user-visible-models';
 import type { WalletCreditKind } from '../services/wallet-balance';
 import { computeWalletBalance } from '../services/wallet-balance';
 
@@ -40,6 +41,7 @@ export function mapStorageUserToRow(r: {
 	metadata: string | null;
 	rateLimit?: string | null;
 	chargedCostFactors?: string | null;
+	visibleModels?: string | null;
 	externalSystem: string | null;
 	externalUserId: string | null;
 	createdAt: string;
@@ -60,6 +62,7 @@ export function mapStorageUserToRow(r: {
 		metadata: r.metadata,
 		rate_limit: parseApiKeyRateLimit(r.rateLimit),
 		charged_cost_factors: r.chargedCostFactors ?? null,
+		visible_models: parseUserVisibleModels(r.visibleModels),
 		external_system: r.externalSystem,
 		external_user_id: r.externalUserId,
 		created_at: r.createdAt,

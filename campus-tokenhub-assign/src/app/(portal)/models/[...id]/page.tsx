@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { requireCurrentSession } from '@/lib/auth/current';
 import { findModel, formatPricing, getCatalog } from '@/lib/gateway/catalog';
 import { resolveModelOperation } from '@/lib/gateway/catalog-category';
 import { getPublicProxyBase } from '@/lib/config';
 import { formatPointsPrice } from '@/lib/portal/points';
+import { isModelVisible, loadVisibleModelFilter } from '@/lib/portal/visible-models';
 import { ModelSnippets } from '@/components/models/ModelSnippets';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
 import {
@@ -65,9 +67,15 @@ export default async function ModelDetailPage({
   // 各段已被 Next 解码过，二次 decodeURIComponent 会在 `%` 等非法序列上抛 URIError 变 500。
   const modelId = id.join('/');
 
-  const snapshot = await getCatalog().catch(() => null);
+  const session = await requireCurrentSession();
+  const [snapshot, visibleFilter] = await Promise.all([
+    getCatalog().catch(() => null),
+    loadVisibleModelFilter(session.octafuse_user_id ?? null),
+  ]);
   const model = snapshot ? findModel(snapshot.models, modelId) : null;
   if (!model) notFound();
+  // 未开通模型仍可查看详情（模型广场会标注并展示），但页面明确提示联系管理员开通
+  const available = isModelVisible(model.id, visibleFilter);
 
   const pricing = formatPricing(model);
   // 网关公开目录对生图 / 向量 / 语音模型也只下发 chat，直接取 inbound[0] 会把它们
@@ -107,8 +115,22 @@ export default async function ModelDetailPage({
           <span className="rounded-full bg-brand-orange-soft px-2.5 py-0.5 text-[11px] font-medium text-brand-link">
             {OPERATION_LABEL[operation] ?? operation}
           </span>
+          {!available && (
+            <span className="rounded-full bg-cream-100 px-2.5 py-0.5 text-[11px] font-medium text-ink-600">
+              未开通
+            </span>
+          )}
         </div>
       </header>
+
+      {!available && (
+        <div
+          role="alert"
+          className="rounded-card border border-brand-yellow/40 bg-brand-yellow-soft px-4 py-3 text-sm leading-relaxed text-ink-700"
+        >
+          该模型当前账号暂未开通，无法调用，请联系管理员开通后使用。
+        </div>
+      )}
 
       <ProxyBaseNotice proxyBase={baseUrl} />
 
@@ -163,52 +185,61 @@ export default async function ModelDetailPage({
         </section>
       </div>
 
-      <section className="rounded-card border border-line bg-white p-6 shadow-card">
-        <h2 className="text-sm font-semibold text-ink-900">调用示例</h2>
-        <p className="mt-1 text-xs leading-relaxed text-ink-500">
-          {!hasOperationPath
-            ? '该类型的请求体形态特殊，详情页不生成示例，完整示例见接入指南。'
-            : SUPPORTED.has(operation)
-              ? '复制即可运行；把 $PORTAL_KEY 换成你自己的密钥。'
-              : '该类型暂不支持在线调试，下面是等价的请求片段。'}
-        </p>
-
-        <div className="mt-4">
-          {!hasOperationPath ? (
-            <p className="rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
-              {OPERATION_LABEL[operation] ?? operation}
-              接口的响应或请求体不是 JSON（如音频二进制、multipart 表单），这里给不出可直接执行的片段。请到
-              <Link href="/guide#capabilities" className="mx-1 font-medium text-brand-link hover:underline">
-                接入指南 · 能力接口
-              </Link>
-              查看带参数说明的完整示例。
-            </p>
-          ) : snippet ? (
-            <ModelSnippets baseUrl={baseUrl} path={snippet.path} body={snippet.body} />
-          ) : (
-            <p className="text-sm text-rose-600">{snippetError ?? '示例生成失败'}</p>
-          )}
-        </div>
-
-        {snippet?.unsupported && (
-          <p className="mt-3 rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
-            该操作的请求体还包含上游私有字段，门户不生成半成品表单，建议直接在
-            <Link
-              href={`/playground?model=${encodeURIComponent(model.id)}`}
-              className="mx-1 font-medium text-brand-link hover:underline"
-            >
-              调试台
-            </Link>
-            用「高级参数」补齐后再发。
+      {available ? (
+        <section className="rounded-card border border-line bg-white p-6 shadow-card">
+          <h2 className="text-sm font-semibold text-ink-900">调用示例</h2>
+          <p className="mt-1 text-xs leading-relaxed text-ink-500">
+            {!hasOperationPath
+              ? '该类型的请求体形态特殊，详情页不生成示例，完整示例见接入指南。'
+              : SUPPORTED.has(operation)
+                ? '复制即可运行；把 $PORTAL_KEY 换成你自己的密钥。'
+                : '该类型暂不支持在线调试，下面是等价的请求片段。'}
           </p>
-        )}
 
-        {snippet && snippet.unsupported && (
-          <pre className="scroll-x mt-3 rounded-card bg-ink-900 p-4 text-xs text-slate-100">
-            <code>{renderCurl({ baseUrl, path: snippet.path, body: snippet.body })}</code>
-          </pre>
-        )}
-      </section>
+          <div className="mt-4">
+            {!hasOperationPath ? (
+              <p className="rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
+                {OPERATION_LABEL[operation] ?? operation}
+                接口的响应或请求体不是 JSON（如音频二进制、multipart 表单），这里给不出可直接执行的片段。请到
+                <Link href="/guide#capabilities" className="mx-1 font-medium text-brand-link hover:underline">
+                  接入指南 · 能力接口
+                </Link>
+                查看带参数说明的完整示例。
+              </p>
+            ) : snippet ? (
+              <ModelSnippets baseUrl={baseUrl} path={snippet.path} body={snippet.body} />
+            ) : (
+              <p className="text-sm text-rose-600">{snippetError ?? '示例生成失败'}</p>
+            )}
+          </div>
+
+          {snippet?.unsupported && (
+            <p className="mt-3 rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
+              该操作的请求体还包含上游私有字段，门户不生成半成品表单，建议直接在
+              <Link
+                href={`/playground?model=${encodeURIComponent(model.id)}`}
+                className="mx-1 font-medium text-brand-link hover:underline"
+              >
+                调试台
+              </Link>
+              用「高级参数」补齐后再发。
+            </p>
+          )}
+
+          {snippet && snippet.unsupported && (
+            <pre className="scroll-x mt-3 rounded-card bg-ink-900 p-4 text-xs text-slate-100">
+              <code>{renderCurl({ baseUrl, path: snippet.path, body: snippet.body })}</code>
+            </pre>
+          )}
+        </section>
+      ) : (
+        <section className="rounded-card border border-line bg-white p-6 shadow-card">
+          <h2 className="text-sm font-semibold text-ink-900">调用示例</h2>
+          <p className="mt-2 rounded-control bg-cream-100 px-3 py-2 text-xs leading-relaxed text-ink-600">
+            当前账号尚未开通该模型，暂无法调用。请联系管理员开通后再查看调用示例。
+          </p>
+        </section>
+      )}
     </div>
   );
 }

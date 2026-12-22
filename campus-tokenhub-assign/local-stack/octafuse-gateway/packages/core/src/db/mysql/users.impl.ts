@@ -17,6 +17,7 @@ import {
 	type UserListSortOrder,
 } from '../users-list-sort';
 import { parseMoney } from '../../storage/critical-write-paths-utils';
+import { parseUserVisibleModels } from '../user-visible-models';
 
 function userListOrderByClauses(sort: UserListSortField, order: UserListSortOrder) {
 	const isAsc = order === 'asc';
@@ -65,6 +66,7 @@ function mapMyUserRow(r: {
 	externalUserId: string | null;
 	userType: string;
 	userTypeSource: string;
+	visibleModels: string | null;
 	createdAt: string;
 	updatedAt: string;
 }): UserRow {
@@ -87,6 +89,7 @@ function mapMyUserRow(r: {
 		external_user_id: r.externalUserId,
 		user_type: r.userType,
 		user_type_source: r.userTypeSource,
+		visible_models: parseUserVisibleModels(r.visibleModels),
 		created_at: r.createdAt,
 		updated_at: r.updatedAt,
 	};
@@ -289,6 +292,17 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 			await drizzle
 				.update(myUsersTable)
 				.set({ chargedCostFactors: chargedCostFactorsJson, updatedAt: now })
+				.where(eq(myUsersTable.id, id));
+			return true;
+		},
+
+		async setUserVisibleModelsById(id: string, visibleModelsJson: string | null): Promise<boolean> {
+			const existing = await drizzle.select({ id: myUsersTable.id }).from(myUsersTable).where(eq(myUsersTable.id, id)).limit(1);
+			if (!existing[0]) return false;
+			const now = new Date().toISOString();
+			await drizzle
+				.update(myUsersTable)
+				.set({ visibleModels: visibleModelsJson, updatedAt: now })
 				.where(eq(myUsersTable.id, id));
 			return true;
 		},

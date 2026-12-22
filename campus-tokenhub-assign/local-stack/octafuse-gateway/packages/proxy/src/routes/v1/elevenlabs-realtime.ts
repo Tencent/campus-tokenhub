@@ -25,6 +25,7 @@ import { resolveRoutesForSurface } from '../../services/model-router';
 import { proxyElevenLabsRealtime, type UsageFromStream } from '../../services/proxy';
 import { RequestTimingCollector } from '../../services/request-timing';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
+import { modelVisibilityDenied } from '../../services/model-visibility';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -178,6 +179,14 @@ async function handleElevenLabsRealtime(
 			status: 404,
 			code: GatewayErrorCode.modelNotFound,
 			message: `Model not found: ${rawModelId.slice(0, 200)}`,
+		});
+	}
+	const visibilityDenied = modelVisibilityDenied(apiKey.visibleModels, resolved.baseModelId);
+	if (visibilityDenied) {
+		return gatewayErrorJson(c, {
+			status: visibilityDenied.status,
+			code: visibilityDenied.code,
+			message: visibilityDenied.error,
 		});
 	}
 	const { model, baseModelId, explicitGroup } = resolved;

@@ -8,6 +8,7 @@ import { userKeywordPattern } from '../../lib/user-name';
 import type { D1DatabaseClient } from '../../storage/database-client';
 import type { UsersRepository } from '../../storage/gateway-repository-interfaces';
 import type { InsertUserParams, UserMaxBudgetFilter } from '../users-types';
+import { parseUserVisibleModels } from '../user-visible-models';
 import {
 	buildD1UserListOrderByClause,
 	DEFAULT_USER_LIST_ORDER,
@@ -35,6 +36,7 @@ type UserSqlRow = {
 	external_user_id: string | null;
 	user_type: string;
 	user_type_source: string;
+	visible_models: string | null;
 	created_at: string;
 	updated_at: string;
 };
@@ -59,6 +61,7 @@ function mapUserRow(r: UserSqlRow): UserRow {
 		external_user_id: r.external_user_id,
 		user_type: r.user_type,
 		user_type_source: r.user_type_source,
+		visible_models: parseUserVisibleModels(r.visible_models),
 		created_at: r.created_at,
 		updated_at: r.updated_at,
 	};
@@ -256,6 +259,14 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			const result = await raw
 				.prepare('UPDATE users SET charged_cost_factors = ?, updated_at = datetime("now") WHERE id = ?')
 				.bind(chargedCostFactorsJson, id)
+				.run();
+			return result.meta.changes > 0;
+		},
+
+		async setUserVisibleModelsById(id: string, visibleModelsJson: string | null): Promise<boolean> {
+			const result = await raw
+				.prepare('UPDATE users SET visible_models = ?, updated_at = datetime("now") WHERE id = ?')
+				.bind(visibleModelsJson, id)
 				.run();
 			return result.meta.changes > 0;
 		},
