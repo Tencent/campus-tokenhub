@@ -164,6 +164,7 @@ docs/users/features.md
 - 新增管理接口：`/admin/departments`、`/admin/local-auth/*`、`/admin/users/:id/credentials*`、`/admin/analytics/departments*`、`/admin/users/:id/department`。
 - 新增每日部门用量 worker：02:00 计算前一天，启动补算 7 天，今日异步刷新与历史重算均按天 advisory lock。
 - `scripts/db/drill-local-auth.ts` 覆盖真实 Postgres 下的 SCRAM 登录、改密、部门子树汇总与接口读取。
+- 部门用量汇总任务记录窗口上界（2026-12-23）：新增迁移 `0049_department_usage_runs_computed_until.sql` 给 `department_usage_runs` 加 `computed_until`；`department-usage-worker.ts` 每次汇总写入实际覆盖到的窗口上界，定时任务改用 `isDayFullyComputed` 判定，只有覆盖到当天结束才跳过，避免手动刷新「今日」只算了一部分就被次日任务当作已完成而永久丢尾差。
 
 ## 2026-12 全局默认路由策略
 
