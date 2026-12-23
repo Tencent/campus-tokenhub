@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -337,7 +337,6 @@ export default function ModelUsagePage() {
 						<thead className="bg-gray-50">
 							<tr>
 								<Th label={tA('columns.model')} columnKey="model_id" />
-								<Th label={tA('columns.routeGroup')} columnKey="route_group" />
 								<Th label={tA('columns.requests')} columnKey="request_count" />
 								<Th label={tA('columns.inputTokens')} columnKey="input_tokens" />
 								<Th label={tA('columns.outputTokens')} columnKey="output_tokens" />
@@ -392,12 +391,6 @@ export default function ModelUsagePage() {
 													</button>
 													{r.model_id}
 												</div>
-											</td>
-											<td
-												hidden={!analyticsColumnVisible('route_group', view)}
-												className="px-4 py-3 text-sm font-mono text-gray-700"
-											>
-												{r.route_group}
 											</td>
 											<td
 												hidden={!analyticsColumnVisible('request_count', view)}
@@ -513,7 +506,6 @@ export default function ModelUsagePage() {
 													colSpan={
 														[
 															'model_id',
-															'route_group',
 															'request_count',
 															'input_tokens',
 															'output_tokens',

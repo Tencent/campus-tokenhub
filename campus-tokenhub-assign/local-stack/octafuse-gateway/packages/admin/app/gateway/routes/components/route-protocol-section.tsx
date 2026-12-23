@@ -1,11 +1,15 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { UpstreamProtocolBrandIcon } from '@/components/upstream-brand-logo';
 import { routePolicyRuleKey, parseModelRoutePolicy } from '@octafuse/core/db/model-route-policy';
 import { protocolBadgeClass, splitRoutesByProtocolAndRouteGroup } from '../route-utils';
-import { ROUTE_GROUP_CARD_BADGE_CLASS } from '../types';
 import type { RouteListRow } from '../types';
 import { RouteListItem } from './route-list-item';
 
@@ -56,7 +60,7 @@ export function RouteProtocolSections(props: Props) {
 						>
 							<div
 								className="flex min-w-0 flex-1 items-center gap-2"
-								title={t('sectionTitle', { protocol: section.protocol, group: section.group })}
+								title={t('sectionTitle', { protocol: section.protocol })}
 							>
 								<span
 									className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium leading-4 ring-1 ring-inset ${protocolBadgeClass(section.protocol)}`}
@@ -64,11 +68,7 @@ export function RouteProtocolSections(props: Props) {
 									<UpstreamProtocolBrandIcon protocol={section.protocol} />
 									{section.protocolLabel}
 								</span>
-								<span
-									className={`inline-flex min-w-0 items-center rounded-md px-2 py-0.5 text-xs font-medium leading-4 ${ROUTE_GROUP_CARD_BADGE_CLASS}`}
-								>
-									<span className="truncate">{section.group}</span>
-								</span>
+								{/* 分组徽标已隐藏：本项目全部路由走 default；section.group 仍用于策略键与弹窗参数 */}
 							</div>
 							<button
 								type="button"

@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { FinancialInput } from '@/components/financial-value';
 import { useState } from 'react';
 import { CodeBracketIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -56,8 +61,6 @@ function MultiplierInput({
 export function UserFactorEditor({
   cards,
   models,
-  groupsByModel,
-  groupsLoaded,
   configPreview,
   onAddModel,
   onAddGroup,
@@ -67,7 +70,6 @@ export function UserFactorEditor({
 }: Props) {
   const t = useTranslations('users');
   const te = useTranslations('users.chargedCostFactors.editor');
-  const tCommon = useTranslations('common');
   const [search, setSearch] = useState('');
   const [showJson, setShowJson] = useState(false);
   const query = search.trim().toLocaleLowerCase();
@@ -143,7 +145,6 @@ export function UserFactorEditor({
           <colgroup className="hidden lg:table-column-group">
             <col className="w-64 xl:w-72" />
             <col className="w-40" />
-            <col />
             <col className="w-12" />
           </colgroup>
           <thead className="hidden border-y border-gray-200 bg-gray-50 text-xs text-gray-500 lg:table-header-group">
@@ -159,9 +160,7 @@ export function UserFactorEditor({
                   </InfoHintPopover>
                 </div>
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                {te('overrides')}
-              </th>
+              {/* 分组覆盖列已隐藏：本项目全部路由走 default；已保存的分组倍率仍按原值提交 */}
               <th scope="col">
                 <span className="sr-only">{te('actionsColumn')}</span>
               </th>
@@ -171,11 +170,7 @@ export function UserFactorEditor({
             {visibleCards.map((card) => {
               const model = models.get(card.modelId);
               const label = model?.display_name?.trim() || card.modelId;
-              const knownGroups = groupsByModel.get(card.modelId) ?? [];
-              const usedGroups = new Set(card.rows.map(({ row }) => row.routeGroup));
-              const availableGroups = knownGroups.filter((group) => !usedGroups.has(group));
               const defaultEntry = card.rows.find(({ row }) => row.routeGroup === ALL_GROUPS);
-              const overrides = card.rows.filter(({ row }) => row.routeGroup !== ALL_GROUPS);
               return (
                 <tr
                   key={card.modelId}
@@ -240,89 +235,6 @@ export function UserFactorEditor({
                       </button>
                     )}
                   </td>
-                  <td className="mt-3 block min-w-0 align-top lg:mt-0 lg:table-cell lg:px-3 lg:py-3">
-                    <span className="mb-1.5 block text-xs font-medium text-gray-500 lg:hidden">{te('overrides')}</span>
-                    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                      {overrides.map(({ row, index }) => {
-                        const known = !groupsLoaded || knownGroups.includes(row.routeGroup);
-                        const options = [
-                          ...new Set([
-                            row.routeGroup,
-                            ...knownGroups.filter((group) => group === row.routeGroup || !usedGroups.has(group)),
-                          ]),
-                        ];
-                        return (
-                          <div key={`${card.modelId}:${row.routeGroup}:${index}`} className="min-w-0">
-                            <div className="flex items-center gap-1">
-                              <select
-                                aria-label={`${label} · ${t('chargedCostFactors.groupLabel')} · ${row.routeGroup}`}
-                                value={row.routeGroup}
-                                title={row.routeGroup}
-                                onChange={(event) =>
-                                  onUpdateRow(index, {
-                                    routeGroup: event.target.value,
-                                  })
-                                }
-                                className="h-8 w-28 min-w-0 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
-                              >
-                                {options.map((group) => (
-                                  <option key={group} value={group}>
-                                    {group}
-                                  </option>
-                                ))}
-                              </select>
-                              <MultiplierInput
-                                value={row.factor}
-                                label={`${label} · ${row.routeGroup} · ${t('fields.chargedCostFactorValue')}`}
-                                onChange={(value) => onUpdateRow(index, { factor: value })}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => onRemoveRow(index)}
-                                className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                                aria-label={te('removeOverride', {
-                                  model: label,
-                                  group: row.routeGroup,
-                                })}
-                                title={te('removeOverride', {
-                                  model: label,
-                                  group: row.routeGroup,
-                                })}
-                              >
-                                <TrashIcon className="h-3.5 w-3.5" aria-hidden />
-                              </button>
-                            </div>
-                            {!known && (
-                              <p className="mt-1 text-xs text-amber-700">{t('chargedCostFactors.unknownGroup')}</p>
-                            )}
-                          </div>
-                        );
-                      })}
-                      {availableGroups.length > 0 ? (
-                        <select
-                          value=""
-                          aria-label={te('chooseGroupFor', { model: label })}
-                          onChange={(event) => {
-                            if (event.target.value) onAddGroup(card.modelId, event.target.value);
-                          }}
-                          className="h-8 max-w-full rounded-md border border-dashed border-gray-200 bg-white px-2 text-xs text-gray-800 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
-                        >
-                          <option value="" disabled>
-                            {te('addGroup')}
-                          </option>
-                          {availableGroups.map((group) => (
-                            <option key={group} value={group}>
-                              {group}
-                            </option>
-                          ))}
-                        </select>
-                      ) : overrides.length === 0 ? (
-                        <span className="py-2 text-xs text-gray-400">
-                          {!groupsLoaded ? tCommon('loading') : te('noRouteGroups')}
-                        </span>
-                      ) : null}
-                    </div>
-                  </td>
                   <td className="absolute right-3 top-3 lg:static lg:table-cell lg:py-3 lg:pr-3 lg:align-top">
                     <button
                       type="button"
@@ -339,7 +251,7 @@ export function UserFactorEditor({
             })}
             {visibleCards.length === 0 && (
               <tr className="block lg:table-row">
-                <td colSpan={4} className="block px-4 py-8 text-center text-sm text-gray-500 lg:table-cell">
+                <td colSpan={3} className="block px-4 py-8 text-center text-sm text-gray-500 lg:table-cell">
                   {te('noMatchingModels')}
                 </td>
               </tr>

@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { useEffect, useMemo, useState } from 'react';
 import {
 	ArrowDownIcon,
@@ -397,18 +402,15 @@ export function RouteGroupInfo({
 		onClick: () => void;
 	};
 }) {
-	const t = useTranslations('routes.flow');
 	const tCard = useTranslations('routes.card');
 	const requestedModelId = routeGroup === 'default' ? modelId : `${modelId}:${routeGroup}`;
 	const isDefaultGroup = routeGroup === 'default';
 	const copied = copiedModelId === requestedModelId;
 
 	return (
-		<div data-default-group={isDefaultGroup} className={`route-group-node route-group-info relative w-full min-w-0 ${centered ? 'grid grid-rows-2' : ''}`} aria-label={t('routeMatchAria', { group: routeGroup, model: requestedModelId })}>
-			<div className={`route-group-label flex min-w-0 gap-1.5 ${centered ? 'items-end pb-2' : 'h-8 items-start pt-1'}`}>
-				<span className={`shrink-0 text-xs font-medium ${isDefaultGroup ? 'text-sky-700' : 'text-violet-700'}`}>{t('routeGroup')}</span>
-				<span className={`min-w-0 truncate text-xs font-medium ${isDefaultGroup ? 'text-sky-900' : 'text-violet-900'}`} title={routeGroup}>{routeGroup}</span>
-			</div>
+		<div data-default-group={isDefaultGroup} className={`route-group-node route-group-info relative w-full min-w-0 ${centered ? 'grid grid-rows-2' : ''}`}>
+			{/* 分组标签已隐藏：本项目全部路由走 default；保留空行占位以维持流图连线对齐 */}
+			<div className={`route-group-label flex min-w-0 gap-1.5 ${centered ? 'items-end pb-2' : 'h-8 items-start pt-1'}`} aria-hidden />
 			<span className={`route-group-rail absolute inset-x-0 h-px ${centered ? 'top-1/2' : 'top-8'} ${isDefaultGroup ? 'bg-sky-300' : 'bg-violet-300'}`} aria-hidden />
 			<div className="route-group-details">
 				<div className="flex min-w-0 items-start gap-1 pt-2">
@@ -703,7 +705,6 @@ export function UpstreamPoolPanel({
 	onOpenStrategyDialog,
 	onOpenProviderStickyDialog,
 }: UpstreamPoolPanelProps) {
-	const t = useTranslations('routes.flow');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
 	const [failoverOpen, setFailoverOpen] = useState(false);
@@ -742,7 +743,6 @@ export function UpstreamPoolPanel({
 				}
 				role="group"
 				data-route-group={section.group}
-				aria-label={t('routeGroupProviders', { group: section.group })}
 			>
 				{priorityLayers.map(([priority, routes], layerIndex) => (
 					<div
@@ -911,7 +911,7 @@ function FlowSection({
 					<RequestSurfaceNode surface={surface} modelId={card.model_id} />
 					<FlowConnectorAdd
 						railClass="bg-gray-300"
-						label={t('addRouteGroup')}
+						label={t('addRoute')}
 						onClick={() =>
 							onCreate(card.model_id, {
 								protocol: surface.protocol,

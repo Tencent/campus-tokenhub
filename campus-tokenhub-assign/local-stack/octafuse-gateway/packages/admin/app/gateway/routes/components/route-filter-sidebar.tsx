@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
@@ -134,13 +139,7 @@ export function RouteFilterSidebar(props: Props) {
 						staleLabel={staleLabel}
 					/>
 				))}
-				<label className="block w-36 max-w-full space-y-2 text-xs text-gray-500">
-					<span className="block">{t('routeGroup')}</span>
-					<select aria-label={t('routeGroup')} value={props.filterRouteGroup} onChange={event => props.onFilterRouteGroupChange(event.target.value)} className={selectClass}>
-						<option value="">{tw('allRouteGroups')}</option>
-						{props.routeGroupFilterOptions.map(value => <option key={value} value={value}>{value} ({props.routeGroupCounts.get(value) ?? 0})</option>)}
-					</select>
-				</label>
+				{/* 路由组筛选已隐藏：本项目全部路由走 default；filterRouteGroup 仍可由 URL 参数驱动 */}
 			</div>
 			{chips.length > 0 && (
 				<div className="flex flex-wrap gap-2">

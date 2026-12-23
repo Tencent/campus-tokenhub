@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-26.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -41,7 +41,7 @@ import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { AuditChangeDetailModal, AuditLogSharedCells } from '@/components/AuditLogSharedCells';
 import { summarizeMetadata } from '@/lib/summarize-metadata';
-import { compareRouteGroupsForDisplay, normalizeRouteGroup, routeGroupBadgeClass } from '@/lib/route-group-ui';
+import { compareRouteGroupsForDisplay, normalizeRouteGroup } from '@/lib/route-group-ui';
 import { pickChangedUserFields } from '../user-detail-form';
 import { UserFactorEditor } from '../user-factor-editor';
 import { UserModelsPreviewPanel } from '../user-models-preview';
@@ -1737,7 +1737,6 @@ export default function GatewayUserDetailPage() {
                 <tr className="text-left text-xs text-gray-500 border-b">
                   <th className="py-2 pr-2">{tCommon('time')}</th>
                   <th className="py-2 pr-2">{tCommon('model')}</th>
-                  <th className="py-2 pr-2">{t('table.group')}</th>
                   <th className="py-2 pr-2">{tCommon('provider')}</th>
                   <th className="py-2 pr-2">{tCommon('status')}</th>
                   <th className="py-2 pr-2 whitespace-nowrap">
@@ -1753,7 +1752,6 @@ export default function GatewayUserDetailPage() {
               </thead>
               <tbody>
                 {logs.map((log) => {
-                  const routeGroup = normalizeRouteGroup(log.route_group);
                   return (
                     <tr key={log.id} className="border-b border-gray-50">
                       <td className="py-2 pr-2 whitespace-nowrap">{formatDateTime(log.created_at)}</td>
@@ -1762,16 +1760,6 @@ export default function GatewayUserDetailPage() {
                         title={log.model_name || log.model_id || undefined}
                       >
                         {log.model_name || log.model_id || '—'}
-                      </td>
-                      <td className="py-2 pr-2">
-                        <span
-                          className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs font-medium leading-4 ${routeGroupBadgeClass(
-                            routeGroup
-                          )}`}
-                          title={`route_group: ${routeGroup}`}
-                        >
-                          @{routeGroup}
-                        </span>
                       </td>
                       <td className="py-2 pr-2 text-xs max-w-[10rem] truncate" title={formatLogProvider(log)}>
                         {formatLogProvider(log)}

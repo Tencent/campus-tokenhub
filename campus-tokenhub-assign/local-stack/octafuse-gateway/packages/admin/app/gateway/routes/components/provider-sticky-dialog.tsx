@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { LinkIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
@@ -307,9 +312,8 @@ export function ProviderStickyDialog(props: Props) {
 						</div>
 						<p className="mt-1.5 break-words text-xs text-gray-500">
 							{dialog.modelTitle} · {dialog.protocolLabel} ·{' '}
-							<span className="font-mono">
-								{dialog.requestOperation} · {dialog.group}
-							</span>
+							{/* 分组已隐藏：本项目全部路由走 default；dialog.group 仍用于绑定查询 */}
+							<span className="font-mono">{dialog.requestOperation}</span>
 						</p>
 					</div>
 					<button

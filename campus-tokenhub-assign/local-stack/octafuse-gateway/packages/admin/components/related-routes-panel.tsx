@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -284,9 +284,6 @@ export function RelatedRoutesPanel({
 									<th scope="col" className="w-[28%] px-3 py-2 font-medium">
 										{t('protocol')}
 									</th>
-									<th scope="col" className="w-24 px-3 py-2 font-medium">
-										{t('group')}
-									</th>
 									{isModelView ? (
 										<th scope="col" className="w-24 px-3 py-2 font-medium">
 											{t('priority')} / {t('weight')}
@@ -409,12 +406,6 @@ export function RelatedRoutesPanel({
 																{route.upstream_operation || '*'}
 															</dd>
 														</div>
-														<div>
-															<dt className="text-gray-400">{t('group')}</dt>
-															<dd className="mt-0.5 break-all font-mono leading-5 text-gray-700">
-																{route.route_group}
-															</dd>
-														</div>
 														{isModelView ? (
 															<div>
 																<dt className="text-gray-400">
@@ -445,11 +436,6 @@ export function RelatedRoutesPanel({
 												protocol={route.upstream_protocol}
 												operation={route.upstream_operation}
 											/>
-										</td>
-										<td className="px-3 py-2.5">
-											<span className="inline-block max-w-full truncate rounded bg-gray-100/80 px-1.5 py-0.5 font-mono text-xs text-gray-500">
-												{route.route_group}
-											</span>
 										</td>
 										{isModelView ? (
 											<td className="px-3 py-2.5">

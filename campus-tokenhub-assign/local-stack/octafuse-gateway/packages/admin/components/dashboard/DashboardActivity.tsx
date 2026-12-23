@@ -1,4 +1,10 @@
 'use client';
+
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { useRef, useState } from 'react';
@@ -70,7 +76,6 @@ export function DashboardActivity({ logs, errors, billingCurrency: currency }: {
         const context = [
           `${detail('provider')}: ${provider}${protocol ? ` · ${protocol}` : ''}`,
           log.user_email ? `${detail('user')}: ${log.user_email}` : null,
-          log.route_group ? `${detail('routeGroup')}: ${log.route_group}` : null,
           `${t('chargedColumn')}: ${billed}${factor ? ` ${factor}` : ''}`,
           cost != null ? `${detail('cost')}: ${formatGatewayMoneyCompact(cost, currency)}` : null,
         ].filter(Boolean).join(' · ');

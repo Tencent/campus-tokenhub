@@ -1,4 +1,10 @@
 'use client';
+
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { useTranslations } from 'next-intl';
@@ -84,9 +90,6 @@ export function SimulatorRoutingPanel({
 	modelsInKindTotal,
 	selectedModelId,
 	onSelectModel,
-	routeGroup,
-	onRouteGroupChange,
-	routeGroupsForModel,
 	realtimeOperation,
 	realtimeOperationOptions,
 	onRealtimeOperationChange,
@@ -243,27 +246,7 @@ export function SimulatorRoutingPanel({
 					</div>
 
 					<div className="shrink-0 space-y-2 border-t border-gray-100 pt-2">
-						<div>
-							<label className={labelClass} htmlFor="simulator-route-group">
-								{t('routeGroupOptional')}
-							</label>
-							<select
-								id="simulator-route-group"
-								value={routeGroup === 'default' ? '' : routeGroup}
-								onChange={(e) => onRouteGroupChange(e.target.value)}
-								className={inputClass}
-								disabled={disabled || !selectedModelId}
-							>
-								<option value="">{t('defaultRouteGroup')}</option>
-								{routeGroupsForModel
-									.filter((group) => group && group !== 'default')
-									.map((g) => (
-										<option key={g} value={g}>
-											{g}
-										</option>
-									))}
-							</select>
-						</div>
+						{/* 路由组下拉已隐藏：本项目全部路由走 default，请求按 default 组发出 */}
 						{(protocol === 'dashscope' || protocol === 'elevenlabs') &&
 						selectedModelIsAudio &&
 						realtimeOperationOptions.length > 0 ? (
@@ -299,9 +282,8 @@ export function SimulatorRoutingPanel({
 									{matchingRoutes.map((route) => (
 										<li key={route.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
 											<span>{providerLabelFor(route) || '—'}</span>
-											<span className="font-mono text-xs text-gray-500">
-												P{route.priority} · {route.route_group || 'default'}
-											</span>
+											{/* 分组已隐藏：本项目全部路由走 default */}
+											<span className="font-mono text-xs text-gray-500">P{route.priority}</span>
 										</li>
 									))}
 								</ul>

@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -448,9 +448,6 @@ export default function UserUsagePage() {
 																			{tA('columns.model')}
 																		</th>
 																		<th className="px-3 py-2 text-left text-xs font-medium normal-case tracking-normal text-gray-500">
-																			{tA('columns.routeGroup')}
-																		</th>
-																		<th className="px-3 py-2 text-left text-xs font-medium normal-case tracking-normal text-gray-500">
 																			{tA('columns.requests')}
 																		</th>
 																		<th className="px-3 py-2 text-left text-xs font-medium normal-case tracking-normal text-gray-500">
@@ -503,9 +500,6 @@ export default function UserUsagePage() {
 																					>
 																						{modelRow.model_id}
 																					</Link>
-																				</td>
-																				<td className="px-3 py-2 text-sm font-mono text-gray-700">
-																					{modelRow.route_group}
 																				</td>
 																				<td className="px-3 py-2 text-sm text-gray-900">
 																					{modelRow.request_count.toLocaleString()}

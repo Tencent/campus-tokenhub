@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -57,8 +57,7 @@ import {
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { readApiJson } from '@/lib/api-json';
-import type { GatewayModel, GatewayModelRoute, GatewayProvider, GatewayRequestLog } from '@/lib/types';
-import { compareRouteGroupsForDisplay, normalizeRouteGroup } from '@/lib/route-group-ui';
+import type { GatewayModel, GatewayProvider, GatewayRequestLog } from '@/lib/types';
 import { findGatewayToolById, GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
 import {
 	EMPTY_GROUPED_SELECTION,
@@ -192,7 +191,6 @@ export default function GatewayRequestLogsPage() {
 
 	const [modelCatalog, setModelCatalog] = useState<ModelListItem[]>([]);
 	const [providerCatalog, setProviderCatalog] = useState<GatewayProvider[]>([]);
-	const [routesCatalog, setRoutesCatalog] = useState<GatewayModelRoute[]>([]);
 	/** MCP 服务只在类型面板里用到：打开面板或已选了某个 MCP 服务时再取。`null` 表示还没取到。 */
 	const [mcpServers, setMcpServers] = useState<{ slug: string; name: string }[] | null>(null);
 	const mcpServersRequested = useRef(false);
@@ -222,20 +220,17 @@ export default function GatewayRequestLogsPage() {
 		let cancelled = false;
 		(async () => {
 			try {
-				const [mr, pr, rr] = await Promise.all([
+				const [mr, pr] = await Promise.all([
 					fetch(adminApiPath('/api/admin/models')),
 					fetch(adminApiPath('/api/admin/providers')),
-					fetch(adminApiPath('/api/admin/routes')),
 				]);
-				const [md, pd, rd] = await Promise.all([
+				const [md, pd] = await Promise.all([
 					readApiJson<ModelListItem[]>(mr),
 					readApiJson<GatewayProvider[]>(pr),
-					readApiJson<GatewayModelRoute[]>(rr),
 				]);
 				if (cancelled) return;
 				if (md.success && md.data) setModelCatalog(md.data);
 				if (pd.success && pd.data) setProviderCatalog(pd.data);
-				if (rd.success && rd.data) setRoutesCatalog(rd.data);
 			} catch (e) {
 				console.error('Fetch gateway catalog for filters:', e);
 			}
@@ -382,21 +377,7 @@ export default function GatewayRequestLogsPage() {
 		return [...groups.values()];
 	}, [providerCatalog, locale, tKind]);
 
-	/** option 的 value 与展示文案均为规范化后的 route_group（与目录一致） */
-	const routeGroupSelectOptions = useMemo(() => {
-		const set = new Set<string>();
-		for (const r of routesCatalog) {
-			set.add(normalizeRouteGroup(r.route_group));
-		}
-		const sorted = [...set].sort(compareRouteGroupsForDisplay);
-		const rows = sorted.map((g) => ({ value: g, label: g }));
-		const fg = filterRouteGroup;
-		if (fg && !set.has(fg) && !set.has(normalizeRouteGroup(fg))) {
-			rows.unshift({ value: fg, label: t('ui.notInRoutes', { value: fg }) });
-		}
-		return rows;
-	}, [routesCatalog, filterRouteGroup, t]);
-
+	/** 路由组筛选已隐藏：本项目全部路由走 default；filterRouteGroup 仍可由 URL 参数驱动 */
 	const pausedHint = page > 1 ? t('live.pausedPage')
 		: detailLog || timingHelpLog || rangeDialogOpen || filterDialogOpen ? t('live.pausedDialog')
 		: rangeValue.preset === 'custom' && rangeValue.end_date ? t('live.pausedRange') : undefined;
@@ -628,7 +609,6 @@ export default function GatewayRequestLogsPage() {
 		const invocationSource = resolveInvocationSource(log);
 		if (invocationSource) return renderInvocationCell(log, invocationSource);
 		const name = log.model_name?.trim() || log.model_id || '—';
-		const route = normalizeRouteGroup(log.route_group);
 		const protocol = log.request_protocol || log.upstream_protocol;
 		const operation = log.request_operation || log.upstream_operation;
 		const endpoint = protocol ? requestLogProtocolPath(protocol, operation || '*') : '';
@@ -652,9 +632,6 @@ export default function GatewayRequestLogsPage() {
 				<div className="flex min-w-0 items-center gap-2">
 					<span className="truncate text-sm font-medium text-gray-900" title={title}>
 						{name}
-					</span>
-					<span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-500">
-						{route}
 					</span>
 				</div>
 				<div className="truncate text-xs text-gray-500" title={title}>
@@ -838,11 +815,6 @@ export default function GatewayRequestLogsPage() {
 		},
 		{ label: remaining('modelPrefix'), value: filterModelPrefix, clear: () => setFilterModelPrefix('') },
 		{ label: t('filters.protocol'), value: filterProtocol, clear: () => setFilterProtocol('') },
-		{
-			label: t('filters.routeGroup'),
-			value: filterRouteGroup,
-			clear: () => setFilterRouteGroup(''),
-		},
 		{ label: t('filters.apiKeyId'), value: filterApiKeyId, clear: () => setFilterApiKeyId('') },
 		{ label: t('filters.requestId'), value: filterLogId, clear: () => setFilterLogId('') },
 	].filter((item) => item.value);
@@ -1003,7 +975,7 @@ export default function GatewayRequestLogsPage() {
 						onOpenChange={setFilterDialogOpen}
 						label={t('ui.moreFilters')}
 						activeCount={advancedFilters.length}
-						extraCount={advancedFilters.length - [filterProtocol, filterRouteGroup].filter(Boolean).length}
+						extraCount={advancedFilters.length - [filterProtocol].filter(Boolean).length}
 						inlineAt={1440}
 						extra={<>
 						<label className="block space-y-2 text-xs text-gray-500">
@@ -1046,25 +1018,6 @@ export default function GatewayRequestLogsPage() {
 								{UPSTREAM_PROTOCOLS.map((protocol) => (
 									<option key={protocol} value={protocol}>
 										{protocol}
-									</option>
-								))}
-							</select>
-						</label>
-						<label className="admin-adaptive-field block space-y-2 text-xs text-gray-500" title={modelOnlyHint}>
-							{t('filters.routeGroup')}
-							<select
-								value={filterRouteGroup}
-								disabled={!kindScope.model}
-								onChange={(e) => {
-									setFilterRouteGroup(e.target.value);
-									setPage(1);
-								}}
-								className={`${selectClass} block w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400`}
-							>
-								<option value="">{tCommon('all')}</option>
-								{routeGroupSelectOptions.map((item) => (
-									<option key={item.value} value={item.value}>
-										{item.label}
 									</option>
 								))}
 							</select>

@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { ArrowRightIcon, ArrowsRightLeftIcon, AdjustmentsHorizontalIcon, ComputerDesktopIcon, ServerIcon } from '@heroicons/react/24/outline';
 import { editorInputClass, editorLabelClass, RouteEditorSection } from './route-editor-ui';
 import { RouteAdapterGuide } from './route-adapter-guide';
@@ -484,7 +489,7 @@ export function RouteMappingFields({
 				</div>
 			</RouteEditorSection>
 			<RouteEditorSection icon={AdjustmentsHorizontalIcon} title={t('editor.routingTitle')}>
-				<div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,120px)_minmax(0,95px)_minmax(0,95px)]">
+				<div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,95px)_minmax(0,95px)]">
 					<div>
 						<label htmlFor="route-field-adapter" className={editorLabelClass}>
 							{t('adapter')}
@@ -541,20 +546,7 @@ export function RouteMappingFields({
 							</p>
 						) : null}
 					</div>
-					<div>
-						<label htmlFor="route-field-group" className={editorLabelClass} title={t('routeGroupHint')}>
-							{t('routeGroup')}
-						</label>
-						<input
-							id="route-field-group"
-							type="text"
-							value={formData.route_group}
-							onChange={(e) => onFormChange({ ...formData, route_group: e.target.value })}
-							className={editorInputClass}
-							placeholder={t('routeGroupPlaceholder')}
-							title={t('routeGroupHint')}
-						/>
-					</div>
+					{/* 路由组输入框已隐藏：本项目全部路由走 default，界面不再暴露分组；formData.route_group 仍按原值提交 */}
 					<div className="grid grid-cols-2 gap-4 md:contents">
 						<div>
 							<label htmlFor="route-field-priority" className={editorLabelClass} title={t('priorityHint')}>

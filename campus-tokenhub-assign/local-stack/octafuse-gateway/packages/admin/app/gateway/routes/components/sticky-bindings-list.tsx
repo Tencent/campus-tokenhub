@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFeedback } from '@/components/feedback';
@@ -301,7 +306,7 @@ export function StickyBindingsListPanel(props: Props) {
 								rows={list.items.map((item) => ({
 									id: item.affinity_hash,
 									userLabel: item.email ?? item.user_id ?? t('usersLegacy'),
-									userHint: [item.user_id, item.model_id, item.route_group, item.protocol]
+									userHint: [item.user_id, item.model_id, item.protocol]
 										.filter(Boolean)
 										.join(' · '),
 									providerLabel: providerNameById(item.route_target_id),

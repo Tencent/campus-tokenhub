@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import {
 	ArrowsRightLeftIcon,
@@ -87,7 +92,7 @@ function RouteModalContent(props: RouteModalProps) {
 		? liveProviderPickerLabel(selectedProvider, locale, tKind('custom'), selectedProvider.id)
 		: t('selectProvider');
 	const modelLabel = selectedModel?.display_name || formData.model_id;
-	const routeContext = `${providerLabel}\n${t('routeGroup')}: ${formData.route_group.trim() || 'default'}`;
+	const routeContext = providerLabel;
 
 	useEffect(() => {
 		const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;

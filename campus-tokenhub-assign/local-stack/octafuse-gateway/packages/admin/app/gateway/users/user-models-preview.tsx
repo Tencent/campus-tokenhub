@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -17,7 +17,8 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 	const t = useTranslations('users.modelsPreview');
 	const tf = useTranslations('filter');
 	const [model, setModel] = useState('');
-	const [routeGroups, setRouteGroups] = useState('default,free');
+	// 路由组输入已隐藏：本项目全部路由走 default；请求仍按原有 route_groups 参数发出
+	const [routeGroups] = useState('default,free');
 	const [kind, setKind] = useState<Kind>('llm');
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
@@ -72,14 +73,6 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 							/>
 						</label>
 						<label className="block w-32 text-xs font-medium text-gray-500">
-							{t('routeGroups')}
-							<input disabled={loading}
-								value={routeGroups}
-								onChange={(event) => setRouteGroups(event.target.value)}
-								className="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 font-mono text-xs font-normal text-gray-900"
-							/>
-						</label>
-						<label className="block w-32 text-xs font-medium text-gray-500">
 							{t('kind')}
 							<select disabled={loading}
 								value={kind}
@@ -117,7 +110,6 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 									<thead className="sticky top-0 bg-white text-gray-500">
 										<tr>
 											<th className="py-1 pr-3 font-medium">{t('model')}</th>
-											<th className="py-1 pr-3 font-medium">{t('group')}</th>
 											<th className="py-1 pr-3 font-medium">catalog</th>
 											<th className="py-1 pr-3 font-medium">route</th>
 											<th className="py-1 font-medium">composite</th>
@@ -128,7 +120,6 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 											Object.entries(item.model_info.discounts).map(([group, discount]) => (
 												<tr key={`${item.id}:${group}`} className="border-t border-gray-100 font-mono text-gray-800">
 													<td className="py-1.5 pr-3">{item.id}</td>
-													<td className="py-1.5 pr-3">{group}</td>
 													<td className="py-1.5 pr-3">{discount.current.catalog_factor}</td>
 													<td className="py-1.5 pr-3">{discount.current.route_factor}</td>
 													<td className="py-1.5">{discount.current.composite_factor}</td>

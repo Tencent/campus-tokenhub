@@ -1,4 +1,10 @@
 'use client';
+
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import type { ReactNode } from 'react';
@@ -184,7 +190,7 @@ export function PlaygroundSetupPanel({
 								const modelLabel = r.model_name || r.model_id;
 								const providerLabel = providerLabelFor(r);
 								const operation = `${r.upstream_protocol}.${r.upstream_operation ?? '*'}`;
-								const routeMeta = [operation, r.route_group].filter(Boolean).join(' · ');
+								const routeMeta = operation;
 								return (
 									<button
 										key={r.id}
@@ -287,7 +293,6 @@ export function PlaygroundSetupPanel({
 								<ReadonlyField label={t('upstreamOperation')}>
 									{selected.upstream_protocol}.{selected.upstream_operation ?? '*'}
 								</ReadonlyField>
-								<ReadonlyField label={t('routeGroup')}>{selected.route_group}</ReadonlyField>
 								<ReadonlyField label={t('priorityStatus')}>
 									{selected.priority} / {isRouteActive(selected.status) ? t('routeStatusActive') : t('routeStatusInactive')}
 								</ReadonlyField>

@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-11-24.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -24,7 +24,6 @@ import { CostCards, Fields, RawData, detailButtonClass as buttonClass } from './
 import { requestLogDuration } from './request-log-query';
 import type { GatewayRequestLog } from '@/lib/types';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
-import { normalizeRouteGroup } from '@/lib/route-group-ui';
 import { summarizePricingAuditJson } from '@/lib/pricing-ui';
 import {
   compareLogBodies,
@@ -93,6 +92,9 @@ export function RequestLogFlow({
       : 'bg-amber-50 text-amber-800';
   const attemptCount = log.upstream_attempt_count ?? (attempts.length || null);
   const failoverCount = log.upstream_failover_count;
+  const protocolMapping = `${[log.request_protocol, log.request_operation]
+    .filter(Boolean)
+    .join('.')} → ${[log.upstream_protocol, log.upstream_operation].filter(Boolean).join('.')}`;
   const stageData = [
     {
       id: 'entry',
@@ -106,7 +108,8 @@ export function RequestLogFlow({
       id: 'route',
       icon: ArrowsRightLeftIcon,
       title: f('route'),
-      value: normalizeRouteGroup(log.route_group),
+      // 路由组已隐藏：本项目全部路由走 default，这里改显示协议映射
+      value: protocolMapping || '—',
       meta:
         changes === null
           ? f('snapshotUnavailable')
@@ -149,9 +152,6 @@ export function RequestLogFlow({
   const providerKey = [log.provider_key_label, log.provider_key_fingerprint, log.provider_key_id]
     .filter(Boolean)
     .join(' · ');
-  const protocolMapping = `${[log.request_protocol, log.request_operation]
-    .filter(Boolean)
-    .join('.')} → ${[log.upstream_protocol, log.upstream_operation].filter(Boolean).join('.')}`;
   const timelineStage = (
     stage: Stage,
     label: string,
@@ -436,7 +436,6 @@ export function RequestLogFlow({
               <>
                 <Fields
                   rows={[
-                    [t('detail.routeGroup'), normalizeRouteGroup(log.route_group)],
                     [t('detail.protocolMapping'), protocolMapping],
                     [f('adapter'), log.adapter],
                     [f('surface'), log.model_surface_id],
