@@ -192,7 +192,7 @@ function planRoute(
   const model = preset.models.find((item) => item.id === modelId);
   if (!model) return { id: modelId, action: 'skip', reasons: ['推荐清单里没有这个模型'] };
 
-  const wires = resolveRouteWires(model);
+  const wires = resolveRouteWires(model, preset.provider.endpoints);
   const existingRoutes = snapshot.routes.get(modelId);
   const missing = wires.filter((wire) => !findRouteForWire(existingRoutes, wire));
 

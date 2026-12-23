@@ -6,7 +6,7 @@
  * **不要把密钥写进 preset**，这里只有地址、模型元数据和价格。
  */
 
-import raw from './presets/tokenhub-2026-12-15.json';
+import raw from './presets/tokenhub-2026-12-23.json';
 import { applySharedRouting, SHARED_ROUTE_WEIGHTS } from './shared-routing';
 import type { OnboardingPreset, OnboardingPresetModel } from './types';
 
@@ -38,7 +38,7 @@ export function selectPresetModels(ids: string[]): OnboardingPresetModel[] {
  */
 export const FEATURED_MODEL_IDS: string[] = [
   'hy4',
-  'deepseek/deepseek-flash',
+  'deepseek-v4.1-flash-1214',
   'glm-5.4',
   'kimi-k3.1-pro',
   'minimax-m4',

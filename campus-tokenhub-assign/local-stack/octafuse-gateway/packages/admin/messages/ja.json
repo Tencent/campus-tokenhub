@@ -1435,6 +1435,7 @@
 			"targetWeight": "重み {value}",
 			"badgePriorityTooltip": "優先度：{value}",
 			"badgeWeightTooltip": "重み：{value}",
+			"upstreamTopologyTooltip": "上流プロトコル / エンドポイント：{protocol} / {operation}（クリックでマッピングを編集）",
 			"badgeParamsTooltip": "カスタムパラメーター（Body のディープマージと HTTP ヘッダー；既定では同名のクライアント値が優先）",
 			"badgeParamsForceOverrideTooltip": "Force override 有効のカスタムパラメーター（ルートの Body とヘッダーが優先）",
 			"badgeChargedTooltip": "請求倍率：{value} · {status}（プロバイダー倍率の適用前）",

@@ -1435,6 +1435,7 @@
 			"targetWeight": "Weight {value}",
 			"badgePriorityTooltip": "Priority: {value}",
 			"badgeWeightTooltip": "Weight: {value}",
+			"upstreamTopologyTooltip": "Upstream protocol / endpoint: {protocol} / {operation} (click to edit mapping)",
 			"badgeParamsTooltip": "Custom params (body deep-merge and HTTP headers; client same-name values win unless Force override is on)",
 			"badgeParamsForceOverrideTooltip": "Custom params with Force override (route body fields and headers win)",
 			"badgeChargedTooltip": "Billing multiplier: {value} · {status} (before provider multiplier)",

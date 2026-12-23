@@ -241,7 +241,7 @@ async function applyPlan(
     const item = plan.routes.find((entry) => entry.id === model.id);
     if (!item) continue;
     const existingRoutes = input.snapshot.routes.get(model.id);
-    const wires = resolveRouteWires(model);
+    const wires = resolveRouteWires(model, preset.provider.endpoints);
 
     await runStep(
       steps,

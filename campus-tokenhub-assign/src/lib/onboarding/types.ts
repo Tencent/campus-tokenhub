@@ -96,14 +96,66 @@ export type OnboardingPresetModel = {
   };
 };
 
-/** 模型实际要建哪几条路由；老 preset 没写 `protocols` 时只建 chat。 */
+/**
+ * 对话模型默认对外开放的协议：Chat Completions、Responses、Messages 三条路由都建。
+ *
+ * 只在供应商同时配了 openai 与 anthropic 端点时展开（见 `resolveModelProtocols`）：
+ * 网关建路由时会校验 `providerSupportsUpstreamProtocol`，缺端点直接 400
+ * `Provider has no base URL for upstream protocol "anthropic"`，整个初始化会被判失败。
+ */
+export const DEFAULT_CHAT_PROTOCOLS: readonly OnboardingModelProtocol[] = [
+  'chat',
+  'responses',
+  'messages',
+];
+
+/** 供应商是否配置了某个上游协议的入口（`base` 或任一 capability endpoint）。 */
+function hasProtocolEndpoint(
+  endpoints: Record<string, unknown> | null | undefined,
+  protocol: string
+): boolean {
+  const entry = endpoints?.[protocol];
+  if (!entry || typeof entry !== 'object') return false;
+  const record = entry as { base?: unknown; endpoints?: unknown };
+  if (typeof record.base === 'string' && record.base.trim() !== '') return true;
+  if (record.endpoints && typeof record.endpoints === 'object') {
+    return Object.values(record.endpoints as Record<string, unknown>).some(
+      (value) => typeof value === 'string' && value.trim() !== ''
+    );
+  }
+  return false;
+}
+
+/** 上游是 openai/chat 且没有显式转换适配器，才算「对话模型」路由。 */
+function isChatRoute(
+  route: Pick<OnboardingPresetModel['route'], 'upstreamProtocol' | 'upstreamOperation' | 'adapter'>
+): boolean {
+  return route.upstreamProtocol === 'openai' && route.upstreamOperation === 'chat' && !route.adapter;
+}
+
+/**
+ * 模型要按协议展开成哪几条路由。
+ *
+ * - 显式声明了 `protocols`：按声明（去重）。
+ * - 没声明的对话模型：供应商 openai + anthropic 端点齐备时默认展开成三种协议；
+ *   端点不齐（只接 openai 的供应商）保持单条，避免建路由被网关拒绝。
+ * - 图片 / 向量 / 语音等非对话路由：没有协议可展开，返回空数组，
+ *   由 `resolveRouteWires` 回落到 preset 里声明的上游拓扑。
+ *
+ * `providerEndpoints` 缺省时按「端点不齐」处理，行为与改造前一致。
+ */
 export function resolveModelProtocols(
-  model: Pick<OnboardingPresetModel, 'route'>
+  model: Pick<OnboardingPresetModel, 'route'>,
+  providerEndpoints?: Record<string, unknown> | null
 ): OnboardingModelProtocol[] {
   const list = model.route.protocols;
-  if (!list || list.length === 0) return ['chat'];
   // 去重并保持声明顺序，避免 preset 写重复导致重复创建
-  return [...new Set(list)];
+  if (list && list.length > 0) return [...new Set(list)];
+  if (!isChatRoute(model.route)) return [];
+  const ready =
+    hasProtocolEndpoint(providerEndpoints, 'openai') &&
+    hasProtocolEndpoint(providerEndpoints, 'anthropic');
+  return ready ? [...DEFAULT_CHAT_PROTOCOLS] : [];
 }
 
 export type OnboardingRouteWire = {
@@ -116,15 +168,17 @@ export type OnboardingRouteWire = {
 /**
  * 模型实际要建的路由线。
  *
- * 声明了 `protocols` 的对话模型按协议展开；没声明的（图片 / 向量 / 老对话模型）
- * 沿用推荐清单里的 `upstreamProtocol` / `upstreamOperation`，不能一律按 chat 处理——
+ * 能按协议展开的（声明了 `protocols`，或端点齐备的对话模型）按协议展开；
+ * 其余（图片 / 向量 / 语音，以及端点不齐的对话模型）沿用推荐清单里的
+ * `upstreamProtocol` / `upstreamOperation`，不能一律按 chat 处理——
  * 否则图片模型会被建成 `openai/chat/passthrough`，调 `/v1/images/generations` 报 No available route。
  */
 export function resolveRouteWires(
-  model: Pick<OnboardingPresetModel, 'route'>
+  model: Pick<OnboardingPresetModel, 'route'>,
+  providerEndpoints?: Record<string, unknown> | null
 ): OnboardingRouteWire[] {
-  const list = model.route.protocols;
-  if (!list || list.length === 0) {
+  const protocols = resolveModelProtocols(model, providerEndpoints);
+  if (protocols.length === 0) {
     return [
       {
         label: model.route.upstreamOperation,
@@ -133,7 +187,7 @@ export function resolveRouteWires(
       },
     ];
   }
-  return [...new Set(list)].map((protocol) => ({
+  return protocols.map((protocol) => ({
     label: protocol,
     ...(PROTOCOL_WIRE[protocol] ?? {
       upstreamProtocol: model.route.upstreamProtocol,

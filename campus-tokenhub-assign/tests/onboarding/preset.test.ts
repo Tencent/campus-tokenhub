@@ -48,7 +48,8 @@ describe('默认勾选的主流模型', () => {
 
   it('默认勾选各家常规旗舰，Flash 档留待手动勾选', () => {
     expect(defaults).toContain('hy4');
-    expect(defaults).toContain('deepseek/deepseek-flash');
+    expect(defaults).toContain('deepseek-v4.1-flash-1214');
+    expect(defaults).not.toContain('deepseek/deepseek-flash');
     expect(defaults).toContain('glm-5.4');
     expect(defaults).toContain('minimax-m4');
     expect(defaults).toContain('kimi-k3.1-pro');
@@ -68,10 +69,19 @@ describe('默认勾选的主流模型', () => {
     expect(byId.get('step-5')).toMatchObject({ contextWindow: 1024000, maxTokens: 64000 });
   });
 
-  it('清单里 DeepSeek 只保留最新原厂直供 deepseek/deepseek-flash，不含旧快照与重复条目', () => {
+  it('清单里 DeepSeek 保留原厂直供与非原厂 1214 两条，默认只勾非原厂 1214', () => {
     const deepseekIds = CURRENT_PRESET.models.filter((model) => model.vendor === 'deepseek').map((model) => model.id);
-    expect(deepseekIds).toEqual(['deepseek/deepseek-flash']);
-    expect(defaults).toContain('deepseek/deepseek-flash');
+    expect(deepseekIds).toEqual(['deepseek/deepseek-flash', 'deepseek-v4.1-flash-1214']);
+
+    const byId = new Map(CURRENT_PRESET.models.map((model) => [model.id, model]));
+    expect(byId.get('deepseek-v4.1-flash-1214')).toMatchObject({
+      displayName: 'DeepSeek-V4.1-Flash-1214',
+      contextWindow: 1024000,
+      maxTokens: 384000,
+      route: { providerModelName: 'deepseek-v4.1-flash-1214' },
+    });
+    expect(defaults).toContain('deepseek-v4.1-flash-1214');
+    expect(defaults).not.toContain('deepseek/deepseek-flash');
   });
 });
 

@@ -28,6 +28,7 @@ import { providerAccountIdentity, providerKindDisplayLabel, routeProviderAccount
 import { useLocale, useTranslations } from 'next-intl';
 import { VendorIcon } from '@/components/model-vendor-icon';
 import { UpstreamProtocolBrandIcon } from '@/components/upstream-brand-logo';
+import { isUpstreamProtocol } from '@/lib/upstream-protocol';
 import { formatCompactTokens } from '@/lib/format-compact-tokens';
 import type { GatewayModel, GatewayProvider } from '@/lib/types';
 import { tagBadgeClass } from '../../models/model-utils';
@@ -126,6 +127,7 @@ function RouteTarget({
 }) {
 	const t = useTranslations('routes.flow');
 	const tList = useTranslations('routes.listItem');
+	const tUpstream = useTranslations('upstream');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
 	const providerName =
@@ -161,6 +163,28 @@ function RouteTarget({
 		</div>
 	);
 
+
+	const upstreamProtocol = route.upstream_protocol?.trim() || 'openai';
+	const upstreamOperation = route.upstream_operation?.trim() || '*';
+	const upstreamProtocolLabel = isUpstreamProtocol(upstreamProtocol)
+		? tUpstream(upstreamProtocol)
+		: upstreamProtocol;
+	const upstreamTopologyTitle = t('upstreamTopologyTooltip', {
+		protocol: upstreamProtocolLabel,
+		operation: upstreamOperation,
+	});
+	// 同一路由池里 chat / responses / messages 只差上游 operation，不标出来看起来像重复路由
+	const upstreamTopology = (
+		<button
+			type="button"
+			onClick={() => onEdit(route, 'mapping')}
+			className={`inline-flex min-w-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-xs leading-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${available ? 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100' : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+			title={upstreamTopologyTitle}
+			aria-label={upstreamTopologyTitle}
+		>
+			{upstreamProtocol} / {upstreamOperation}
+		</button>
+	);
 
 	const statusBadges = (
 		<div className={listView ? 'route-provider-list-status flex min-w-0 flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1.5'}>
@@ -245,6 +269,7 @@ function RouteTarget({
 								<div className="route-provider-list-secondary mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5">
 									{showKind ? <span className="min-w-0 truncate text-slate-500" title={kindLabel ?? undefined}>{kindLabel}</span> : null}
 									{statusBadges}
+									{upstreamTopology}
 								</div>
 							) : null}
 							{!listView ? (
@@ -267,6 +292,7 @@ function RouteTarget({
 				{listView ? <div className="route-provider-list-model min-w-0">{upstreamModel}</div> : null}
 				<div className={listView ? 'route-provider-list-meta' : 'mt-3 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4'}>
 					{!listView ? statusBadges : null}
+					{!listView ? upstreamTopology : null}
 					{listView ? (
 						<span className="route-provider-list-weight inline-flex min-w-0 items-center justify-center gap-1 tabular-nums" title={t('badgeWeightTooltip', { value: route.weight ?? 1 })} aria-label={t('badgeWeightTooltip', { value: route.weight ?? 1 })}>
 							<span className="route-provider-mobile-label mr-1 text-xs text-slate-500">{t('listWeight')}</span>

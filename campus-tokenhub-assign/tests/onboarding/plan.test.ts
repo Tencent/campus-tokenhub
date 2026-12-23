@@ -348,7 +348,7 @@ describe('多协议路由', () => {
     expect(route.reasons.join('')).toContain('权重');
   });
 
-  it('没声明 protocols 时按单 chat 处理，行为与改造前一致', () => {
+  it('没声明 protocols 且供应商只配 openai 端点时保持单条 chat', () => {
     const single = {
       ...preset,
       models: [
@@ -366,6 +366,41 @@ describe('多协议路由', () => {
       snapshot: snapshotWithRoutes([{ operation: 'chat', protocol: 'openai' }]),
     });
     expect(plan.routes.find((item) => item.id === 'hy4')!.action).toBe('skip');
+  });
+
+  it('没声明 protocols 但供应商 openai + anthropic 端点齐备时，默认按三种协议展开', () => {
+    const ready = {
+      ...preset,
+      provider: {
+        ...preset.provider,
+        endpoints: {
+          openai: { base: 'https://tokenhub.tencentmaas.com/v1' },
+          anthropic: { base: 'https://tokenhub.tencentmaas.com' },
+        },
+      },
+      models: [
+        {
+          ...preset.models.find((model) => model.id === 'hy4')!,
+          route: {
+            ...preset.models.find((model) => model.id === 'hy4')!.route,
+            protocols: undefined,
+          },
+        },
+      ],
+    };
+
+    const plan = buildPlan({
+      preset: ready,
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: snapshotWithRoutes([{ operation: 'chat', protocol: 'openai' }]),
+    });
+
+    const route = plan.routes.find((item) => item.id === 'hy4')!;
+    expect(route.action).toBe('create');
+    expect(route.reasons.join('')).toContain('responses');
+    expect(route.reasons.join('')).toContain('messages');
   });
 
   it('通配 operation 的历史路由视为已覆盖，不重复创建', () => {

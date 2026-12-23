@@ -335,7 +335,7 @@ describe('多协议模型初始化', () => {
     }
   });
 
-  it('没声明 protocols 时只建 chat 一条，保持旧行为', async () => {
+  it('没声明 protocols 且供应商只配 openai 端点时只建 chat 一条', async () => {
     const store = newStore();
     const client = clientFor(store);
 
@@ -350,6 +350,87 @@ describe('多协议模型初始化', () => {
 
     expect(store.routes).toHaveLength(1);
     expect((store.routes[0] as { upstream_operation: string }).upstream_operation).toBe('chat');
+  });
+
+  it('没声明 protocols 但供应商端点齐备时，对话模型默认建三条路由', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+    const readyPreset: OnboardingPreset = {
+      ...preset,
+      provider: {
+        ...preset.provider,
+        endpoints: {
+          openai: { base: 'https://tokenhub.example.com/v1' },
+          anthropic: { base: 'https://tokenhub.example.com' },
+        },
+      },
+    };
+
+    const { result } = await applyOnboarding({
+      selectedModelIds: ['hy4'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset: readyPreset,
+      client,
+    });
+
+    expect(result?.ok).toBe(true);
+    expect(store.routes).toHaveLength(3);
+    const byOperation = Object.fromEntries(
+      (store.routes as { upstream_operation: string; upstream_protocol: string }[]).map((route) => [
+        route.upstream_operation,
+        route,
+      ])
+    );
+    expect(Object.keys(byOperation).sort()).toEqual(['chat', 'messages', 'responses']);
+    expect(byOperation.chat.upstream_protocol).toBe('openai');
+    expect(byOperation.responses.upstream_protocol).toBe('openai');
+    expect(byOperation.messages.upstream_protocol).toBe('anthropic');
+  });
+
+  it('端点齐备时图片模型仍只建自己那一条路由', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+    const imagePreset: OnboardingPreset = {
+      ...preset,
+      provider: {
+        ...preset.provider,
+        endpoints: {
+          openai: { base: 'https://tokenhub.example.com/v1' },
+          anthropic: { base: 'https://tokenhub.example.com' },
+        },
+      },
+      models: [
+        {
+          ...preset.models[0],
+          id: 'seedream-image-v5.0-pro',
+          outputModalities: ['image'],
+          route: {
+            ...preset.models[0].route,
+            providerModelName: 'seedream-image-v5.0-pro',
+            upstreamProtocol: 'volcengine',
+            upstreamOperation: 'images.generations',
+            adapter: 'volcengine-image',
+          },
+        },
+      ],
+    };
+
+    const { result } = await applyOnboarding({
+      selectedModelIds: ['seedream-image-v5.0-pro'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset: imagePreset,
+      client,
+    });
+
+    expect(result?.ok).toBe(true);
+    expect(store.routes).toHaveLength(1);
+    const routeBody = store.routes[0] as { upstream_protocol: string; upstream_operation: string };
+    expect(routeBody.upstream_protocol).toBe('volcengine');
+    expect(routeBody.upstream_operation).toBe('images.generations');
   });
 
   it('图片模型没声明 protocols 时按 preset 的 volcengine + images.generations 建路由', async () => {
