@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-23.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -26,7 +26,7 @@ function modelLabel(model: ModelOption | undefined, modelId: string): string {
   return model?.display_name?.trim() || modelId;
 }
 
-/** 用户可见模型：勾选后门户模型广场 / 接入指南只展示这些模型；留空表示不过滤。 */
+/** 用户可见模型：开启开关后门户模型广场 / 接入指南只展示这些模型；全部关闭表示不过滤。 */
 export function UserVisibleModelsEditor({ models, selected, disabled = false, onChange }: Props) {
   const t = useTranslations('users.visibleModels');
   const [search, setSearch] = useState('');
@@ -91,23 +91,32 @@ export function UserVisibleModelsEditor({ models, selected, disabled = false, on
             {filtered.map((model) => {
               const checked = selectedSet.has(model.id);
               return (
-                <li key={model.id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 shrink-0"
-                      checked={checked}
-                      disabled={disabled}
-                      onChange={() => toggle(model.id)}
+                <li key={model.id} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-gray-900">{modelLabel(model, model.id)}</span>
+                    <span className="block truncate font-mono text-xs text-gray-500">{model.id}</span>
+                  </span>
+                  {model.vendor ? (
+                    <span className="shrink-0 text-xs text-gray-400">{model.vendor}</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={checked}
+                    aria-label={t('toggle', { name: modelLabel(model, model.id) })}
+                    disabled={disabled}
+                    onClick={() => toggle(model.id)}
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 disabled:opacity-50 ${
+                      checked ? 'bg-gray-900' : 'bg-gray-300'
+                    }`}
+                  >
+                    <span
+                      className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                        checked ? 'translate-x-4' : ''
+                      }`}
+                      aria-hidden
                     />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-gray-900">{modelLabel(model, model.id)}</span>
-                      <span className="block truncate font-mono text-xs text-gray-500">{model.id}</span>
-                    </span>
-                    {model.vendor ? (
-                      <span className="shrink-0 text-xs text-gray-400">{model.vendor}</span>
-                    ) : null}
-                  </label>
+                  </button>
                 </li>
               );
             })}

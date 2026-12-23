@@ -44,7 +44,6 @@ import { summarizeMetadata } from '@/lib/summarize-metadata';
 import { compareRouteGroupsForDisplay, normalizeRouteGroup } from '@/lib/route-group-ui';
 import { pickChangedUserFields } from '../user-detail-form';
 import { UserFactorEditor } from '../user-factor-editor';
-import { UserModelsPreviewPanel } from '../user-models-preview';
 import { UserVisibleModelsEditor } from '../user-visible-models-editor';
 import { UserOAuthAccessTokensPanel } from './user-oauth-access-tokens-panel';
 import { UserLocalAccountPanel } from './user-local-account-panel';
@@ -1556,7 +1555,7 @@ export default function GatewayUserDetailPage() {
             setPlanError('');
           }}
         />
-        <UserModelsPreviewPanel userId={userId} factorsDirty={factorJsonPreview.dirty} />
+        {/* 模型列表测试面板（模拟 GET /v1/models）已隐藏：不再需要 */}
       </section>
       <section
         id="user-panel-keys"

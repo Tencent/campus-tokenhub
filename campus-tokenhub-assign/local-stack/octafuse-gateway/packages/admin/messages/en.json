@@ -3024,12 +3024,13 @@
 		},
 		"visibleModels": {
 			"title": "Visible models",
-			"hint": "Users only see the models selected here in the portal's model catalog and access guide. Leave empty to show all models (no filtering).",
+			"hint": "Users only see the models switched on here in the portal's model catalog and access guide. Turn all off to show all models (no filtering).",
 			"unlimited": "Unlimited (show all models)",
-			"selectedCount": "{count} model(s) selected",
+			"selectedCount": "{count} model(s) switched on",
 			"search": "Search model name or ID",
-			"clear": "Clear (no filtering)",
-			"empty": "No matching models"
+			"clear": "Turn all off (no filtering)",
+			"empty": "No matching models",
+			"toggle": "Toggle visibility of {name}"
 		}
 	},
 	"oauthAccessTokensPage": {

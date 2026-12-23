@@ -3024,12 +3024,13 @@
 		},
 		"visibleModels": {
 			"title": "可见模型",
-			"hint": "用户在门户「模型集市」与「接入指南」中只看到这里勾选的模型；留空表示不过滤（展示全部模型）。",
+			"hint": "用户在门户「模型集市」与「接入指南」中只看到这里开启的模型；全部关闭表示不过滤（展示全部模型）。",
 			"unlimited": "不限制（展示全部模型）",
-			"selectedCount": "已选 {count} 个模型",
+			"selectedCount": "已开启 {count} 个模型",
 			"search": "搜索模型名称或 ID",
-			"clear": "清空（不过滤）",
-			"empty": "没有匹配的模型"
+			"clear": "全部关闭（不过滤）",
+			"empty": "没有匹配的模型",
+			"toggle": "切换「{name}」的可见性"
 		}
 	},
 	"oauthAccessTokensPage": {
