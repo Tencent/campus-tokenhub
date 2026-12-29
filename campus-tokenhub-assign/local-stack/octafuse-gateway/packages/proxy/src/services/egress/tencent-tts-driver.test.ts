@@ -22,6 +22,7 @@ import { dispatchTencentMinimaxTts, dispatchTencentTenlaiTts } from './tencent-t
 import type { NormalizedAudioSpeechRequest } from './audio-speech-driver';
 
 const SPEECH_URL = 'https://tokenhub.example/v1/wand/minimax-tts/sync_tts';
+const TENLAI_SPEECH_URL = 'https://tokenhub.example/v1/tenlai/ttsproxy/text_to_voice';
 
 function route(overrides: Partial<RouteResult> = {}): RouteResult {
 	return {
@@ -34,7 +35,14 @@ function route(overrides: Partial<RouteResult> = {}): RouteResult {
 		upstreamProtocol: 'tencent',
 		upstreamOperation: 'audio.speech',
 		adapter: 'tencent-tts-minimax',
-		providerEndpoints: { tencent: { endpoints: { 'audio.speech': SPEECH_URL } } },
+		providerEndpoints: {
+			tencent: {
+				endpoints: {
+					'audio.speech': SPEECH_URL,
+					'audio.speech.tenlai': TENLAI_SPEECH_URL,
+				},
+			},
+		},
 		providerApiKey: 'sk-test',
 		priceOverrideRaw: null,
 		routeMeteredProfileJson: null,
@@ -618,6 +626,27 @@ describe('tencent Tenlai TTS usage and failures', () => {
 	it('does not call upstream when the tencent speech endpoint is not configured', async () => {
 		const { result, calls, audioCalls } = await dispatchTenlai(() => tenlaiPayload(AUDIO_URL), {
 			route: tenlaiRoute({ providerEndpoints: {} }),
+			audioFetch: () => audioBytes(new Uint8Array([1])),
+		});
+		assert.equal(calls.length, 0);
+		assert.equal(audioCalls.length, 0);
+		assert.equal(result.response.status, 502);
+		assert.equal(result.meta?.gatewayOriginated, true);
+	});
+
+	it('posts to the dedicated audio.speech.tenlai template, not the MiniMax one', async () => {
+		const { calls } = await dispatchTenlai(() => tenlaiPayload(AUDIO_URL), {
+			audioFetch: () => audioBytes(new Uint8Array([1])),
+		});
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0]!.url, TENLAI_SPEECH_URL);
+	});
+
+	it('does not fall back to the MiniMax template when only audio.speech is configured', async () => {
+		const { result, calls, audioCalls } = await dispatchTenlai(() => tenlaiPayload(AUDIO_URL), {
+			route: tenlaiRoute({
+				providerEndpoints: { tencent: { endpoints: { 'audio.speech': SPEECH_URL } } },
+			}),
 			audioFetch: () => audioBytes(new Uint8Array([1])),
 		});
 		assert.equal(calls.length, 0);

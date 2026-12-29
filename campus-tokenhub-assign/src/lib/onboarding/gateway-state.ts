@@ -64,16 +64,27 @@ export function parseJsonField(value: unknown): unknown {
   }
 }
 
+/** TokenHub 语音适配器 → 网关 `tencent` 协议下的显式端点 capability。 */
+const TENCENT_TTS_CAPABILITY_BY_ADAPTER: Readonly<Record<string, string>> = {
+  'tencent-tts-minimax': 'audio.speech',
+  'tencent-tts-tenlai': 'audio.speech.tenlai',
+};
+
+export function tencentSpeechCapabilityForAdapter(adapter: string | null | undefined): string | null {
+  return adapter ? TENCENT_TTS_CAPABILITY_BY_ADAPTER[adapter] ?? null : null;
+}
+
 /**
- * 供应商是否显式配置了 TokenHub 语音端点 `tencent.endpoints["audio.speech"]`。
+ * 供应商是否显式配置了 TokenHub 语音端点 `tencent.endpoints[capability]`。
  *
- * 网关只从显式模板解析语音端点、不做路径猜测，所以只配 `tencent.base` 也算没配。
+ * MiniMax 走 `audio.speech`，Tenlai 走 `audio.speech.tenlai`；网关不做路径猜测，
+ * 所以只配 `tencent.base` 或只配其中一条都不算齐备。
  */
-export function hasTencentSpeechEndpoint(endpoints: unknown): boolean {
+export function hasTencentSpeechEndpoint(endpoints: unknown, capability = 'audio.speech'): boolean {
   const parsed = parseJsonField(endpoints);
   const tencent = (parsed as Record<string, unknown> | null)?.tencent;
   const templates = (tencent as { endpoints?: unknown } | null | undefined)?.endpoints;
-  const speech = (templates as Record<string, unknown> | null | undefined)?.['audio.speech'];
+  const speech = (templates as Record<string, unknown> | null | undefined)?.[capability];
   return typeof speech === 'string' && speech.trim() !== '';
 }
 

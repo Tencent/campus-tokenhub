@@ -86,6 +86,8 @@ export type ProtocolEndpointForm = {
 	audio_transcriptions_multimodal: string;
 	audio_transcriptions_tasks: string;
 	audio_speech: string;
+	/** TokenHub `audio.speech.tenlai`（Tenlai 原生语音合成完整 URL 模板）。 */
+	audio_speech_tenlai: string;
 	/** ElevenLabs `audio.speech.realtime`（`wss://…/text-to-speech/{voice_id}/stream-input`）。 */
 	audio_speech_realtime: string;
 	/** ElevenLabs `audio.transcriptions.realtime`（`wss://…/speech-to-text/realtime`）。 */
@@ -140,7 +142,7 @@ export type ProviderFormData = {
 	minimax: ProtocolEndpointForm;
 	volcengine: ProtocolEndpointForm;
 	elevenlabs: ProtocolEndpointForm;
-	/** 腾讯云 TokenHub 原生语音；端点必须显式配置 `audio.speech` 模板。 */
+	/** 腾讯云 TokenHub 原生语音；MiniMax/Tenlai 必须显式配置各自的语音端点模板。 */
 	tencent: ProtocolEndpointForm;
 	/** 按上游协议分组的默认 `custom_params` 表单状态；缺失的协议键 = 未配置。 */
 	customParams: Partial<Record<UpstreamProtocol, ProtocolCustomParamsForm>>;
@@ -165,6 +167,7 @@ export const EMPTY_PROTOCOL_FORM: ProtocolEndpointForm = {
 	audio_transcriptions_multimodal: '',
 	audio_transcriptions_tasks: '',
 	audio_speech: '',
+	audio_speech_tenlai: '',
 	audio_speech_realtime: '',
 	audio_transcriptions_realtime: '',
 	audio_speech_multimodal: '',

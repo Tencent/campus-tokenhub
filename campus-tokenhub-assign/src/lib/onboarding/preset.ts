@@ -35,7 +35,12 @@ export function selectPresetModels(ids: string[]): OnboardingPresetModel[] {
  *
  * 取舍原则：同一厂商同类型只留最新一代；有 Flash / 轻量档的厂商两档都默认勾选
  * （混元、智谱、MiniMax、MiMo、Seedream），没有 Flash 档的厂商只勾最新旗舰
- * （DeepSeek、Kimi、Step 5），另保留文本向量主力。
+ * （DeepSeek、Kimi、Step 5），另保留文本向量主力与语音合成（模型集市「语音合成」分类）。
+ *
+ * 语音合成默认 3 款：MiniMax Speech 2.8 系列（AA Speech Arena 2026-12 快照在腾讯云可用
+ * 模型里效果最好：2.8 HD Elo 1174 > 2.8 Turbo Elo 1153），加腾讯天籁最新的
+ * `tenlai-tts-v1.0`（无第三方盲听成绩，作为腾讯自有中文语音保留默认）。
+ * 2.6 Turbo 与更早的 02 系列保留在清单里可选但不默认勾选。
  */
 export const FEATURED_MODEL_IDS: string[] = [
   'hy4',
@@ -52,6 +57,9 @@ export const FEATURED_MODEL_IDS: string[] = [
   'seedream-image-v5.0-pro',
   'seedream-image-v5.0-flash',
   'kinfra-text-embedding-4b',
+  'minimax-speech-2.8-hd',
+  'minimax-speech-2.8-turbo',
+  'tenlai-tts-v1.0',
 ];
 
 /** 默认勾选：只保留清单里存在的 featured 模型。 */

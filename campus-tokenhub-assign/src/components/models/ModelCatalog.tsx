@@ -7,6 +7,7 @@ import { ModelIcon } from '@/components/models/ModelIcon';
 import {
   CATALOG_CATEGORY_META,
   CATALOG_CATEGORY_ORDER,
+  PINNED_CATEGORY_KEYS,
   type CatalogCategoryKey,
 } from '@/lib/gateway/catalog-category';
 
@@ -365,7 +366,9 @@ export default function ModelCatalog({ models }: { models: ModelCardData[] }) {
   }, [models]);
 
   const tabs = useMemo(() => {
-    const present = CATALOG_CATEGORY_ORDER.filter((key) => counts[key] > 0).map((key) => ({
+    const present = CATALOG_CATEGORY_ORDER.filter(
+      (key) => counts[key] > 0 || PINNED_CATEGORY_KEYS.includes(key)
+    ).map((key) => ({
       key: key as FilterKey,
       label: CATALOG_CATEGORY_META[key].label,
       hint: CATALOG_CATEGORY_META[key].hint,

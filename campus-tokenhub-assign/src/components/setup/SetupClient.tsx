@@ -692,7 +692,7 @@ export function SetupClient({
                                 )}
                                 {model.isTts && !model.unsupported && !ttsEndpointConfigured && (
                                   <span className="mt-1 block text-xs text-amber-700">
-                                    目标供应商还没有配置 tencent 协议的 audio.speech 端点：导入会被阻断，请先在网关管理台补上。
+                                    目标供应商缺少 tencent 协议的语音端点模板（MiniMax 用 audio.speech，Tenlai 用 audio.speech.tenlai）：导入会被阻断，请先在网关管理台补上。
                                   </span>
                                 )}
                               </label>
@@ -815,8 +815,9 @@ export function SetupClient({
           {ttsBlocked && (
             <p role="alert" className="mt-4 rounded-control border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
               已勾选语音合成模型（{selectedTts.map((model) => model.displayName).join('、')}
-              ），但目标供应商还没有配置 <span className="font-mono">tencent</span> 协议的{' '}
-              <span className="font-mono">audio.speech</span> 端点，导入已被阻断。请先在网关管理台为该供应商补上这个端点模板（只配{' '}
+              ），但目标供应商还没有配置齐 <span className="font-mono">tencent</span> 协议的语音端点模板（MiniMax 用{' '}
+              <span className="font-mono">audio.speech</span>，Tenlai 用{' '}
+              <span className="font-mono">audio.speech.tenlai</span>），导入已被阻断。请先在网关管理台为该供应商补上对应模板（只配{' '}
               <span className="font-mono">base</span> 不行），再回来提交。
               {adminBaseUrl && (
                 <>

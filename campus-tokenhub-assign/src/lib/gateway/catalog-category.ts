@@ -63,6 +63,14 @@ export const CATALOG_CATEGORY_META: Record<CatalogCategoryKey, CatalogCategoryMe
   tts: { label: '语音合成', hint: '文字转语音。' },
 };
 
+/**
+ * 即使当前目录里没有对应模型也固定展示的分类。
+ *
+ * 语音合成是初始化预置能力，用户需要能在模型集市直接看到「语音合成」入口，
+ * 而不是在网关尚未导入 TTS 模型时完全消失；其余空分类仍按原规则隐藏。
+ */
+export const PINNED_CATEGORY_KEYS: readonly CatalogCategoryKey[] = ['tts'];
+
 /** 测试与调用方都可以只传模态；id/名称用于识别代码模型，缺省时不影响其它判定。 */
 type CategoryInput =
   | {

@@ -7,17 +7,23 @@
  * OpenAI `/v1/audio/speech` → 腾讯云 TokenHub 原生语音。
  *
  * - `tencent-tts-minimax`：`POST {providers.endpoints.tencent.endpoints["audio.speech"]}`，同步返回内联 hex 音频。
- * - `tencent-tts-tenlai`：同上端点配置，非流式返回音频 URL，由网关拉取后以二进制返回（见 `dispatchTencentTenlaiTts`）。
+ * - `tencent-tts-tenlai`：`POST {providers.endpoints.tencent.endpoints["audio.speech.tenlai"]}`，非流式返回音频 URL，由网关拉取后以二进制返回（见 `dispatchTencentTenlaiTts`）。
  *
  * 约定：
- * - 端点一律显式配置，不做路径猜测（`resolveUpstreamEndpoint('tencent', 'audio.speech', …)`）。
+ * - 两种形态的 TokenHub 路径不同，端点一律显式配置、不做路径猜测
+ *   （`resolveUpstreamEndpoint('tencent', 'audio.speech' | 'audio.speech.tenlai', …)`）。
  * - 失败不产出任何音频字节；网关自造错误走 `gatewayErrorResponse` + `GatewayErrorCode`，
  *   并标记 `meta.gatewayOriginated = true`（不重试、不写熔断、不走上游错误体透传）。
  * - 上游非 2xx 错误体按现状透传，但 MUST 脱敏其中的 URL query 与疑似密钥。
  * - 日志前缀统一 `[Gateway Audio]`，只记协议 + host + 状态码。
  */
 import { promises as dns } from 'node:dns';
-import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
+import {
+	applyRouteExtraHeaders,
+	resolveProviderUpstreamSecret,
+	resolveUpstreamEndpoint,
+	type ProviderEndpointCapability,
+} from '@octafuse/core';
 import {
 	applyUpstreamExtraFields,
 	protectedUpstreamPathsForRoute,
@@ -522,6 +528,7 @@ type PostedSpeech =
 
 async function postTencentSpeech(
 	route: RouteResult,
+	capability: ProviderEndpointCapability,
 	body: Record<string, unknown>,
 	requestSignal: AbortSignal | undefined,
 	timing: RequestTimingCollector | null | undefined,
@@ -530,19 +537,19 @@ async function postTencentSpeech(
 ): Promise<PostedSpeech> {
 	let url: string;
 	try {
-		url = resolveUpstreamEndpoint('tencent', 'audio.speech', route.providerEndpoints, {
+		url = resolveUpstreamEndpoint('tencent', capability, route.providerEndpoints, {
 			providerId: route.providerId,
 		});
 	} catch (error) {
 		// 端点未配置：网关自造错误，不发起上游请求。
 		logLine(
-			`tencent speech endpoint not configured providerId=${route.providerId} error=${error instanceof Error ? error.message : String(error)}`
+			`tencent speech endpoint not configured providerId=${route.providerId} capability=${capability} error=${error instanceof Error ? error.message : String(error)}`
 		);
 		return {
 			ok: false,
 			result: gatewayOriginatedResult(
 				502,
-				'TokenHub speech endpoint is not configured for this provider',
+				`TokenHub speech endpoint "${capability}" is not configured for this provider`,
 				null,
 			),
 		};
@@ -577,6 +584,7 @@ type AudioAcquirer = (
  */
 async function runTencentSpeech(
 	route: RouteResult,
+	capability: ProviderEndpointCapability,
 	request: NormalizedAudioSpeechRequest,
 	requestSignal: AbortSignal | undefined,
 	timing: RequestTimingCollector | null | undefined,
@@ -603,6 +611,7 @@ async function runTencentSpeech(
 
 	const posted = await postTencentSpeech(
 		route,
+		capability,
 		applied.body,
 		requestSignal,
 		timing,
@@ -636,6 +645,7 @@ export async function dispatchTencentMinimaxTts(
 ): Promise<ProxyDispatchResult> {
 	return runTencentSpeech(
 		route,
+		'audio.speech',
 		request,
 		requestSignal,
 		timing,
@@ -687,6 +697,7 @@ export async function dispatchTencentTenlaiTts(
 
 	return runTencentSpeech(
 		route,
+		'audio.speech.tenlai',
 		request,
 		requestSignal,
 		timing,

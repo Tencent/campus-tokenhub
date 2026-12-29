@@ -3,8 +3,11 @@ import { CURRENT_PRESET, FEATURED_MODEL_IDS, defaultSelectedModelIds } from '@/l
 import {
   catalogReasoningSpec,
   catalogSupportsReasoning,
+  getCatalogEntry,
   resolveReasoningSupport,
+  SUPPORTED_TTS_MODEL_IDS,
 } from '@/lib/onboarding/model-catalog';
+import { resolveCatalogCategory } from '@/lib/gateway/catalog-category';
 
 describe('默认勾选的主流模型', () => {
   const defaults = defaultSelectedModelIds();
@@ -111,6 +114,38 @@ describe('默认勾选的主流模型', () => {
     });
     expect(defaults).toContain('deepseek-v4.1-flash-1214');
     expect(defaults).not.toContain('deepseek/deepseek-flash');
+  });
+
+  it('默认勾选包含 TTS 模型：模态、字符价与语音路由与官方目录一致', () => {
+    const ttsDefaults = defaults.filter((id) => SUPPORTED_TTS_MODEL_IDS.has(id));
+    // 默认勾选：MiniMax Speech 2.8 HD / 2.8 Turbo + 腾讯天籁最新 tenlai-tts-v1.0（2.6 Turbo 及更早不默认）
+    expect(ttsDefaults).toEqual(['minimax-speech-2.8-hd', 'minimax-speech-2.8-turbo', 'tenlai-tts-v1.0']);
+    const byId = new Map(CURRENT_PRESET.models.map((model) => [model.id, model]));
+    for (const id of ttsDefaults) {
+      const model = byId.get(id)!;
+      const entry = getCatalogEntry(id)!;
+      expect(entry.pricing.mode, id).toBe('per_call');
+      if (entry.pricing.mode !== 'per_call') throw new Error(`${id} 不是按字符目录价`);
+      expect(model.inputModalities).toEqual(['text']);
+      expect(model.outputModalities).toEqual(['audio']);
+      expect(
+        resolveCatalogCategory({
+          input_modalities: model.inputModalities,
+          output_modalities: model.outputModalities,
+        })
+      ).toBe('tts');
+      expect(model.pricingProfile?.audio_billing_mode).toBe('per_character');
+      expect(model.pricingProfile?.audio?.price_per_character).toBeCloseTo(
+        entry.pricing.min / 10000,
+        8
+      );
+      expect(model.route).toMatchObject({
+        requestProtocol: 'openai',
+        requestOperation: 'audio.speech',
+        upstreamOperation: 'audio.speech',
+      });
+      expect(model.route.adapter).toBeTruthy();
+    }
   });
 });
 

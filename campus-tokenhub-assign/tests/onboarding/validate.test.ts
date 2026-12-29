@@ -7,6 +7,7 @@ import {
   normalizeModelIds,
 } from '@/lib/onboarding/validate';
 import { ApiError } from '@/lib/api/guard';
+import { CURRENT_PRESET } from '@/lib/onboarding/preset';
 import { fakeClient, wrap } from '../helpers/fake-client';
 
 describe('normalizeApiKey', () => {
@@ -73,11 +74,19 @@ describe('normalizeExtraModels', () => {
     expect(() => normalizeExtraModels([{ id: 'qwen3-max' }])).toThrow(/不在腾讯云模型目录/);
   });
 
-  it('本期支持的 TTS 可以导入', () => {
-    expect(normalizeExtraModels([{ id: 'minimax-speech-02-hd' }, { id: 'tenlai-tts-v1.0' }])).toEqual([
-      { id: 'minimax-speech-02-hd', inputPrice: 0, outputPrice: 0 },
-      { id: 'tenlai-tts-v1.0', inputPrice: 0, outputPrice: 0 },
+  it('本期支持的 TTS 可以导入；预设已收录的 TTS 不再走清单外导入', () => {
+    expect(normalizeExtraModels([{ id: 'minimax-speech-2.6-hd' }])).toEqual([
+      { id: 'minimax-speech-2.6-hd', inputPrice: 0, outputPrice: 0 },
     ]);
+    expect(
+      normalizeExtraModels([
+        { id: 'minimax-speech-02-hd' },
+        { id: 'tenlai-tts-v1.0' },
+        { id: 'minimax-speech-2.8-hd' },
+        { id: 'minimax-speech-2.8-turbo' },
+        { id: 'minimax-speech-2.6-turbo' },
+      ])
+    ).toEqual([]);
   });
 
   it('不支持的语音模型报具体原因，不给笼统的「网关暂无语音接口」', () => {
@@ -122,7 +131,7 @@ describe('assertTtsEndpointsConfigured（R2-13）', () => {
   it('没有 TTS 模型时不读网关', async () => {
     const client = clientWithProviders([]);
     await expect(
-      assertTtsEndpointsConfigured([{ id: 'glm-6', inputPrice: 2, outputPrice: 8 }], 'tencent-tokenhub', client)
+      assertTtsEndpointsConfigured([{ id: 'glm-6' }], 'tencent-tokenhub', client)
     ).resolves.toBeUndefined();
     expect(client.calls).toHaveLength(0);
   });
@@ -137,6 +146,15 @@ describe('assertTtsEndpointsConfigured（R2-13）', () => {
     await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
       /audio\.speech/
     );
+  });
+
+  it('预设 modelIds 里的 TTS 同样受端点校验约束', async () => {
+    const client = clientWithProviders([
+      { id: 'tencent-tokenhub', name: 'Tencent TokenHub', endpoints: { openai: { base: 'https://x/v1' } } },
+    ]);
+    await expect(
+      assertTtsEndpointsConfigured(['minimax-speech-02-hd', 'tenlai-tts-v1.0'], 'tencent-tokenhub', client)
+    ).rejects.toThrow(/audio\.speech/);
   });
 
   it('只配了 tencent.base、没有 audio.speech 模板时同样阻断', async () => {
@@ -182,10 +200,62 @@ describe('assertTtsEndpointsConfigured（R2-13）', () => {
     );
   });
 
-  it('网关里还没有这个供应商时阻断（门户会按 preset 建，preset 没有 tencent 端点）', async () => {
+  it('网关里还没有这个供应商时按 preset 即将写入的端点放行', async () => {
     const client = clientWithProviders([]);
-    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
-      /网关管理台/
-    );
+    await expect(
+      assertTtsEndpointsConfigured(['minimax-speech-02-hd', 'tenlai-tts-v1.0'], 'tencent-tokenhub', client)
+    ).resolves.toBeUndefined();
+  });
+
+  it('preset 不含 tencent 端点且网关里没有供应商时仍然阻断', async () => {
+    const client = clientWithProviders([]);
+    const barePreset = {
+      ...CURRENT_PRESET,
+      provider: { ...CURRENT_PRESET.provider, endpoints: { openai: { base: 'https://x/v1' } } },
+    };
+    await expect(
+      assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client, barePreset)
+    ).rejects.toThrow(/网关管理台/);
+  });
+
+  it('Tenlai 只配了 MiniMax 的 audio.speech 时阻断并提示 audio.speech.tenlai', async () => {
+    const client = clientWithProviders([
+      {
+        id: 'tencent-tokenhub',
+        name: 'T',
+        endpoints: {
+          tencent: { endpoints: { 'audio.speech': 'https://tokenhub.example.com/v1/wand/minimax-tts/sync_tts' } },
+        },
+      },
+    ]);
+    await expect(
+      assertTtsEndpointsConfigured(['tenlai-tts-v1.0'], 'tencent-tokenhub', client)
+    ).rejects.toThrow(/audio\.speech\.tenlai/);
+  });
+
+  it('MiniMax 与 Tenlai 模板分别配齐后放行（对象与 JSON 字符串两种形态）', async () => {
+    const endpoints = {
+      tencent: {
+        endpoints: {
+          'audio.speech': 'https://tokenhub.example.com/v1/wand/minimax-tts/sync_tts',
+          'audio.speech.tenlai': 'https://tokenhub.example.com/v1/tenlai/ttsproxy/text_to_voice',
+        },
+      },
+    };
+    const models = ['minimax-speech-02-hd', 'tenlai-tts-v1.0'];
+    await expect(
+      assertTtsEndpointsConfigured(
+        models,
+        'tencent-tokenhub',
+        clientWithProviders([{ id: 'tencent-tokenhub', name: 'T', endpoints }])
+      )
+    ).resolves.toBeUndefined();
+    await expect(
+      assertTtsEndpointsConfigured(
+        models,
+        'tencent-tokenhub',
+        clientWithProviders([{ id: 'tencent-tokenhub', name: 'T', endpoints: JSON.stringify(endpoints) }])
+      )
+    ).resolves.toBeUndefined();
   });
 });

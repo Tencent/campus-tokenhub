@@ -5,7 +5,11 @@ import type { GatewayClient } from '@/lib/gateway/client';
 import { getGatewayClient } from '@/lib/gateway/client';
 import { CURRENT_PRESET } from './preset';
 import { providerByPresetId } from './providers';
-import { hasTencentSpeechEndpoint, listProviders } from './gateway-state';
+import {
+  hasTencentSpeechEndpoint,
+  listProviders,
+  tencentSpeechCapabilityForAdapter,
+} from './gateway-state';
 import { resolveExtraPrice, type ResolvedExtraPrice } from './pricing-catalog';
 import {
   MODEL_CATALOG_VERSION,
@@ -125,25 +129,38 @@ export function normalizeModelIds(
  * 导入前的 TokenHub 语音端点校验（R2-13）。
  *
  * 网关只从 `providers.endpoints` 的 `tencent` 协议解析语音端点，不做路径猜测；
- * 缺 `tencent.endpoints["audio.speech"]` 时必须在这里阻断，不能让导入成功后再由每次调用抛运行期错误。
- * 只配了 `tencent.base` 同样阻断；网关里还没有该供应商时也阻断（门户会按 preset 建，preset 没有 tencent 端点）。
+ * MiniMax 需要 `tencent.endpoints["audio.speech"]`，Tenlai 需要 `tencent.endpoints["audio.speech.tenlai"]`。
+ * 缺对应模板时必须在这里阻断，不能让导入成功后再由每次调用抛运行期错误。
+ * 只配了 `tencent.base` 同样阻断；网关里还没有该供应商时按 preset 即将创建的 endpoints 校验。
  * 没有 TTS 模型时不读网关。
+ *
+ * TTS 既可能来自预设清单的 modelIds，也可能来自清单外导入的 extraModels，
+ * 调用方要把本次待导入的全部模型 id 一起传进来，避免预设 TTS 绕过端点校验。
  */
 export async function assertTtsEndpointsConfigured(
-  extraModels: readonly ExtraModelInput[],
+  models: readonly (string | { id: string })[],
   providerId: string,
-  client: GatewayClient = getGatewayClient()
+  client: GatewayClient = getGatewayClient(),
+  preset: OnboardingPreset = CURRENT_PRESET
 ): Promise<void> {
-  const ttsIds = extraModels.map((model) => model.id).filter((id) => ttsAdapterForModelId(id) !== null);
-  if (ttsIds.length === 0) return;
+  const ids = models.map((model) => (typeof model === 'string' ? model : model.id));
+  const required = ids
+    .map((id) => ({ id, capability: tencentSpeechCapabilityForAdapter(ttsAdapterForModelId(id)) }))
+    .filter((item): item is { id: string; capability: string } => item.capability !== null);
+  if (required.length === 0) return;
 
   const providers = await listProviders(client);
   const provider = providers.find((row) => row.id === providerId) ?? null;
-
-  if (!hasTencentSpeechEndpoint(provider?.endpoints)) {
+  // 供应商尚不存在时按 preset 即将写入的端点校验，避免首次初始化被误阻断
+  const endpoints = provider?.endpoints ?? preset.provider.endpoints;
+  const missing = required.filter((item) => !hasTencentSpeechEndpoint(endpoints, item.capability));
+  if (missing.length > 0) {
+    const keys = [...new Set(missing.map((item) => item.capability))]
+      .map((capability) => `tencent.endpoints["${capability}"]`)
+      .join('、');
     throw new ApiError(
       400,
-      `模型 ${ttsIds.join('、')} 需要 TokenHub 语音端点：请先在网关管理台为供应商 ${providerId} 配置 tencent 协议的 audio.speech 端点模板（不能只配 base），再回来导入`,
+      `模型 ${missing.map((item) => item.id).join('、')} 需要 TokenHub 语音端点：请先在网关管理台为供应商 ${providerId} 配置 ${keys} 端点模板（不能只配 base），再回来导入`,
       'tts_endpoint_missing'
     );
   }

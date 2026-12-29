@@ -95,5 +95,35 @@ describe('初始化 owner 与完成状态', () => {
     expect(state.routeCount).toBe(1);
     expect(state.completed).toBe(false);
     expect(store.size).toBe(0);
+    // 供应商不存在时按 preset 即将写入的双语音端点判定
+    expect(state.ttsEndpointConfigured).toBe(true);
+  });
+
+  it('供应商只配 MiniMax 端点时语音端点未齐备，补上 Tenlai 后才齐备', async () => {
+    const endpointsWithBoth = {
+      tencent: {
+        endpoints: {
+          'audio.speech': 'https://tokenhub.tencentmaas.com/v1/wand/minimax-tts/sync_tts',
+          'audio.speech.tenlai': 'https://tokenhub.tencentmaas.com/v1/tenlai/ttsproxy/text_to_voice',
+        },
+      },
+    };
+    const clientFor = (endpoints: unknown) =>
+      fakeClient(({ path }) => {
+        if (path === '/api/admin/config') return wrap([]);
+        if (path === '/api/admin/providers')
+          return wrap([{ id: 'tencent-tokenhub', name: 'Tencent TokenHub', endpoints }]);
+        if (path === '/api/admin/models') return wrap([]);
+        if (path === '/api/admin/routes') return wrap([]);
+        throw new Error(`未预期的请求：${path}`);
+      });
+
+    const partial = await getOnboardingState(
+      clientFor({ tencent: { endpoints: { 'audio.speech': 'https://x/minimax' } } })
+    );
+    expect(partial.ttsEndpointConfigured).toBe(false);
+
+    const complete = await getOnboardingState(clientFor(endpointsWithBoth));
+    expect(complete.ttsEndpointConfigured).toBe(true);
   });
 });

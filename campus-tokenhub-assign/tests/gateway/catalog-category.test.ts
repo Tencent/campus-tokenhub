@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATALOG_CATEGORY_ORDER,
+  PINNED_CATEGORY_KEYS,
   describeModelCapabilities,
   resolveCatalogCategories,
   resolveCatalogCategory,
@@ -44,6 +45,10 @@ describe('resolveCatalogCategory', () => {
       'asr',
       'tts',
     ]);
+  });
+
+  it('语音合成分类固定展示，不随当前模型池为空而隐藏', () => {
+    expect(PINNED_CATEGORY_KEYS).toEqual(['tts']);
   });
 });
 

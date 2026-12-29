@@ -874,7 +874,8 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
   },
   "tencent": {
     "endpoints": {
-      "audio.speech": "https://tokenhub.example.com/v1/wand/minimax-tts/sync_tts"
+      "audio.speech": "https://tokenhub.example.com/v1/wand/minimax-tts/sync_tts",
+      "audio.speech.tenlai": "https://tokenhub.example.com/v1/tenlai/ttsproxy/text_to_voice"
     }
   }
 }
@@ -882,11 +883,11 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 `base` 走标准路径派生；capability 完整 URL 模板存在则覆盖派生结果。Gemini canonical 键为 **`models.generate`**（向量模型另有 **`models.embed`**，用于 `:embedContent` / `:batchEmbedContents`），模板必须含 `{model}` 与 `{action}`；历史 `generateContent` / `streamGenerateContent` 键仍可读写，但新 UI 与规范化后的路由只生成 `models.generate`。可选 **`gemini.auth`**：`query-key`（`?key=`）或 `bearer`（`Authorization`）；省略则为 `query-key`。`auth` 仅允许出现在 `gemini`。
 
-**`tencent`（腾讯云 TokenHub 原生语音）**只有 `audio.speech` 一个 capability，且**必须显式配置完整 URL 模板**：
+**`tencent`（腾讯云 TokenHub 原生语音）**只有文本转语音，MiniMax 与 Tenlai 路径不同，且**必须显式配置完整 URL 模板**：
 
-- 写入期即校验：配置了 `tencent` 协议却没有 `endpoints["audio.speech"]` 时，保存 Provider 直接报错（`endpoints.tencent must configure an explicit "audio.speech" endpoint template`），不会把错误推迟到每次调用的运行期。
-- **`base` 不派生任何能力**：`tencent.base` 只写不生效，能力清单（`listConfiguredCapabilities`）与 URL 解析都只看显式模板；运行期未配置时 `resolveUpstreamEndpoint` 抛错，网关返回自造 `502`（不发起上游请求）。
-- 路径不规整（`/v1/wand/minimax-tts/sync_tts`、`/v1/tenlai/ttsproxy/text_to_voice` 等），因此不做任何路径猜测。
+- 两个 capability：`audio.speech`（MiniMax，`tencent-tts-minimax` 用）与 `audio.speech.tenlai`（Tenlai，`tencent-tts-tenlai` 用）。写入期即校验：配置了 `tencent` 协议却两条模板都没填时，保存 Provider 直接报错（`endpoints.tencent must configure an explicit "audio.speech" (MiniMax) or "audio.speech.tenlai" (Tenlai) endpoint template`），不会把错误推迟到每次调用的运行期。
+- **`base` 不派生任何能力**：`tencent.base` 只写不生效，能力清单（`listConfiguredCapabilities`）与 URL 解析都只看显式模板；运行期缺对应模板时 `resolveUpstreamEndpoint` 抛错，网关返回自造 `502`（不发起上游请求）。Tenlai 驱动**不会**回落到 `audio.speech`（MiniMax 路径）。
+- 路径不规整（`/v1/wand/minimax-tts/sync_tts`、`/v1/tenlai/ttsproxy/text_to_voice`），因此不做任何路径猜测。
 - 模板不含占位符时按原样使用；鉴权统一 `Authorization: Bearer <provider api_key>`，上游 `auth` 字段不可配（仅 `gemini` 支持）。
 - 该协议对应的路由必须写 `upstream_protocol: tencent` + `upstream_operation: audio.speech` + `adapter: tencent-tts-minimax`（内联 hex）或 `tencent-tts-tenlai`（音频 URL 拉取），且**请求面必须显式**写 `request_protocol: openai` + `request_operation: audio.speech`（省略会回落到 `upstream_protocol` 导致适配器拓扑校验 **400**）。详见[适配器与驱动](../architecture/adapters-and-drivers.md)与[路由拓扑](../architecture/route-topology.md)。
 

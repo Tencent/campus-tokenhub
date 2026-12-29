@@ -39,6 +39,8 @@ export type ProviderEndpointCapability =
 	| 'audio.transcriptions.multimodal'
 	| 'audio.transcriptions.tasks'
 	| 'audio.speech'
+	/** TokenHub Tenlai 原生语音合成（与 MiniMax 的 `audio.speech` 路径不同）。 */
+	| 'audio.speech.tenlai'
 	| 'embeddings'
 	| 'audio.speech.multimodal'
 	| 'audio.speech.realtime'
@@ -116,12 +118,14 @@ export const VOLCENGINE_ENDPOINT_CAPABILITIES = [
 ] as const satisfies readonly ProviderEndpointCapability[];
 
 /**
- * 腾讯云 TokenHub 原生能力：只有文本转语音，且端点路径不规整
+ * 腾讯云 TokenHub 原生能力：只有文本转语音，MiniMax 与 Tenlai 路径不同
  * （`/v1/wand/minimax-tts/sync_tts`、`/v1/tenlai/ttsproxy/text_to_voice`）。
- * MUST 显式配置 `endpoints['audio.speech']` 模板，不做路径猜测。
+ * MUST 显式配置 `endpoints['audio.speech']`（MiniMax）与
+ * `endpoints['audio.speech.tenlai']`（Tenlai）模板，不做路径猜测。
  */
 export const TENCENT_ENDPOINT_CAPABILITIES = [
 	'audio.speech',
+	'audio.speech.tenlai',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
 const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpointCapability[]> = {
@@ -419,11 +423,11 @@ export function validateAndNormalizeProviderEndpoints(raw: unknown): ProviderEnd
 			if (Object.keys(mapped).length > 0) endpoints = mapped;
 		}
 
-		// TokenHub 语音端点必须显式配置：写入期即拒绝缺 `audio.speech` 模板的配置，
-		// 不把错误推迟到每次调用的运行期解析（`resolveUpstreamEndpoint`）。
-		if (protocol === 'tencent' && !endpoints?.['audio.speech']) {
+		// TokenHub 语音端点必须显式配置：MiniMax 用 `audio.speech`，Tenlai 用 `audio.speech.tenlai`；
+		// 写入期即拒绝两个模板都缺的配置，不把错误推迟到运行期解析（`resolveUpstreamEndpoint`）。
+		if (protocol === 'tencent' && !endpoints?.['audio.speech'] && !endpoints?.['audio.speech.tenlai']) {
 			throw new Error(
-				'endpoints.tencent must configure an explicit "audio.speech" endpoint template (TokenHub 语音端点必须显式配置，不做路径猜测)'
+				'endpoints.tencent must configure an explicit "audio.speech" (MiniMax) or "audio.speech.tenlai" (Tenlai) endpoint template (TokenHub 语音端点必须显式配置，不做路径猜测)'
 			);
 		}
 
@@ -624,8 +628,10 @@ export function resolveUpstreamEndpoint(
 			options.providerId != null && options.providerId !== ''
 				? `provider_id=${JSON.stringify(options.providerId)}`
 				: 'provider';
+		const key =
+			resolvedCapability === 'audio.speech.tenlai' ? 'audio.speech.tenlai' : 'audio.speech';
 		throw new Error(
-			`${who}: no upstream endpoint for protocol "tencent" capability "${resolvedCapability}" (configure providers.endpoints.tencent.endpoints["audio.speech"]; TokenHub 语音端点必须显式配置，不做路径猜测)`
+			`${who}: no upstream endpoint for protocol "tencent" capability "${resolvedCapability}" (configure providers.endpoints.tencent.endpoints["${key}"]; TokenHub 语音端点必须显式配置，不做路径猜测)`
 		);
 	}
 	if (base) {

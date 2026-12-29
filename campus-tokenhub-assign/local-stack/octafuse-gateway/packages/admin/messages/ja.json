@@ -820,7 +820,8 @@
 				"scribeTranscription": "Scribe の音声ファイル文字起こし。",
 				"voiceSpeech": "音声合成。voice_id で音色を指定。",
 				"realtimeTranscription": "WebSocket によるリアルタイム音声認識。",
-				"tencentSpeech": "TokenHub ネイティブ音声合成エンドポイント（MiniMax / Tenlai でパスが異なる）。完全な URL テンプレートが必要です。",
+				"tencentSpeech": "TokenHub MiniMax ネイティブ音声合成エンドポイント（/v1/wand/minimax-tts/sync_tts）。完全な URL テンプレートが必要です。",
+				"tencentSpeechTenlai": "TokenHub Tenlai ネイティブ音声合成エンドポイント（/v1/tenlai/ttsproxy/text_to_voice）。完全な URL テンプレートが必要です。",
 				"realtimeSpeech": "WebSocket によるリアルタイム音声合成。",
 				"geminiStream": "ストリーミングコンテンツ生成",
 				"imageGenerationTasks": "非同期画像生成タスクの状態と結果を取得します。"
@@ -856,7 +857,8 @@
 				"scribeTranscription": "Scribe 文字起こし",
 				"voiceSpeech": "音声合成",
 				"realtimeTranscription": "リアルタイム認識",
-				"tencentSpeech": "TokenHub 音声合成",
+				"tencentSpeech": "TokenHub MiniMax 音声合成",
+				"tencentSpeechTenlai": "TokenHub Tenlai 音声合成",
 				"realtimeSpeech": "リアルタイム音声合成",
 				"geminiStream": "ストリーミング生成",
 				"imageGenerationTasks": "画像タスク照会"
@@ -2661,7 +2663,7 @@
 			"manageKeys": "キーを管理 →",
 			"overview": "概要",
 			"billing": "予算・課金",
-			"models": "モデル一覧",
+			"models": "表示可能なモデル",
 			"activity": "アクティビティ",
 			"overviewHint": "アカウント情報と全キー共通のリクエスト制限を管理します。",
 			"walletHint": "予算サイクルを超えて保持",

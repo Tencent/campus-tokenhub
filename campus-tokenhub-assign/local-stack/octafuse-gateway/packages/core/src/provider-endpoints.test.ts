@@ -621,6 +621,7 @@ describe('embeddings capabilities', () => {
 
 describe('tencent protocol endpoints', () => {
 	const TENCENT_SPEECH_URL = 'https://tokenhub.example/v1/wand/minimax-tts/sync_tts';
+	const TENCENT_TENLAI_URL = 'https://tokenhub.example/v1/tenlai/ttsproxy/text_to_voice';
 
 	it('normalizes the tencent protocol literal', () => {
 		assert.equal(normalizeUpstreamProtocol('tencent'), 'tencent');
@@ -721,6 +722,90 @@ describe('tencent protocol endpoints', () => {
 				'tencent'
 			),
 			['audio.speech'],
+		);
+	});
+
+	it('accepts both MiniMax and Tenlai explicit templates on write', () => {
+		const map = validateAndNormalizeProviderEndpoints({
+			tencent: {
+				endpoints: {
+					'audio.speech': TENCENT_SPEECH_URL,
+					'audio.speech.tenlai': TENCENT_TENLAI_URL,
+				},
+			},
+		});
+		assert.equal(map.tencent?.endpoints?.['audio.speech'], TENCENT_SPEECH_URL);
+		assert.equal(map.tencent?.endpoints?.['audio.speech.tenlai'], TENCENT_TENLAI_URL);
+	});
+
+	it('accepts a Tenlai-only explicit template on write', () => {
+		const map = validateAndNormalizeProviderEndpoints({
+			tencent: { endpoints: { 'audio.speech.tenlai': TENCENT_TENLAI_URL } },
+		});
+		assert.equal(map.tencent?.endpoints?.['audio.speech.tenlai'], TENCENT_TENLAI_URL);
+	});
+
+	it('round-trips both templates through parse and serialize', () => {
+		const raw = JSON.stringify({
+			tencent: {
+				endpoints: {
+					'audio.speech': TENCENT_SPEECH_URL,
+					'audio.speech.tenlai': TENCENT_TENLAI_URL,
+				},
+			},
+		});
+		const map = parseProviderEndpoints({ endpoints: raw });
+		assert.equal(map.tencent?.endpoints?.['audio.speech.tenlai'], TENCENT_TENLAI_URL);
+		const serialized = serializeProviderEndpoints(map);
+		assert.ok(serialized);
+		const again = parseProviderEndpoints({ endpoints: serialized });
+		assert.equal(again.tencent?.endpoints?.['audio.speech'], TENCENT_SPEECH_URL);
+		assert.equal(again.tencent?.endpoints?.['audio.speech.tenlai'], TENCENT_TENLAI_URL);
+	});
+
+	it('resolves the explicit Tenlai template and refuses to derive it from base', () => {
+		assert.equal(
+			resolveUpstreamEndpoint('tencent', 'audio.speech.tenlai', {
+				tencent: {
+					endpoints: {
+						'audio.speech': TENCENT_SPEECH_URL,
+						'audio.speech.tenlai': TENCENT_TENLAI_URL,
+					},
+				},
+			}),
+			TENCENT_TENLAI_URL,
+		);
+		assert.throws(
+			() =>
+				resolveUpstreamEndpoint(
+					'tencent',
+					'audio.speech.tenlai',
+					{ tencent: { base: 'https://tokenhub.example/v1', endpoints: { 'audio.speech': TENCENT_SPEECH_URL } } },
+					{ providerId: 'prov-tencent-tenlai' },
+				),
+			(err: unknown) => {
+				const message = err instanceof Error ? err.message : String(err);
+				assert.match(message, /prov-tencent-tenlai/);
+				assert.match(message, /audio\.speech\.tenlai/);
+				return true;
+			},
+		);
+	});
+
+	it('lists both configured tencent capabilities', () => {
+		assert.deepEqual(
+			listConfiguredCapabilities(
+				{
+					tencent: {
+						endpoints: {
+							'audio.speech': TENCENT_SPEECH_URL,
+							'audio.speech.tenlai': TENCENT_TENLAI_URL,
+						},
+					},
+				},
+				'tencent'
+			),
+			['audio.speech', 'audio.speech.tenlai'],
 		);
 	});
 });

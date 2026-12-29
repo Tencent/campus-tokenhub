@@ -180,3 +180,10 @@ docs/users/features.md
 
 - `packages/admin/lib/model-preset.ts`：`STATIC_MODEL_PRESETS_BY_VENDOR` 去掉 Anthropic、OpenAI（含 image / audio-asr / embedding）、Google（含 image / embedding）、xAI（含 image）、ElevenLabs（audio tts / asr）、Meta、Mistral、Cohere、Perplexity、Stability 的预设；`listStaticModelPresets()` 及其派生的导入目录、目录同步、介绍与退役日期查询不再包含这些模型。
 - 对应的 `packages/admin/lib/model-presets/*.json` 未删除，仅不再被管理台目录汇总（`packages/core/src/adapters/registry.test.ts` 仍直接读取 `google-image.json` 做适配器匹配断言）。
+
+## 2026-12 TokenHub 语音双端点
+
+- `tencent` 协议新增第二个 capability `audio.speech.tenlai`（Tenlai）与既有 `audio.speech`（MiniMax）并列，均为显式完整 URL 模板、`base` 不派生；写入期要求至少配置其一，运行期按适配器解析对应模板且 Tenlai 不回落到 MiniMax 路径。
+  - `packages/core/src/provider-endpoints.ts`、`packages/proxy/src/services/egress/tencent-tts-driver.ts`
+  - 管理台表单新增 `audio_speech_tenlai` 字段与中/英/日/韩文案：`packages/admin/app/gateway/providers/{types,provider-utils,provider-endpoint-fields}.ts`、`packages/admin/messages/*.json`
+- 门户推荐清单 `tencent-tokenhub` 同步写入两条语音端点模板；导入前校验按所选 TTS 模型的适配器检查对应端点，供应商尚未创建时按预设即将写入的端点判定。

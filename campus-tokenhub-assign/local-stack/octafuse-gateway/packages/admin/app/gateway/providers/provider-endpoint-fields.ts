@@ -231,13 +231,20 @@ export const PROVIDER_ENDPOINT_FIELDS: Record<
 			websocket: true,
 		},
 	],
-	// 腾讯云 TokenHub：只有文本转语音，且端点路径不规整，必须显式配置完整模板（`base` 不派生）。
+	// 腾讯云 TokenHub：只有文本转语音，MiniMax 与 Tenlai 路径不同，必须显式配置完整模板（`base` 不派生）。
 	tencent: [
 		{
 			field: 'audio_speech',
 			capability: 'audio.speech',
 			path: '',
 			description: 'tencentSpeech',
+			explicitOnly: true,
+		},
+		{
+			field: 'audio_speech_tenlai',
+			capability: 'audio.speech.tenlai',
+			path: '',
+			description: 'tencentSpeechTenlai',
 			explicitOnly: true,
 		},
 	],

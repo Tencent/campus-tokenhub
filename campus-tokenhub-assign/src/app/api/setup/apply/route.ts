@@ -39,13 +39,16 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const dryRun = body.dryRun === true;
     const extraModels = normalizeExtraModels(body.extraModels, provider.preset);
-    // 导入前校验 TokenHub 语音端点（R2-13）：缺 tencent.endpoints["audio.speech"] 时直接阻断，
-    // 不让导入成功后再由每次调用在网关侧抛运行期配置错误
-    await assertTtsEndpointsConfigured(extraModels, provider.preset.provider.id);
     const modelIds = normalizeModelIds(
       body.modelIds,
       new Set(extraModels.map((model) => model.id)),
       provider.preset
+    );
+    // 导入前校验 TokenHub 语音端点（R2-13）：缺 tencent.endpoints["audio.speech"] 时直接阻断，
+    // 不让导入成功后再由每次调用在网关侧抛运行期配置错误；预设与清单外 TTS 都要覆盖
+    await assertTtsEndpointsConfigured(
+      [...modelIds, ...extraModels.map((model) => model.id)],
+      provider.preset.provider.id
     );
     const apiKey = body.apiKey === undefined || body.apiKey === null || body.apiKey === ''
       ? null

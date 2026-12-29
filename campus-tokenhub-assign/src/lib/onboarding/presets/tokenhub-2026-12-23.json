@@ -16,6 +16,12 @@
         "endpoints": {
           "images.generations": "https://tokenhub.tencentmaas.com/v1/wand/si-image/generation"
         }
+      },
+      "tencent": {
+        "endpoints": {
+          "audio.speech": "https://tokenhub.tencentmaas.com/v1/wand/minimax-tts/sync_tts",
+          "audio.speech.tenlai": "https://tokenhub.tencentmaas.com/v1/tenlai/ttsproxy/text_to_voice"
+        }
       }
     }
   },
@@ -974,6 +980,222 @@
         "upstreamProtocol": "volcengine",
         "upstreamOperation": "images.generations",
         "adapter": "volcengine-image",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "minimax-speech-2.8-hd",
+      "displayName": "MiniMax-Speech-2.8-HD",
+      "vendor": "minimax",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.00035
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "minimax-speech-2.8-hd",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-minimax",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "minimax-speech-2.8-turbo",
+      "displayName": "MiniMax-Speech-2.8-Turbo",
+      "vendor": "minimax",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.0002
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "minimax-speech-2.8-turbo",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-minimax",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "minimax-speech-2.6-turbo",
+      "displayName": "MiniMax-Speech-2.6-Turbo",
+      "vendor": "minimax",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.0002
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "minimax-speech-2.6-turbo",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-minimax",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "minimax-speech-02-hd",
+      "displayName": "MiniMax-Speech-02-HD",
+      "vendor": "minimax",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.00035
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "minimax-speech-02-hd",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-minimax",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "minimax-speech-02-turbo",
+      "displayName": "MiniMax-Speech-02-Turbo",
+      "vendor": "minimax",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.0002
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "minimax-speech-02-turbo",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-minimax",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
+        "priceOverride": {
+          "charged_factor": 1,
+          "metered_factor": 1
+        }
+      }
+    },
+    {
+      "id": "tenlai-tts-v1.0",
+      "displayName": "Tenlai-TTS-v1",
+      "vendor": "tencent",
+      "contextWindow": null,
+      "maxTokens": null,
+      "inputModalities": [
+        "text"
+      ],
+      "outputModalities": [
+        "audio"
+      ],
+      "pricingProfile": {
+        "audio_billing_mode": "per_character",
+        "audio": {
+          "price_per_character": 0.00025
+        }
+      },
+      "recommended": true,
+      "needsPostpaid": false,
+      "route": {
+        "providerModelName": "tenlai-tts-v1.0",
+        "status": "active",
+        "priority": 0,
+        "weight": 1,
+        "adapter": "tencent-tts-tenlai",
+        "requestProtocol": "openai",
+        "requestOperation": "audio.speech",
+        "upstreamProtocol": "tencent",
+        "upstreamOperation": "audio.speech",
         "priceOverride": {
           "charged_factor": 1,
           "metered_factor": 1

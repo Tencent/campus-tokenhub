@@ -820,7 +820,8 @@
 				"scribeTranscription": "Scribe audio file transcription.",
 				"voiceSpeech": "Text-to-speech; voice_id selects the voice.",
 				"realtimeTranscription": "Real-time speech recognition over WebSocket.",
-				"tencentSpeech": "TokenHub native speech endpoint (MiniMax / Tenlai paths differ). A full URL template is required.",
+				"tencentSpeech": "TokenHub MiniMax native speech endpoint (/v1/wand/minimax-tts/sync_tts). A full URL template is required.",
+				"tencentSpeechTenlai": "TokenHub Tenlai native speech endpoint (/v1/tenlai/ttsproxy/text_to_voice). A full URL template is required.",
 				"realtimeSpeech": "Real-time text-to-speech over WebSocket.",
 				"geminiStream": "Streaming content generation",
 				"imageGenerationTasks": "Look up the status and result of an async image generation task."
@@ -856,7 +857,8 @@
 				"scribeTranscription": "Scribe transcription",
 				"voiceSpeech": "Speech synthesis",
 				"realtimeTranscription": "Realtime recognition",
-				"tencentSpeech": "TokenHub text-to-speech",
+				"tencentSpeech": "TokenHub MiniMax TTS",
+				"tencentSpeechTenlai": "TokenHub Tenlai TTS",
 				"realtimeSpeech": "Realtime speech",
 				"geminiStream": "Streaming generation",
 				"imageGenerationTasks": "Image task lookup"
@@ -2661,7 +2663,7 @@
 			"manageKeys": "Manage keys →",
 			"overview": "Overview",
 			"billing": "Budget & billing",
-			"models": "Models",
+			"models": "Visible models",
 			"activity": "Activity",
 			"overviewHint": "Manage account details and the request limit shared by all keys.",
 			"walletHint": "Retained across budget cycles",

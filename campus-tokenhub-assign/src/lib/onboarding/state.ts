@@ -16,6 +16,7 @@ import { withTransaction } from '@/lib/db/portal-db';
 import { addAdmin, isValidAdminSub } from '@/lib/admin/roster';
 import { CURRENT_PRESET } from './preset';
 import { PROVIDER_LIST, providerByPresetId } from './providers';
+import { ttsAdapterForModelId } from './model-catalog';
 import type { OnboardingProvider } from './providers';
 import {
   hasTencentSpeechEndpoint,
@@ -24,6 +25,7 @@ import {
   listRoutesByProvider,
   providerKeyHint,
   readSystemConfig,
+  tencentSpeechCapabilityForAdapter,
   writeSystemConfig,
   type AdminProviderRow,
   type AdminRouteRow,
@@ -79,7 +81,7 @@ function completionKeyOf(preset: { provider: { id: string } }): string {
 }
 
 function summarizeState(
-  preset: { models: { id: string }[]; provider: { id: string } },
+  preset: { models: { id: string }[]; provider: { id: string; endpoints?: unknown } },
   completionKey: string,
   providers: AdminProviderRow[],
   presentIds: Set<string>,
@@ -93,6 +95,12 @@ function summarizeState(
   const enabledModelIds = preset.models
     .filter((model) => presentIds.has(model.id))
     .map((model) => model.id);
+  const effectiveEndpoints = providerRow?.endpoints ?? preset.provider.endpoints;
+  const ttsCapabilities = new Set(
+    preset.models
+      .map((model) => tencentSpeechCapabilityForAdapter(ttsAdapterForModelId(model.id)))
+      .filter((capability): capability is string => capability !== null)
+  );
 
   return {
     completed,
@@ -104,7 +112,9 @@ function summarizeState(
     enabledModelIds,
     routeCount: routes.length,
     gatewaySeeded: providers.length > 0,
-    ttsEndpointConfigured: hasTencentSpeechEndpoint(providerRow?.endpoints),
+    ttsEndpointConfigured: [...ttsCapabilities].every((capability) =>
+      hasTencentSpeechEndpoint(effectiveEndpoints, capability)
+    ),
   };
 }
 

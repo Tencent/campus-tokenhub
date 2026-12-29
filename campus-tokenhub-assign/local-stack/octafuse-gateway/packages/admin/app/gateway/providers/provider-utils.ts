@@ -110,6 +110,7 @@ function protocolFormFromConfig(
 		eps["audio.transcriptions.multimodal"] ?? "";
 	form.audio_transcriptions_tasks = eps["audio.transcriptions.tasks"] ?? "";
 	form.audio_speech = eps["audio.speech"] ?? "";
+	form.audio_speech_tenlai = eps["audio.speech.tenlai"] ?? "";
 	form.audio_speech_realtime = eps["audio.speech.realtime"] ?? "";
 	form.audio_transcriptions_realtime =
 		eps["audio.transcriptions.realtime"] ?? "";

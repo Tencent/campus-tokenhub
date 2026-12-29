@@ -820,7 +820,8 @@
 				"scribeTranscription": "Scribe 오디오 파일 전사.",
 				"voiceSpeech": "텍스트를 음성으로 변환하며 voice_id로 음색을 지정합니다.",
 				"realtimeTranscription": "WebSocket 기반 실시간 음성 인식.",
-				"tencentSpeech": "TokenHub 네이티브 음성 합성 엔드포인트(MiniMax / Tenlai 경로가 다름). 전체 URL 템플릿이 필요합니다.",
+				"tencentSpeech": "TokenHub MiniMax 네이티브 음성 합성 엔드포인트(/v1/wand/minimax-tts/sync_tts). 전체 URL 템플릿이 필요합니다.",
+				"tencentSpeechTenlai": "TokenHub Tenlai 네이티브 음성 합성 엔드포인트(/v1/tenlai/ttsproxy/text_to_voice). 전체 URL 템플릿이 필요합니다.",
 				"realtimeSpeech": "WebSocket 기반 실시간 텍스트 음성 합성.",
 				"geminiStream": "스트리밍 콘텐츠 생성",
 				"imageGenerationTasks": "비동기 이미지 생성 작업의 상태와 결과를 조회합니다."
@@ -856,7 +857,8 @@
 				"scribeTranscription": "Scribe 전사",
 				"voiceSpeech": "음성 합성",
 				"realtimeTranscription": "실시간 인식",
-				"tencentSpeech": "TokenHub 음성 합성",
+				"tencentSpeech": "TokenHub MiniMax 음성 합성",
+				"tencentSpeechTenlai": "TokenHub Tenlai 음성 합성",
 				"realtimeSpeech": "실시간 음성 합성",
 				"geminiStream": "스트리밍 생성",
 				"imageGenerationTasks": "이미지 작업 조회"
@@ -2661,7 +2663,7 @@
 			"manageKeys": "키 관리 →",
 			"overview": "개요",
 			"billing": "예산 및 과금",
-			"models": "모델 목록",
+			"models": "표시 가능한 모델",
 			"activity": "활동 기록",
 			"overviewHint": "계정 정보와 모든 키가 공유하는 요청 제한을 관리합니다.",
 			"walletHint": "예산 주기가 바뀌어도 유지",

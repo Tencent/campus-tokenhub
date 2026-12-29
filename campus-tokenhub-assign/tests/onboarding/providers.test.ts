@@ -46,11 +46,22 @@ describe('供应商注册表', () => {
     for (const provider of PROVIDER_LIST) {
       for (const model of provider.preset.models) {
         expect(model.route.providerModelName.length, model.id).toBeGreaterThan(0);
-        expect(['chat', 'embeddings', 'images.generations']).toContain(model.route.upstreamOperation);
+        expect(['chat', 'embeddings', 'images.generations', 'audio.speech']).toContain(
+          model.route.upstreamOperation
+        );
 
         if (model.route.upstreamOperation === 'images.generations') {
           expect(model.pricingProfile?.image_billing_mode).toBe('per_image');
           expect(model.pricingProfile?.image?.default).toBeGreaterThan(0);
+          continue;
+        }
+        if (model.route.upstreamOperation === 'audio.speech') {
+          expect(model.outputModalities).toEqual(['audio']);
+          expect(model.pricingProfile?.audio_billing_mode).toBe('per_character');
+          expect(model.pricingProfile?.audio?.price_per_character).toBeGreaterThan(0);
+          expect(model.route.adapter).toMatch(/^tencent-tts-/);
+          expect(model.route.requestProtocol).toBe('openai');
+          expect(model.route.requestOperation).toBe('audio.speech');
           continue;
         }
         const tiers = model.pricingProfile?.tiers ?? [];
