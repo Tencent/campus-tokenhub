@@ -1,0 +1,53 @@
+portal/login 200 [
+  'nosniff',
+  'DENY',
+  "frame-ancestors 'none'",
+  'same-origin',
+  'camera=(), microphone=(), geolocation=()'
+]
+admin/ 200 [
+  'nosniff',
+  'DENY',
+  "frame-ancestors 'none'",
+  'same-origin',
+  'camera=(), microphone=(), geolocation=()'
+]
+v1/models 401 [
+  'nosniff',
+  'DENY',
+  "frame-ancestors 'none'",
+  'same-origin',
+  'camera=(), microphone=(), geolocation=()'
+]
+portal/icon.svg 200 [
+  'nosniff',
+  'DENY',
+  "frame-ancestors 'none'",
+  'same-origin',
+  'camera=(), microphone=(), geolocation=()'
+]
+portal/api/auth/notfound 404 [
+  'nosniff',
+  'DENY',
+  "frame-ancestors 'none'",
+  'same-origin',
+  'camera=(), microphone=(), geolocation=()'
+]
+create a 100.000000|monthly|{"rpm":50,"tpm":1000000}
+create b 100.000000|monthly|{"rpm":50,"tpm":1000000}
+tree qa1797321551442|学校
+qa1797321551442/qa1797321551442系|qa1797321551442
+focus [ 'rgb(29, 33, 41) none 3px', 'none' ]
+logged http://localhost:8088/tokenhub/portal/account/password
+relogin http://localhost:8088/tokenhub/portal/overview
+login [ 303, true ]
+school true /tokenhub/portal/api/portal/br
+portal [ 'http://localhost:8088/tokenhub/portal/overview', true ]
+本地测试学校 · 部门用量 [ '收起子部门', null, '收起子部门', null, '收起子部门', null ]
+collapsed 0
+expanded 1
+含子部门 true
+仅本部门 true
+tree true
+users 本地测试学校 · 用户
+fallback http: /tokenhub/admin/icon.svg 150

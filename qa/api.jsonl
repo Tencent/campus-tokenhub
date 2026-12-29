@@ -1,0 +1,208 @@
+{"id":"API-0001","path":"/tokenhub/admin/api/admin/[...path]","input":"无会话","method":"GET","status":401}
+{"id":"API-0002","path":"/tokenhub/admin/api/admin/[...path]","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0003","path":"/tokenhub/admin/api/admin/[...path]","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0004","path":"/tokenhub/admin/api/admin/[...path]","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0005","path":"/tokenhub/admin/api/admin/[...path]","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0006","path":"/tokenhub/admin/api/admin/[...path]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0007","path":"/tokenhub/admin/api/admin/[...path]","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0008","path":"/tokenhub/admin/api/admin/[...path]","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0009","path":"/tokenhub/admin/api/admin/[...path]","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0010","path":"/tokenhub/admin/api/admin/[...path]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0011","path":"/tokenhub/admin/api/admin/[...path]","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0012","path":"/tokenhub/admin/api/admin/[...path]","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0013","path":"/tokenhub/admin/api/admin/[...path]","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0014","path":"/tokenhub/admin/api/admin/[...path]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0015","path":"/tokenhub/admin/api/admin/[...path]","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0016","path":"/tokenhub/admin/api/admin/[...path]","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0017","path":"/tokenhub/admin/api/admin/[...path]","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0018","path":"/tokenhub/admin/api/admin/[...path]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0019","path":"/tokenhub/admin/api/admin/[...path]","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0020","path":"/tokenhub/admin/api/admin/[...path]","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0021","path":"/tokenhub/admin/api/auth/check","input":"无会话","method":"GET","status":200}
+{"id":"API-0022","path":"/tokenhub/admin/api/auth/check","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0023","path":"/tokenhub/admin/api/auth/check","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0024","path":"/tokenhub/admin/api/auth/check","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0025","path":"/tokenhub/admin/api/auth/login","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0026","path":"/tokenhub/admin/api/auth/login","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0027","path":"/tokenhub/admin/api/auth/login","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0028","path":"/tokenhub/admin/api/auth/login","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0029","path":"/tokenhub/admin/api/auth/login","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0030","path":"/tokenhub/admin/api/auth/login","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0031","path":"/tokenhub/admin/api/auth/login","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0032","path":"/tokenhub/admin/api/auth/login","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0041","path":"/tokenhub/admin/api/branding/logo","input":"无会话","method":"GET","status":200}
+{"id":"API-0042","path":"/tokenhub/admin/api/branding/logo","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0043","path":"/tokenhub/admin/api/branding/logo","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0044","path":"/tokenhub/admin/api/branding/logo","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0045","path":"/tokenhub/admin/api/branding","input":"无会话","method":"GET","status":200}
+{"id":"API-0046","path":"/tokenhub/admin/api/branding","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0047","path":"/tokenhub/admin/api/branding","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0048","path":"/tokenhub/admin/api/branding","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0049","path":"/tokenhub/admin/api/locale","input":"无会话","method":"POST","status":400}
+{"id":"API-0050","path":"/tokenhub/admin/api/locale","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0051","path":"/tokenhub/admin/api/locale","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0052","path":"/tokenhub/admin/api/locale","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0053","path":"/tokenhub/portal/api/auth/admin-entry","input":"无会话","method":"GET","status":303}
+{"id":"API-0054","path":"/tokenhub/portal/api/auth/admin-entry","input":"有权限合法数据","method":"GET","status":303}
+{"id":"API-0055","path":"/tokenhub/portal/api/auth/admin-entry","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0056","path":"/tokenhub/portal/api/auth/admin-entry","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0057","path":"/tokenhub/portal/api/auth/callback","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0058","path":"/tokenhub/portal/api/auth/callback","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0059","path":"/tokenhub/portal/api/auth/callback","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0060","path":"/tokenhub/portal/api/auth/callback","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0061","path":"/tokenhub/portal/api/auth/login","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0062","path":"/tokenhub/portal/api/auth/login","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0063","path":"/tokenhub/portal/api/auth/login","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0064","path":"/tokenhub/portal/api/auth/login","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0069","path":"/tokenhub/portal/api/auth/password/finish","input":"无会话","method":"POST","status":400}
+{"id":"API-0070","path":"/tokenhub/portal/api/auth/password/finish","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0071","path":"/tokenhub/portal/api/auth/password/finish","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0072","path":"/tokenhub/portal/api/auth/password/finish","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0073","path":"/tokenhub/portal/api/auth/password","input":"无会话","method":"POST","status":303}
+{"id":"API-0074","path":"/tokenhub/portal/api/auth/password","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0075","path":"/tokenhub/portal/api/auth/password","input":"缺字段或类型错误","method":"POST","status":303}
+{"id":"API-0076","path":"/tokenhub/portal/api/auth/password","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0077","path":"/tokenhub/portal/api/auth/password/start","input":"无会话","method":"POST","status":400}
+{"id":"API-0078","path":"/tokenhub/portal/api/auth/password/start","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0079","path":"/tokenhub/portal/api/auth/password/start","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0080","path":"/tokenhub/portal/api/auth/password/start","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0081","path":"/tokenhub/portal/api/auth/wecom/qr","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0082","path":"/tokenhub/portal/api/auth/wecom/qr","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0083","path":"/tokenhub/portal/api/auth/wecom/qr","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0084","path":"/tokenhub/portal/api/auth/wecom/qr","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0085","path":"/tokenhub/portal/api/health","input":"无会话","method":"GET","status":200}
+{"id":"API-0086","path":"/tokenhub/portal/api/health","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0087","path":"/tokenhub/portal/api/health","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0088","path":"/tokenhub/portal/api/health","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0089","path":"/tokenhub/portal/api/portal/account/password/challenge","input":"无会话","method":"POST","status":401}
+{"id":"API-0090","path":"/tokenhub/portal/api/portal/account/password/challenge","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0091","path":"/tokenhub/portal/api/portal/account/password/challenge","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0092","path":"/tokenhub/portal/api/portal/account/password/challenge","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0093","path":"/tokenhub/portal/api/portal/account/password","input":"无会话","method":"PUT","status":401}
+{"id":"API-0094","path":"/tokenhub/portal/api/portal/account/password","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0095","path":"/tokenhub/portal/api/portal/account/password","input":"缺字段或类型错误","method":"PUT","status":400}
+{"id":"API-0096","path":"/tokenhub/portal/api/portal/account/password","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0097","path":"/tokenhub/portal/api/portal/activities/config","input":"无会话","method":"GET","status":401}
+{"id":"API-0098","path":"/tokenhub/portal/api/portal/activities/config","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0099","path":"/tokenhub/portal/api/portal/activities/config","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0100","path":"/tokenhub/portal/api/portal/activities/config","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0101","path":"/tokenhub/portal/api/portal/activities/config","input":"无会话","method":"PUT","status":401}
+{"id":"API-0102","path":"/tokenhub/portal/api/portal/activities/config","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0103","path":"/tokenhub/portal/api/portal/activities/config","input":"缺字段或类型错误","method":"PUT","status":400}
+{"id":"API-0104","path":"/tokenhub/portal/api/portal/activities/config","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0105","path":"/tokenhub/portal/api/portal/activities","input":"无会话","method":"POST","status":401}
+{"id":"API-0106","path":"/tokenhub/portal/api/portal/activities","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0107","path":"/tokenhub/portal/api/portal/activities","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0108","path":"/tokenhub/portal/api/portal/activities","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0109","path":"/tokenhub/portal/api/portal/activity/visit","input":"无会话","method":"POST","status":401}
+{"id":"API-0110","path":"/tokenhub/portal/api/portal/activity/visit","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0111","path":"/tokenhub/portal/api/portal/activity/visit","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0112","path":"/tokenhub/portal/api/portal/activity/visit","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0113","path":"/tokenhub/portal/api/portal/admins/candidates","input":"无会话","method":"GET","status":401}
+{"id":"API-0114","path":"/tokenhub/portal/api/portal/admins/candidates","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0115","path":"/tokenhub/portal/api/portal/admins/candidates","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0116","path":"/tokenhub/portal/api/portal/admins/candidates","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0117","path":"/tokenhub/portal/api/portal/admins","input":"无会话","method":"POST","status":401}
+{"id":"API-0118","path":"/tokenhub/portal/api/portal/admins","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0119","path":"/tokenhub/portal/api/portal/admins","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0120","path":"/tokenhub/portal/api/portal/admins","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0121","path":"/tokenhub/portal/api/portal/admins","input":"无会话","method":"DELETE","status":401}
+{"id":"API-0122","path":"/tokenhub/portal/api/portal/admins","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0123","path":"/tokenhub/portal/api/portal/admins","input":"缺字段或类型错误","method":"DELETE","status":400}
+{"id":"API-0124","path":"/tokenhub/portal/api/portal/admins","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0125","path":"/tokenhub/portal/api/portal/branding/logo","input":"无会话","method":"GET","status":200}
+{"id":"API-0126","path":"/tokenhub/portal/api/portal/branding/logo","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0127","path":"/tokenhub/portal/api/portal/branding/logo","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0128","path":"/tokenhub/portal/api/portal/branding/logo","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0129","path":"/tokenhub/portal/api/portal/calls/[id]/content","input":"无会话","method":"GET","status":401}
+{"id":"API-0130","path":"/tokenhub/portal/api/portal/calls/[id]/content","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0131","path":"/tokenhub/portal/api/portal/calls/[id]/content","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0132","path":"/tokenhub/portal/api/portal/calls/[id]/content","input":"重复提交或资源不存在","method":"GET","status":404}
+{"id":"API-0133","path":"/tokenhub/portal/api/portal/key","input":"无会话","method":"GET","status":401}
+{"id":"API-0134","path":"/tokenhub/portal/api/portal/key","input":"有权限合法数据","method":"GET","status":404}
+{"id":"API-0135","path":"/tokenhub/portal/api/portal/key","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0136","path":"/tokenhub/portal/api/portal/key","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0137","path":"/tokenhub/portal/api/portal/keys/[id]","input":"无会话","method":"DELETE","status":401}
+{"id":"API-0138","path":"/tokenhub/portal/api/portal/keys/[id]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0139","path":"/tokenhub/portal/api/portal/keys/[id]","input":"缺字段或类型错误","method":"DELETE","status":404}
+{"id":"API-0140","path":"/tokenhub/portal/api/portal/keys/[id]","input":"重复提交或资源不存在","method":"DELETE","status":404}
+{"id":"API-0141","path":"/tokenhub/portal/api/portal/keys","input":"无会话","method":"GET","status":401}
+{"id":"API-0142","path":"/tokenhub/portal/api/portal/keys","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0143","path":"/tokenhub/portal/api/portal/keys","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0144","path":"/tokenhub/portal/api/portal/keys","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0145","path":"/tokenhub/portal/api/portal/keys","input":"无会话","method":"POST","status":401}
+{"id":"API-0146","path":"/tokenhub/portal/api/portal/keys","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0147","path":"/tokenhub/portal/api/portal/keys","input":"缺字段或类型错误","method":"POST","status":201}
+{"id":"API-0148","path":"/tokenhub/portal/api/portal/keys","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0149","path":"/tokenhub/portal/api/portal/members/[id]/contact","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0150","path":"/tokenhub/portal/api/portal/members/[id]/contact","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0151","path":"/tokenhub/portal/api/portal/members/[id]/contact","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0152","path":"/tokenhub/portal/api/portal/members/[id]/contact","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0153","path":"/tokenhub/portal/api/portal/members/[id]/review","input":"无会话","method":"POST","status":401}
+{"id":"API-0154","path":"/tokenhub/portal/api/portal/members/[id]/review","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0155","path":"/tokenhub/portal/api/portal/members/[id]/review","input":"缺字段或类型错误","method":"POST","status":503}
+{"id":"API-0156","path":"/tokenhub/portal/api/portal/members/[id]/review","input":"重复提交或资源不存在","method":"POST","status":503}
+{"id":"API-0157","path":"/tokenhub/portal/api/portal/members/[id]","input":"无会话","method":"DELETE","status":401}
+{"id":"API-0158","path":"/tokenhub/portal/api/portal/members/[id]","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0159","path":"/tokenhub/portal/api/portal/members/[id]","input":"缺字段或类型错误","method":"DELETE","status":404}
+{"id":"API-0160","path":"/tokenhub/portal/api/portal/members/[id]","input":"重复提交或资源不存在","method":"DELETE","status":404}
+{"id":"API-0161","path":"/tokenhub/portal/api/portal/members","input":"无会话","method":"GET","status":401}
+{"id":"API-0162","path":"/tokenhub/portal/api/portal/members","input":"有权限合法数据","method":"GET","status":503}
+{"id":"API-0163","path":"/tokenhub/portal/api/portal/members","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0164","path":"/tokenhub/portal/api/portal/members","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0165","path":"/tokenhub/portal/api/portal/members","input":"无会话","method":"POST","status":401}
+{"id":"API-0166","path":"/tokenhub/portal/api/portal/members","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0167","path":"/tokenhub/portal/api/portal/members","input":"缺字段或类型错误","method":"POST","status":503}
+{"id":"API-0168","path":"/tokenhub/portal/api/portal/members","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0169","path":"/tokenhub/portal/api/portal/mode","input":"无会话","method":"POST","status":401}
+{"id":"API-0170","path":"/tokenhub/portal/api/portal/mode","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0171","path":"/tokenhub/portal/api/portal/mode","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0172","path":"/tokenhub/portal/api/portal/mode","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0173","path":"/tokenhub/portal/api/portal/provision","input":"无会话","method":"POST","status":401}
+{"id":"API-0174","path":"/tokenhub/portal/api/portal/provision","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0175","path":"/tokenhub/portal/api/portal/provision","input":"缺字段或类型错误","method":"POST","status":200}
+{"id":"API-0176","path":"/tokenhub/portal/api/portal/provision","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0177","path":"/tokenhub/portal/api/portal/settings/logo","input":"无会话","method":"POST","status":401}
+{"id":"API-0178","path":"/tokenhub/portal/api/portal/settings/logo","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0179","path":"/tokenhub/portal/api/portal/settings/logo","input":"缺字段或类型错误","method":"POST","status":400}
+{"id":"API-0180","path":"/tokenhub/portal/api/portal/settings/logo","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0181","path":"/tokenhub/portal/api/portal/settings/probe","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0182","path":"/tokenhub/portal/api/portal/settings/probe","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0183","path":"/tokenhub/portal/api/portal/settings/probe","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0184","path":"/tokenhub/portal/api/portal/settings/probe","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0185","path":"/tokenhub/portal/api/portal/settings","input":"无会话","method":"GET","status":401}
+{"id":"API-0186","path":"/tokenhub/portal/api/portal/settings","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0187","path":"/tokenhub/portal/api/portal/settings","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0188","path":"/tokenhub/portal/api/portal/settings","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0189","path":"/tokenhub/portal/api/portal/settings","input":"无会话","method":"PUT","status":401}
+{"id":"API-0190","path":"/tokenhub/portal/api/portal/settings","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0191","path":"/tokenhub/portal/api/portal/settings","input":"缺字段或类型错误","method":"PUT","status":504}
+{"id":"API-0192","path":"/tokenhub/portal/api/portal/settings","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0193","path":"/tokenhub/portal/api/portal/workbuddy/script","input":"无会话","method":"GET","status":401}
+{"id":"API-0194","path":"/tokenhub/portal/api/portal/workbuddy/script","input":"有权限合法数据","method":"GET","status":401}
+{"id":"API-0195","path":"/tokenhub/portal/api/portal/workbuddy/script","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0196","path":"/tokenhub/portal/api/portal/workbuddy/script","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0197","path":"/tokenhub/portal/api/setup/apply","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0198","path":"/tokenhub/portal/api/setup/apply","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0199","path":"/tokenhub/portal/api/setup/apply","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0200","path":"/tokenhub/portal/api/setup/apply","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0201","path":"/tokenhub/portal/api/setup/probe","input":"无会话","blocked":"specific fixture required"}
+{"id":"API-0202","path":"/tokenhub/portal/api/setup/probe","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0203","path":"/tokenhub/portal/api/setup/probe","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0204","path":"/tokenhub/portal/api/setup/probe","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0205","path":"/tokenhub/portal/api/setup/status","input":"无会话","method":"GET","status":401}
+{"id":"API-0206","path":"/tokenhub/portal/api/setup/status","input":"有权限合法数据","method":"GET","status":200}
+{"id":"API-0207","path":"/tokenhub/portal/api/setup/status","input":"缺字段或类型错误","blocked":"specific fixture required"}
+{"id":"API-0208","path":"/tokenhub/portal/api/setup/status","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0033","path":"/tokenhub/admin/api/auth/logout","input":"无会话","method":"POST","status":200}
+{"id":"API-0034","path":"/tokenhub/admin/api/auth/logout","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0035","path":"/tokenhub/admin/api/auth/logout","input":"缺字段或类型错误","method":"POST","status":200}
+{"id":"API-0036","path":"/tokenhub/admin/api/auth/logout","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0037","path":"/tokenhub/admin/api/auth/logout","input":"无会话","method":"DELETE","status":200}
+{"id":"API-0038","path":"/tokenhub/admin/api/auth/logout","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0039","path":"/tokenhub/admin/api/auth/logout","input":"缺字段或类型错误","method":"DELETE","status":200}
+{"id":"API-0040","path":"/tokenhub/admin/api/auth/logout","input":"重复提交或资源不存在","blocked":"specific fixture required"}
+{"id":"API-0065","path":"/tokenhub/portal/api/auth/logout","input":"无会话","method":"POST","status":303}
+{"id":"API-0066","path":"/tokenhub/portal/api/auth/logout","input":"有权限合法数据","blocked":"specific fixture required"}
+{"id":"API-0067","path":"/tokenhub/portal/api/auth/logout","input":"缺字段或类型错误","method":"POST","status":303}
+{"id":"API-0068","path":"/tokenhub/portal/api/auth/logout","input":"重复提交或资源不存在","blocked":"specific fixture required"}

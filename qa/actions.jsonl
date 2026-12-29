@@ -1,0 +1,4 @@
+{"test":"搜索空态及重置","pass":true}
+{"test":"列表视图","pass":true}
+{"test":"卡片视图","pass":true}
+{"test":"厂商筛选后打开详情并返回","pass":true}

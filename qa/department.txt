@@ -1,0 +1,61 @@
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '00000',
+  message: 'database "dept_selftest_63078" does not exist, skipping',
+  file: 'dbcommands.c',
+  line: '1620',
+  routine: 'dropdb'
+}
+
+用例 49 条，通过 49 条，失败 0 条
+
+PASS  日表 2026-12-09 c11 requests/tokens/cost/success
+PASS  日表 2026-12-09 c11 日活=去重用户数
+PASS  日表 2026-12-09 c111 requests/tokens/cost/success
+PASS  日表 2026-12-09 c111 日活=去重用户数
+PASS  日表 2026-12-09 c12 requests/tokens/cost/success
+PASS  日表 2026-12-09 c12 日活=去重用户数
+PASS  日表 2026-12-09 c2 requests/tokens/cost/success
+PASS  日表 2026-12-09 c2 日活=去重用户数
+PASS  日表 2026-12-09 c21 requests/tokens/cost/success
+PASS  日表 2026-12-09 c21 日活=去重用户数
+PASS  日表 2026-12-09 c99 requests/tokens/cost/success
+PASS  日表 2026-12-09 c99 日活=去重用户数
+PASS  日表 2026-12-09 root requests/tokens/cost/success
+PASS  日表 2026-12-09 root 日活=去重用户数
+PASS  日表 2026-12-09 c1 requests/tokens/cost/success
+PASS  日表 2026-12-09 c1 日活=去重用户数
+PASS  日表 2026-12-09 __unassigned__ requests/tokens/cost/success
+PASS  日表 2026-12-09 __unassigned__ 日活=去重用户数
+PASS  日表 2026-12-10 c11 requests/tokens/cost/success
+PASS  日表 2026-12-10 c11 日活=去重用户数
+PASS  日表 2026-12-10 c111 requests/tokens/cost/success
+PASS  日表 2026-12-10 c111 日活=去重用户数
+PASS  日表 2026-12-10 __unassigned__ requests/tokens/cost/success
+PASS  日表 2026-12-10 __unassigned__ 日活=去重用户数
+PASS  日表 2026-12-11 c111 requests/tokens/cost/success
+PASS  日表 2026-12-11 c111 日活=去重用户数
+PASS  日表 2026-12-11 c11 requests/tokens/cost/success
+PASS  日表 2026-12-11 c11 日活=去重用户数
+PASS  业务日边界 12-09 = 11 条
+PASS  业务日边界 12-10 = 4 条
+PASS  业务日边界 12-11 = 2 条
+PASS  重跑同一天幂等（行数不翻倍）
+PASS  重跑同一天幂等（数值不变）
+PASS  守恒：根(含子部门)+未分配+已删除 = 全部请求
+PASS  未分配请求数
+PASS  已删除部门单独列出
+PASS  已删除部门不在树里
+PASS  父子汇总 subtree = direct + 子部门 subtree
+PASS  未分配不计入根部门
+PASS  仅本部门口径
+PASS  计算机学院子树 Token
+PASS  活跃用户（区间去重）c11 子树 = 3 人
+PASS  活跃用户（区间去重）全校 = 8 人
+PASS  活跃用户 已删除部门 = 1 人
+PASS  活跃用户 未分配 = 1 人
+PASS  今日增量：now 之后的日志不计入
+PASS  今日增量：之后重跑补上
+PASS  调动后的全校人数
+PASS  撤销部门后多日活跃人数

@@ -1,0 +1,66 @@
+{
+  "门户": {
+    "lines": {
+      "total": 8937,
+      "covered": 5225,
+      "skipped": 0,
+      "pct": 58.46
+    },
+    "statements": {
+      "total": 10317,
+      "covered": 5856,
+      "skipped": 0,
+      "pct": 56.76
+    },
+    "functions": {
+      "total": 2243,
+      "covered": 1090,
+      "skipped": 0,
+      "pct": 48.59
+    },
+    "branches": {
+      "total": 8767,
+      "covered": 4235,
+      "skipped": 0,
+      "pct": 48.3
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 100
+    }
+  },
+  "网关": {
+    "lines": {
+      "total": 104734,
+      "covered": 60310,
+      "skipped": 0,
+      "pct": 57.58
+    },
+    "statements": {
+      "total": 104734,
+      "covered": 60310,
+      "skipped": 0,
+      "pct": 57.58
+    },
+    "functions": {
+      "total": 7577,
+      "covered": 4977,
+      "skipped": 0,
+      "pct": 65.68
+    },
+    "branches": {
+      "total": 20830,
+      "covered": 15761,
+      "skipped": 0,
+      "pct": 75.66
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 100
+    }
+  }
+}

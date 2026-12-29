@@ -1,0 +1,226 @@
+[
+  {
+    "label": "B01 logs",
+    "got": [
+      2,
+      0.12,
+      0,
+      0
+    ],
+    "want": [
+      2,
+      0.12,
+      0,
+      0
+    ],
+    "ok": true
+  },
+  {
+    "label": "B01 audit count",
+    "got": 2,
+    "want": 2,
+    "ok": true
+  },
+  {
+    "label": "B02 wallet",
+    "got": 5,
+    "want": 5,
+    "ok": true
+  },
+  {
+    "label": "B03 split",
+    "got": [
+      2,
+      0.18,
+      0.08,
+      0
+    ],
+    "want": [
+      2,
+      0.18,
+      0.08,
+      0
+    ],
+    "ok": true
+  },
+  {
+    "label": "B04 replay: spent, logs, audits",
+    "got": [
+      0.12,
+      2,
+      2
+    ],
+    "want": [
+      0.12,
+      2,
+      2
+    ],
+    "ok": true
+  },
+  {
+    "label": "B05 concurrent microcharges",
+    "got": [
+      0.12004,
+      42,
+      0.12004,
+      0,
+      0,
+      42
+    ],
+    "want": [
+      0.12004,
+      42,
+      0.12004,
+      0,
+      0,
+      42
+    ],
+    "ok": true
+  },
+  {
+    "label": "B05 highest audit snapshot",
+    "got": 0.12004,
+    "want": 0.12004,
+    "ok": true
+  },
+  {
+    "label": "S01 portal after 3 backfills",
+    "got": [
+      43,
+      0.12004,
+      43,
+      43,
+      1
+    ],
+    "want": [
+      43,
+      0.12004,
+      43,
+      43,
+      1
+    ],
+    "ok": true
+  },
+  {
+    "label": "S01 model, day, hourly, key",
+    "got": [
+      0.12004,
+      0.12004,
+      43,
+      0.12004
+    ],
+    "want": [
+      0.12004,
+      0.12004,
+      43,
+      0.12004
+    ],
+    "ok": true
+  },
+  {
+    "label": "S01 late arrival: requests, cost",
+    "got": [
+      44,
+      0.15004
+    ],
+    "want": [
+      44,
+      0.15004
+    ],
+    "ok": true
+  },
+  {
+    "label": "S01 late arrival: hourly vs KPI",
+    "got": 44,
+    "want": 44,
+    "ok": true
+  },
+  {
+    "label": "B07 12 x (7000*4 + 2000*1 + 1000*5 + 1000*12) / 1M",
+    "got": 0.564,
+    "want": 0.564,
+    "ok": true
+  },
+  {
+    "label": "B05 proxy: distinct after-spent states",
+    "got": 12,
+    "want": 12,
+    "ok": true
+  },
+  {
+    "label": "B07 error balance delta",
+    "got": 0,
+    "want": 0,
+    "ok": true
+  },
+  {
+    "label": "S01 error log vs actual debit",
+    "got": 0,
+    "want": 0,
+    "ok": true
+  },
+  {
+    "label": "B06 replay",
+    "got": [
+      "applied",
+      "duplicate"
+    ],
+    "want": [
+      "applied",
+      "duplicate"
+    ],
+    "ok": true
+  },
+  {
+    "label": "B06 other model",
+    "got": 0.047,
+    "want": 0.047,
+    "ok": true
+  },
+  {
+    "label": "B06 allowed model partial grant",
+    "got": 0.017,
+    "want": 0.017,
+    "ok": true
+  },
+  {
+    "label": "B06 invalid list",
+    "got": "ModelGrantValidationError",
+    "want": "ModelGrantValidationError",
+    "ok": true
+  },
+  {
+    "label": "B06 unrelated model after invalid grant",
+    "got": 0.047,
+    "want": 0.047,
+    "ok": true
+  },
+  {
+    "label": "B08 concurrent last period: period/wallet/grant",
+    "got": [
+      0.047,
+      0.047,
+      0
+    ],
+    "want": [
+      0.047,
+      0.047,
+      0
+    ],
+    "ok": true
+  },
+  {
+    "label": "B09 concurrent last grant: period/wallet/grant",
+    "got": [
+      0.047,
+      0,
+      0.047
+    ],
+    "want": [
+      0.047,
+      0,
+      0.047
+    ],
+    "ok": true
+  }
+]
