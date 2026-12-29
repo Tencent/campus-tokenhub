@@ -1,5 +1,5 @@
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-12-11.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -27,6 +27,7 @@ import {
 	DASHSCOPE_ENDPOINT_CAPABILITIES,
 	GEMINI_ENDPOINT_CAPABILITIES,
 	MINIMAX_ENDPOINT_CAPABILITIES,
+	TENCENT_ENDPOINT_CAPABILITIES,
 	VOLCENGINE_ENDPOINT_CAPABILITIES,
 	ELEVENLABS_ENDPOINT_CAPABILITIES,
 	GEMINI_LEGACY_ENDPOINT_CAPABILITIES,
@@ -63,6 +64,7 @@ const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpoi
 	minimax: MINIMAX_ENDPOINT_CAPABILITIES,
 	volcengine: VOLCENGINE_ENDPOINT_CAPABILITIES,
 	elevenlabs: ELEVENLABS_ENDPOINT_CAPABILITIES,
+	tencent: TENCENT_ENDPOINT_CAPABILITIES,
 };
 
 export function isRouteStrategyName(s: string): s is RouteStrategyName {

@@ -12,6 +12,11 @@
  * - `tpm`：token 吞吐。请求完成后才拿到上游用量，所以准入只读窗口（`used >= tpm` 即拒）、
  *   完成后累加。`tpm: 0` 因 `0 >= 0` 天然全拒。单请求可在窗口尚未记账时穿透，属既定口径。
  *
+ * 三个互不相干的并发维度（无时间窗口，进入即占用、结束释放）：
+ * - `maxConcurrency`：对话等默认类别（subject `k:` / `u:`）。
+ * - `imageConcurrency`：图片请求（subject `ki:` / `ui:`）。
+ * - `audioConcurrency`：语音请求（subject `ka:` / `ua:`）。
+ *
  * Layers are independent; Key is a per-key cap, User is a shared pool.
  * Window counters are process/isolate memory (same consistency as circuit breakers);
  * swap in Redis later via `setApiKeyRateLimitStore`.
@@ -35,6 +40,8 @@ const RATE_LIMIT_DIMENSIONS = {
 	rpm: RATE_LIMIT_RPM_INVALID,
 	tpm: RATE_LIMIT_TPM_INVALID,
 	maxConcurrency: 'rate_limit.maxConcurrency must be a non-negative integer',
+	imageConcurrency: 'rate_limit.imageConcurrency must be a non-negative integer',
+	audioConcurrency: 'rate_limit.audioConcurrency must be a non-negative integer',
 } as const;
 
 type RateLimitDimension = keyof typeof RATE_LIMIT_DIMENSIONS;
@@ -125,18 +132,27 @@ export function parseApiKeyRateLimit(raw: unknown): ApiKeyRateLimit | null {
 	return extractKnownRateLimit(obj as Record<string, unknown>);
 }
 
-/** 三个维度都缺省即视为「该层不限」。 */
-function isEmptyRateLimit(limit: ApiKeyRateLimit): boolean {
-	return limit.rpm == null && limit.tpm == null && limit.maxConcurrency == null;
+/** 五个维度都缺省即视为「该层不限」。 */
+export function isEmptyRateLimit(limit: ApiKeyRateLimit): boolean {
+	return (
+		limit.rpm == null &&
+		limit.tpm == null &&
+		limit.maxConcurrency == null &&
+		limit.imageConcurrency == null &&
+		limit.audioConcurrency == null
+	);
 }
 
 export function serializeApiKeyRateLimit(limit: ApiKeyRateLimit | null | undefined): string | null {
 	if (!limit) return null;
-	// 键序固定 rpm → tpm → maxConcurrency，保证 rateLimitEquals 与审计变更判定稳定
+	// 键序固定 rpm → tpm → maxConcurrency → imageConcurrency → audioConcurrency，
+	// 保证 rateLimitEquals 与审计变更判定稳定
 	const out: ApiKeyRateLimit = {};
 	if (limit.rpm != null) out.rpm = limit.rpm;
 	if (limit.tpm != null) out.tpm = limit.tpm;
 	if (limit.maxConcurrency != null) out.maxConcurrency = limit.maxConcurrency;
+	if (limit.imageConcurrency != null) out.imageConcurrency = limit.imageConcurrency;
+	if (limit.audioConcurrency != null) out.audioConcurrency = limit.audioConcurrency;
 	if (isEmptyRateLimit(out)) return null;
 	return JSON.stringify(out);
 }
@@ -158,6 +174,16 @@ export function rateLimitTpmOf(limit: ApiKeyRateLimit | null | undefined): numbe
 
 export function rateLimitConcurrencyOf(limit: ApiKeyRateLimit | null | undefined): number | null {
 	return limit?.maxConcurrency ?? null;
+}
+
+/** 图片请求的独立并发上限（与对话 / 语音的在途计数互不相干）。 */
+export function rateLimitImageConcurrencyOf(limit: ApiKeyRateLimit | null | undefined): number | null {
+	return limit?.imageConcurrency ?? null;
+}
+
+/** 语音请求的独立并发上限（与对话 / 图片的在途计数互不相干）。 */
+export function rateLimitAudioConcurrencyOf(limit: ApiKeyRateLimit | null | undefined): number | null {
+	return limit?.audioConcurrency ?? null;
 }
 
 /** After incrementing the window, `count > rpm` is exceeded. NULL rpm is never exceeded. */
@@ -219,12 +245,46 @@ export function tokenRetryAfterSeconds(
 	return Math.max(1, Math.ceil((newest.ts + API_KEY_RATE_WINDOW_MS - nowMs) / 1000));
 }
 
+/**
+ * 三个并发维度的 subject 前缀：对话 `k:` / `u:`，图片 `ki:` / `ui:`，语音 `ka:` / `ua:`。
+ * 前缀互不为前缀（`k:` 不会命中 `ki:`），因此同一 key / user 在三个维度上的在途计数彼此独立。
+ */
+const CONCURRENCY_SUBJECT_PREFIXES = {
+	max: { key: 'k:', user: 'u:' },
+	image: { key: 'ki:', user: 'ui:' },
+	audio: { key: 'ka:', user: 'ua:' },
+} as const;
+
+type ConcurrencyDimension = keyof typeof CONCURRENCY_SUBJECT_PREFIXES;
+
+function concurrencySubject(dimension: ConcurrencyDimension, scope: 'key' | 'user', id: string): string {
+	return `${CONCURRENCY_SUBJECT_PREFIXES[dimension][scope]}${id}`;
+}
+
 export function keyRateLimitSubject(keyId: string): string {
-	return `k:${keyId}`;
+	return concurrencySubject('max', 'key', keyId);
 }
 
 export function userRateLimitSubject(userId: string): string {
-	return `u:${userId}`;
+	return concurrencySubject('max', 'user', userId);
+}
+
+/** 图片并发维度的 key / user subject。 */
+export function keyImageConcurrencySubject(keyId: string): string {
+	return concurrencySubject('image', 'key', keyId);
+}
+
+export function userImageConcurrencySubject(userId: string): string {
+	return concurrencySubject('image', 'user', userId);
+}
+
+/** 语音并发维度的 key / user subject。 */
+export function keyAudioConcurrencySubject(keyId: string): string {
+	return concurrencySubject('audio', 'key', keyId);
+}
+
+export function userAudioConcurrencySubject(userId: string): string {
+	return concurrencySubject('audio', 'user', userId);
 }
 
 /** Token 窗口与计次窗口必须用不同 subject，否则带权条目会被当成「1 次请求」。 */

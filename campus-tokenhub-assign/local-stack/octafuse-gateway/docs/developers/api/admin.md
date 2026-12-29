@@ -219,13 +219,13 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 `budget_reset_at` 排序时 NULL 规则：`asc` → `NULLS LAST`，`desc` → `NULLS FIRST`（与 Keys 列表一致）。
 
-响应：`{ success, data: [...], total, page, page_size }`；列表行含 **`active_keys_count`**（激活中的 API Key 数）、**`keys_count`**（该用户全部 API Key 数，含已吊销）、**`rate_limit`**（用户层 JSON，与 Key 同形状：`{"rpm": n, "tpm": n}` 或 `null`，两维均可缺省）等（与实现 `AdminUserListItem` 对齐）。
+响应：`{ success, data: [...], total, page, page_size }`；列表行含 **`active_keys_count`**（激活中的 API Key 数）、**`keys_count`**（该用户全部 API Key 数，含已吊销）、**`rate_limit`**（用户层 JSON，与 Key 同形状：`{"rpm": n, "tpm": n, "maxConcurrency": n, "imageConcurrency": n, "audioConcurrency": n}` 或 `null`，五个维度均可缺省）等（与实现 `AdminUserListItem` 对齐）。读侧只保留已知维度，库里的未知维度会被静默丢弃；五个维度都缺省即 `null`（该层不限）。
 
 ### `POST /admin/users`
 
 按 **`(external_system, external_user_id)`** 幂等创建（若已存在则返回已有用户）；无外部对时每次新建随机 uuid 用户。请求体至少含 **`email`**；可选 `budget_max`、`budget_base`、`budget_period`、`metadata`、`charged_cost_factors`、`rate_limit` 等（与 `AdminUserCreateInput` 对齐）。外部对须同空或同非空。
 
-`rate_limit` 与 `PATCH /admin/users/:id` 同形状（`{ rpm?, tpm? }` / `null` / JSON 字符串，见下方 Key PATCH 的字段说明）。它**只在本次真正建号时写入**：按外部对命中已存在用户时该字段被忽略，返回的用户保持原有限流。这样「每次登录都发同一个开户请求」的调用方不会覆盖管理员后来调整的值。
+`rate_limit` 与 `PATCH /admin/users/:id` 同形状（`{ rpm?, tpm?, maxConcurrency?, imageConcurrency?, audioConcurrency? }` / `null` / JSON 字符串，见下方 Key PATCH 的字段说明）。它**只在本次真正建号时写入**：按外部对命中已存在用户时该字段被忽略，返回的用户保持原有限流。这样「每次登录都发同一个开户请求」的调用方不会覆盖管理员后来调整的值。
 
 `charged_cost_factors` 为 `{ "<models.id>": number | { "<route_group>" | "*": number } }`（倍率 ≥ 0）。数字覆盖该模型全部分组；对象先按本次 route group 匹配（trim 后小写），未命中再用 `"*"`。仅含 `"*"` 的对象写入时折叠成数字。`null` 或 `{}` 表示清空。未知目录模型 ID、未知 route group（`"*"` 除外，且须是该模型已有路由的分组）、负数或非对象会返回 **400**。创建后可在管理后台用户详情的用户专属倍率中按模型和路由组维护。
 
@@ -318,6 +318,8 @@ Query 与 `/v1/models` 对齐：
 更新邮箱、预算计划、`status`、`metadata`（合并或 `metadata_replace`）、外部身份对、`charged_cost_factors`（对象或 `null`，校验规则与创建相同）、`wallet_granted` / `wallet_spent`（永久额度绝对值，运维修正）、`rate_limit`（用户层 JSON，与 Key 同形状；`null` 表示该层不限）等。仅改用户计费倍率时，审计 `reason_code` 为 `admin_patch_charged_cost_factors`；仅改用户限流时为 `admin_patch_rate_limit`；仅改永久额度绝对值时为 `admin_patch_wallet`（周期额度同时变化时仍为 `admin_patch_budget`）。**密钥级字段不可在此修改**（密钥 `rate_limit` 走 `PATCH /admin/keys/:id`）。加购增量请用下方 **`wallet/credit`**，不要把金额加进 `budget_max`。
 
 `users.rate_limit` 是该用户**所有 Key 合计**的共享池，不会复制到新建 Key，也不要求 `key.rpm <= user.rpm`（`tpm` 同理）。只限制某一把钥匙时，只写该 Key 的 `rate_limit`，用户层保持 `null`。Key 层与 User 层的 `rpm` / `tpm` 都是**从当前时刻回溯 60 秒**的滚动窗口，不是 UTC 自然分钟。判定顺序是每层先 `rpm` 后 `tpm`、层间 Key 先于用户；`tpm` 用的是「窗口内已用 token ≥ 上限」，token 只在请求完成后按上游用量记账，因此单个请求可能穿透——它是吞吐闸门而非硬配额。
+
+`rate_limit` 的**写侧校验是整单拒绝**：出现五个维度（`rpm` / `tpm` / `maxConcurrency` / `imageConcurrency` / `audioConcurrency`）之外的键，或某维度的值不是非负整数，整次 PATCH 返回 **400**（`rate_limit.<key> is not supported` / `rate_limit.<key> must be a non-negative integer`），不会只丢弃该维度后部分写入。读侧（列表 / 详情）相反：只保留已知维度、静默丢弃未知键。落库时键序固定为 `rpm` → `tpm` → `maxConcurrency` → `imageConcurrency` → `audioConcurrency`，五个维度都缺省即写 `null`（该层不限）。三个并发维度的选择与回落规则见下方 Key PATCH 的字段说明。
 
 用于**绝对值**设置、运维修正、取消/到期回收等不依赖当前预算快照的变更。若需基于当前 `budget_max/budget_spent` 计算结转并原子写入，请使用下方 **`budget/transition`**。
 
@@ -575,8 +577,25 @@ PATCH /admin/keys/:id
 | `status` | 可选；如 `active`、`revoked` |
 | `metadata` | 可选；**对象**时与现有 key `metadata` **合并**；**字符串**时视为整段替换（与 `metadata_replace` 语义相同） |
 | `metadata_replace` | 可选；JSON 字符串，整段替换 metadata；勿与对象形式的 `metadata` 同时使用 |
-| `rate_limit` | 可选；JSON 对象。`null` 表示该 Key 不限。支持两个维度，均为非负整数、可只配其一、可同时配置：`rpm`（该 Key 从当前时刻回溯 60 秒的滚动窗口内允许的请求数；`0` 拒绝所有计次请求）、`tpm`（同一窗口内的 token 吞吐上限，按请求完成后上游返回的用量记账；`0` 拒绝所有会产生 token 消耗的请求）。与用户层 `users.rate_limit` **双重执行**，两者都要通过；超限返回同一 `429` + `gateway.rate_limited`，响应头 `X-OctaFuse-RateLimit-Dimension: rpm\|tpm` 标出命中维度。`tpm` 只对具备统一 token 语义的入口生效（Chat / Messages / Responses / Gemini `generateContent` / Embeddings），图片、音频、实时语音、`/v1/tools/*`、`/mcp` 只受 `rpm` 约束。`GET /v1/me` 与 `GET /v1/models` 两个维度都不计入。计数在代理服务进程内存中（多 isolate / 多副本为软上限）。省略则不改 |
+| `rate_limit` | 可选；JSON 对象。`null` 表示该 Key 不限。支持**五个维度**，均为非负整数、可只配其一、可同时配置：`rpm`（该 Key 从当前时刻回溯 60 秒的滚动窗口内允许的请求数；`0` 拒绝所有计次请求）、`tpm`（同一窗口内的 token 吞吐上限，按请求完成后上游返回的用量记账；`0` 拒绝所有会产生 token 消耗的请求）、`maxConcurrency`（对话等**默认类别**同时未完成的请求数）、`imageConcurrency`（**图片**请求的独立并发上限）、`audioConcurrency`（**语音**请求的独立并发上限）。**写侧整单校验**：出现这五个维度之外的键，或某维度不是非负整数，整次 PATCH 返回 **400**（`rate_limit.<key> is not supported` / `rate_limit.<key> must be a non-negative integer`），不会部分写入；读侧只保留已知维度、静默丢弃未知键；五个维度都缺省即 `null`（不限），落库键序固定 `rpm` → `tpm` → `maxConcurrency` → `imageConcurrency` → `audioConcurrency`。与用户层 `users.rate_limit` **双重执行**，两者都要通过；超限返回同一 `429` + `gateway.rate_limited`，响应头 `X-OctaFuse-RateLimit-Dimension: rpm\|tpm\|concurrency` 标出命中维度（并发维度固定 `Retry-After: 1`）。`tpm` 只对具备统一 token 语义的入口生效（Chat / Messages / Responses / Gemini `generateContent` / Embeddings），图片、音频、实时语音、`/v1/tools/*`、`/mcp` 只受 `rpm` + 对应并发维度约束。`GET /v1/me` 与 `GET /v1/models` 五个维度都不计入。计数在代理服务进程内存中（多 isolate / 多副本为软上限）。省略则不改 |
 | `reason` | 可选；写入用户审计等文案，缺省由服务端默认 |
+
+#### 并发维度的类别选择与回落
+
+三个并发维度**互不叠加**，各自维护独立的在途计数（进入即占名额、响应结束释放），Key 层先于用户层：
+
+| 维度 | 覆盖的请求 | Key / 用户 subject |
+|------|-----------|-------------------|
+| `maxConcurrency` | 默认类别：除下两行精确路径以外的所有带 Key 的 `/v1/*` 入口（对话、Responses、Embeddings、工具、`/mcp`、以及**原生图片 / 音频透传入口**） | `k:` / `u:` |
+| `imageConcurrency` | 精确路径白名单 `POST /v1/images/generations`、`POST /v1/images/edits` | `ki:` / `ui:` |
+| `audioConcurrency` | 精确路径白名单 `POST /v1/audio/speech`、`POST /v1/audio/transcriptions` | `ka:` / `ua:` |
+
+- 类别按**方法 + 精确路径**判定（不是后缀匹配）：`GET` 同路径、以及 `/volcengine/api/v3/images/generations` 这类原生透传入口一律归**默认类别**，不会被误判进图片 / 语音维度。
+- 新维度**显式配置**（含 `0`）时只用它自己，不与 `maxConcurrency` 叠加；`0` 是有效值（拒绝该类全部请求），不回落。
+- 新维度**未配置**但该层已配 `maxConcurrency` 时，按 `maxConcurrency` 的值回落——**subject 仍是新维度自己的**（`ki:` / `ui:` 或 `ka:` / `ua:`），只换上限，因此回落**不会与对话共享在途计数**；回落时记一条 `[Gateway RateLimit] concurrency fallback to maxConcurrency subject=… limit=…` 告警（每个 subject 只记一次）。
+- 两层都未配置任何并发维度时并发闸门不生效（该层不限）。
+- 语音（`POST /v1/audio/speech`）的名额**延后到响应正文结束后**才释放，避免音频还没读完就把名额让给下一个请求；释放走一次性令牌，中间件兜底与路由接管共用同一个令牌，重复释放只释放本次占用的名额。
+- 详细时序见 [代理请求生命周期](../architecture/proxy-request-lifecycle.md)。
 
 ### 响应
 
@@ -787,7 +806,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 | GET / POST | `/admin/providers/sync/diff`、`/sync/apply` | 与官方模板同步：`diff` 只读，只比对端点；`note` 不参与。差异只在管理员手动检查时计算，列表接口不带 |
 | GET / POST | `/admin/providers/import/catalog`、`/import` | 静态模板导入（占位 key，须手动替换）。写入 `kind =` 模板英文名；`name` 按 `locale`（`zh` 中文，`ja` 日文，`ko` 韩文，其余英文）；介绍不入库。仅同一 `kind` 下同名才追加 `(2)` 后缀 |
 
-**`custom_params`（Provider 级默认参数下界）**：JSON 对象，按**上游协议**分组，形如 `{ "openai": { "headers": {...}, "body": {...} }, "gemini": { "body": {...} } }`；协议 key 须为已支持的上游协议（`openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine` / `elevenlabs`），非法 key 返回 **400**。单个分组内的 `headers` / `body` 形状与 Route 级 `custom_params` 信封里的同名字段一致（受保护头不可配置，返回 **400**）；但 Provider 层**没有** `force_override`（该字段仍只属于 Route）。运行时该 Provider 下每条 Route 按自身 `upstream_protocol` 取出对应分组，与 Route 自己的 `custom_params` 合并为一份有效参数后再发往上游：headers 优先级为「协议默认头 < Provider < Route < 客户端（Route 未开 `force_override.headers` 时）」，body 优先级为「适配器默认 < Provider < Route < 客户端同名字段（Route 未开 `force_override.body` 时）」；**Route 打开 `force_override.body` 后，整份合并后的有效 body（含其中的 Provider 默认值）一起强制覆盖客户端**，不是只强制 Route 自己配置的字段。Provider 未配置该协议或该字段为空时行为与改造前完全一致。原生透传入口（DashScope / MiniMax / ElevenLabs / Volcengine 的直连路径）不合并 body 默认值（只替换 `model`），但仍会合并 headers。序列化后超过 32KB 返回 **400**。
+**`custom_params`（Provider 级默认参数下界）**：JSON 对象，按**上游协议**分组，形如 `{ "openai": { "headers": {...}, "body": {...} }, "gemini": { "body": {...} } }`；协议 key 须为已支持的上游协议（`openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine` / `elevenlabs` / `tencent`），非法 key 返回 **400**。单个分组内的 `headers` / `body` 形状与 Route 级 `custom_params` 信封里的同名字段一致（受保护头不可配置，返回 **400**）；但 Provider 层**没有** `force_override`（该字段仍只属于 Route）。运行时该 Provider 下每条 Route 按自身 `upstream_protocol` 取出对应分组，与 Route 自己的 `custom_params` 合并为一份有效参数后再发往上游：headers 优先级为「协议默认头 < Provider < Route < 客户端（Route 未开 `force_override.headers` 时）」，body 优先级为「适配器默认 < Provider < Route < 客户端同名字段（Route 未开 `force_override.body` 时）」；**Route 打开 `force_override.body` 后，整份合并后的有效 body（含其中的 Provider 默认值）一起强制覆盖客户端**，不是只强制 Route 自己配置的字段。Provider 未配置该协议或该字段为空时行为与改造前完全一致。原生透传入口（DashScope / MiniMax / ElevenLabs / Volcengine 的直连路径）不合并 body 默认值（只替换 `model`），但仍会合并 headers。序列化后超过 32KB 返回 **400**。
 
 `GET /admin/providers/:id/quota` 的 `data` 是归一化快照，不保存。请求发往与该 `kind` 默认域名同一注册域的 https origin；保存的 Endpoint 若换了注册域，则回退默认 origin。
 
@@ -852,22 +871,35 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
       "models.generate": "https://example.com/v1beta/models/{model}:{action}",
       "models.embed": "https://example.com/v1beta/models/{model}:{action}"
     }
+  },
+  "tencent": {
+    "endpoints": {
+      "audio.speech": "https://tokenhub.example.com/v1/wand/minimax-tts/sync_tts"
+    }
   }
 }
 ```
 
 `base` 走标准路径派生；capability 完整 URL 模板存在则覆盖派生结果。Gemini canonical 键为 **`models.generate`**（向量模型另有 **`models.embed`**，用于 `:embedContent` / `:batchEmbedContents`），模板必须含 `{model}` 与 `{action}`；历史 `generateContent` / `streamGenerateContent` 键仍可读写，但新 UI 与规范化后的路由只生成 `models.generate`。可选 **`gemini.auth`**：`query-key`（`?key=`）或 `bearer`（`Authorization`）；省略则为 `query-key`。`auth` 仅允许出现在 `gemini`。
 
+**`tencent`（腾讯云 TokenHub 原生语音）**只有 `audio.speech` 一个 capability，且**必须显式配置完整 URL 模板**：
+
+- 写入期即校验：配置了 `tencent` 协议却没有 `endpoints["audio.speech"]` 时，保存 Provider 直接报错（`endpoints.tencent must configure an explicit "audio.speech" endpoint template`），不会把错误推迟到每次调用的运行期。
+- **`base` 不派生任何能力**：`tencent.base` 只写不生效，能力清单（`listConfiguredCapabilities`）与 URL 解析都只看显式模板；运行期未配置时 `resolveUpstreamEndpoint` 抛错，网关返回自造 `502`（不发起上游请求）。
+- 路径不规整（`/v1/wand/minimax-tts/sync_tts`、`/v1/tenlai/ttsproxy/text_to_voice` 等），因此不做任何路径猜测。
+- 模板不含占位符时按原样使用；鉴权统一 `Authorization: Bearer <provider api_key>`，上游 `auth` 字段不可配（仅 `gemini` 支持）。
+- 该协议对应的路由必须写 `upstream_protocol: tencent` + `upstream_operation: audio.speech` + `adapter: tencent-tts-minimax`（内联 hex）或 `tencent-tts-tenlai`（音频 URL 拉取），且**请求面必须显式**写 `request_protocol: openai` + `request_operation: audio.speech`（省略会回落到 `upstream_protocol` 导致适配器拓扑校验 **400**）。详见[适配器与驱动](../architecture/adapters-and-drivers.md)与[路由拓扑](../architecture/route-topology.md)。
+
 ### Models / Routes
 
-- **`/admin/models`**：CRUD；`PATCH` 可写 **`route_policy`**（TEXT JSON 或 `null` 清空）和运营备注 **`note`**。列表与详情另附 **`catalog_i18n`**（按 `models.id` 从静态目录解析的中、英、日、韩介绍，不落库；目录没有该模型时为 `null`）。含 **`GET /admin/models/import/catalog`** 与 **`POST /admin/models/import`**。Image 路由使用 OpenAI 协议；Audio 路由支持 OpenAI 与 DashScope，按 operation / adapter 校验。
+- **`/admin/models`**：CRUD；`PATCH` 可写 **`route_policy`**（TEXT JSON 或 `null` 清空）和运营备注 **`note`**。列表与详情另附 **`catalog_i18n`**（按 `models.id` 从静态目录解析的中、英、日、韩介绍，不落库；目录没有该模型时为 `null`）。含 **`GET /admin/models/import/catalog`** 与 **`POST /admin/models/import`**。Image 路由使用 OpenAI 协议；Audio 路由支持 OpenAI、DashScope 与 `tencent`（TokenHub 原生语音），按 operation / adapter 校验。
 - **`/admin/routes`**：REST `GET/POST`、`GET/PATCH/DELETE /:id`；列表支持 `?model_id=&provider_id=`。创建时校验 provider 对该协议是否配置了 `endpoints` base 或任一 capability，并创建或复用对应 Request Surface / Route Pool。
   - **`priority`**：层（Proxy 按 **DESC** 硬序）。
   - **`weight`**：同层权重，整数 **≥ 1**（默认 1）；非法 → **400**。
   - **`POST`** 省略或空白 **`route_group`** → **`default`**；**`PATCH`** 若含 `route_group` 则不得为仅空白（否则 **400**）。
   - **`request_protocol` / `request_operation`**：公开请求入口，例如 `openai` + `chat` / `responses`；省略 operation 使用兼容值 `*`。
   - **`upstream_protocol` / `upstream_operation`**：Target 实际调用的协议 / capability；省略 operation 时跟随请求 operation。
-  - **`adapter`**：同协议、同 operation 使用 `passthrough`；OpenAI Images / ASR / TTS 转 DashScope 使用注册表中的显式 adapter。未声明的跨协议或 operation 组合返回 **400**，见[适配器与驱动](../architecture/adapters-and-drivers.md)、[DashScope 生图](../architecture/dashscope-image.md)与[DashScope 音频](../architecture/dashscope-audio.md)。
+  - **`adapter`**：同协议、同 operation 使用 `passthrough`；OpenAI Images / ASR / TTS 转 DashScope 使用注册表中的显式 adapter；OpenAI `audio.speech` 转腾讯云 TokenHub 原生语音使用 `tencent-tts-minimax` / `tencent-tts-tenlai`（上游 `tencent` + `audio.speech`，请求面须显式写 `openai` + `audio.speech`）。未声明的跨协议或 operation 组合返回 **400**，见[适配器与驱动](../architecture/adapters-and-drivers.md)、[DashScope 生图](../architecture/dashscope-image.md)与[DashScope 音频](../architecture/dashscope-audio.md)。
   - **`custom_params`**：JSON 对象，落库为信封 `{ headers, body, force_override }`。`headers`（字符串键值）注入上游 HTTP 头、**不**进入请求体；`body` 为请求体默认值；`force_override.headers` / `force_override.body` 仅在为 true 时写入，分别决定该侧是否路由覆盖客户端。`Authorization` / `Content-Type` / hop-by-hop 等受保护头不可配置（**400**）。仍接受旧扁平对象（顶层除 `headers` 外即请求体，两侧强制覆盖视为关），保存时规范成信封。语义见用户 API [Route 默认参数合并](user.md#route-默认参数合并)。
   - **`GET` 响应**：除 Target 字段外包含 `route_pool_id` 与 `surfaces`（JSON 数组字符串），用于还原 Surface → Pool → Target 拓扑。
 - **`PATCH /admin/routes/pools/:poolId`**：设置当前 Pool 的策略与按层覆盖。body 示例：

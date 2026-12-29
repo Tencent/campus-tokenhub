@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * Playground：按单条 `model_routes` 直连上游，不经过 Proxy、不鉴 API Key、不写 `api_key_request_logs`、不计费、无 failover。
  */
@@ -1720,6 +1725,11 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 				2,
 			);
 			break;
+		}
+		case 'tencent': {
+			// TokenHub 原生语音只经 Proxy 的 `/v1/audio/speech` 转换适配器调用，
+			// Playground 不实现 tencent 上游直连。
+			throw badRequest('Playground does not support upstream_protocol=tencent.');
 		}
 		default: {
 			const _exhaustive: never = route.upstreamProtocol;

@@ -41,8 +41,11 @@ model + route_group + request protocol + operation
 | MiniMax | `audio.transcriptions`（公开 `POST /minimax/v1/speech_to_text`）、`audio.speech`（公开 `POST /minimax/v1/t2a_v2`）、`images.generations`（公开 `POST /minimax/v1/image_generation`）。OpenAI 入口的转换适配器是 `minimax-asr-file`、`minimax-tts`、`minimax-image`。见 [MiniMax 音频](./minimax-audio.md)、[MiniMax 生图](./minimax-image.md) |
 | ElevenLabs | `audio.transcriptions`（公开 `POST /elevenlabs/v1/speech-to-text`）、`audio.speech`（公开 `POST /elevenlabs/v1/text-to-speech/{voice_id}`，含 `/stream`、`/with-timestamps`、`/stream/with-timestamps` 三个变体，共用同一 operation）。OpenAI 入口的转换适配器是 `elevenlabs-asr-file`、`elevenlabs-tts`。WebSocket：`audio.speech.realtime`（`GET /elevenlabs/v1/text-to-speech/{voice_id}/stream-input?model_id=`）、`audio.transcriptions.realtime`（`GET /elevenlabs/v1/speech-to-text/realtime?model_id=`），模型在 query，升级前选路由。见 [ElevenLabs 音频](./elevenlabs-audio.md) |
 | Volcengine | `images.generations`（公开 `POST /volcengine/api/v3/images/generations`）。火山方舟与 BytePlus ModelArk 共用这一协议。OpenAI 入口的转换适配器是 `volcengine-image`。对话和 Responses 仍走供应商的 OpenAI 端点。见 [火山方舟 Seedream 生图](./volcengine-image.md) |
+| Tencent | `audio.speech`（**只有上游侧**，不提供公开透传入口）。腾讯云 TokenHub 原生语音只能作为 OpenAI `POST /v1/audio/speech` 入口的上游目标，由转换适配器 `tencent-tts-minimax` / `tencent-tts-tenlai` 承接；请求入口仍写 `openai` + `audio.speech`，上游目标写 `tencent` + `audio.speech`。端点必须显式配置在 `providers.endpoints.tencent.endpoints["audio.speech"]`，网关不做路径猜测（`base` 不派生任何能力） |
 
 `*` 是迁移兼容值。运行时先查精确 operation 的请求入口，查不到时再回退同协议的 `*` 请求入口。
+
+> **TokenHub 语音路由的请求面必须显式写全**：`upstream_protocol: tencent` / `upstream_operation: audio.speech` / `adapter: tencent-tts-minimax | tencent-tts-tenlai` 之外，请求入口侧还要显式给 `request_protocol: openai` / `request_operation: audio.speech`。省略请求面字段时网关会把它回落到 `upstream_protocol`，`isRouteAdapterCompatible` 判不相容并返回 400。
 
 > **Gemini v2.2.0**：公开侧 / 上游侧配置只认 `models.generate`。客户端 URL 仍为 `POST /v1beta/models/{model}:{generateContent|streamGenerateContent}`；代理服务（Proxy）用 wire action 派生上游 URL，并把真实 action 写入 `route_trace.gemini.action`。历史 `generateContent` / `streamGenerateContent` 请求入口由迁移 `0017_gemini_models_generate.sql` 合并。详见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
 

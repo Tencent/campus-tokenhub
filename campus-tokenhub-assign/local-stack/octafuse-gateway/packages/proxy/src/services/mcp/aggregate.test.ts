@@ -225,7 +225,7 @@ describe('mcp aggregate server', () => {
 			result?: { isError?: boolean; content?: Array<{ text: string }> };
 		};
 		assert.equal(brokeBody.result?.isError, true);
-		assert.match(brokeBody.result?.content?.[0]?.text ?? '', /Budget/);
+		assert.match(brokeBody.result?.content?.[0]?.text ?? '', /额度/);
 		assert.equal(calls, 0);
 	});
 

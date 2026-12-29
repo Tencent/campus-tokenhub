@@ -31,6 +31,7 @@ export {
 export * from './route-topology';
 export * from './realtime-protocol';
 export * from './route-custom-params';
+export * from './reasoning-levels';
 export * from './upstream-extra-fields';
 
 export * from './storage/context';

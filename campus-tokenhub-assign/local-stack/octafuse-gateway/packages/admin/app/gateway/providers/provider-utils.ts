@@ -5,6 +5,7 @@ import {
 	parseProviderEndpoints,
 	resolveUpstreamEndpoint,
 	serializeProviderEndpoints,
+	validateAndNormalizeProviderEndpoints,
 	type ProviderEndpointCapability,
 	type ProviderEndpointsMap,
 	type ProtocolEndpointsConfig,
@@ -203,6 +204,7 @@ export function providerToFormData(
 		minimax: protocolFormFromConfig(map.minimax),
 		volcengine: protocolFormFromConfig(map.volcengine),
 		elevenlabs: protocolFormFromConfig(map.elevenlabs),
+		tencent: protocolFormFromConfig(map.tencent),
 		customParams: providerCustomParamsToFormData(provider),
 	};
 }
@@ -260,6 +262,7 @@ export function formDataToEndpointsMap(
 	const minimax = configFromProtocolForm("minimax", form.minimax);
 	const volcengine = configFromProtocolForm("volcengine", form.volcengine);
 	const elevenlabs = configFromProtocolForm("elevenlabs", form.elevenlabs);
+	const tencent = configFromProtocolForm("tencent", form.tencent);
 	if (openai) map.openai = openai;
 	if (anthropic) map.anthropic = anthropic;
 	if (gemini) map.gemini = gemini;
@@ -267,7 +270,22 @@ export function formDataToEndpointsMap(
 	if (minimax) map.minimax = minimax;
 	if (volcengine) map.volcengine = volcengine;
 	if (elevenlabs) map.elevenlabs = elevenlabs;
+	if (tencent) map.tencent = tencent;
 	return map;
+}
+
+/**
+ * 保存前用 core 的写入期校验跑一遍表单产出的 `endpoints`（与 1.1.3 同源）。
+ * 失败时返回 core 的原始错误信息（OV3-8：`tencent` 缺 `audio.speech` 模板必须在这里就被拒绝，
+ * 不能只依赖门户导入前校验与运行期解析抛错）。
+ */
+export function findInvalidEndpointsError(form: ProviderFormData): string | null {
+	try {
+		validateAndNormalizeProviderEndpoints(formDataToEndpointsMap(form));
+		return null;
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
 }
 
 /**
@@ -400,6 +418,7 @@ export function protocolSummariesFromEndpoints(
 	appendProtocol("minimax", "MiniMax");
 	appendProtocol("volcengine", "Volcengine");
 	appendProtocol("elevenlabs", "ElevenLabs");
+	appendProtocol("tencent", "Tencent Cloud");
 	return rows;
 }
 

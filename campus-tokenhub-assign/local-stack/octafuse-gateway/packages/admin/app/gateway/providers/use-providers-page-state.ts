@@ -56,6 +56,7 @@ function emptyFilterCounts(): Record<ProviderListFilter, number> {
 		minimax: 0,
 		volcengine: 0,
 		elevenlabs: 0,
+		tencent: 0,
 	};
 }
 

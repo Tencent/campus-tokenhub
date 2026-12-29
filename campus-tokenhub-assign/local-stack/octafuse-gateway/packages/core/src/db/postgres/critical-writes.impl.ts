@@ -226,7 +226,13 @@ export async function insertRequestUsageAndChargeTxPg(
 		const available = { daily: 0, permanent: 0 };
 		for (const item of allocations) available[item.kind] += item.amount;
 		const split = splitChargeFromGrantSnapshot(
-			user && { budgetMax: user.budget_max, budgetSpent: user.budget_spent },
+			user && {
+				budgetMax: user.budget_max,
+				budgetSpent: user.budget_spent,
+				// 钱包是最后一池：按锁定行的余额钳制，避免 wallet_spent 扣穿 wallet_granted
+				walletGranted: user.wallet_granted,
+				walletSpent: user.wallet_spent,
+			},
 			charged, available.daily, available.permanent
 		);
 		const { fromGrant, fromWallet, fromBudget, afterPeriodSpent: afterSpent } = split;

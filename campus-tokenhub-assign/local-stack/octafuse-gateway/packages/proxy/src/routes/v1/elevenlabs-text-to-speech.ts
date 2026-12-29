@@ -30,6 +30,7 @@ import {
 	recordAudioUsage,
 } from '../../services/audio-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import {
 	formatHttpErrorTextForRequestLog,
 	materializeNonOkResponse,
@@ -178,7 +179,7 @@ async function forwardElevenLabsSpeech(
 			? String(model.display_name).trim()
 			: baseModelId;
 	if (!apiKeyHasBalance(apiKey)) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: budgetExceededMessageForKey(apiKey) });
 	}
 	const estimate = await estimateAudioSpeechBudgetPrecheck(
 		repos,
@@ -201,7 +202,11 @@ async function forwardElevenLabsSpeech(
 			apiKey.walletSpent,
 		)
 	) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, {
+			status: 403,
+			code: GatewayErrorCode.budgetExceeded,
+			message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
+		});
 	}
 	const requestBodyForLog = finalizeRequestLogJson({
 		...input.body,

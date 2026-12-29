@@ -44,6 +44,16 @@ export type ApiKeyRateLimit = {
 	 * `0` 拒绝所有请求；省略表示该维度不限。
 	 */
 	maxConcurrency?: number;
+	/**
+	 * 图片请求的独立并发上限（subject 为 `ki:` / `ui:`，与对话 / 语音的在途计数互不相干）。
+	 * `0` 拒绝所有图片请求；省略表示该维度未配置。
+	 */
+	imageConcurrency?: number;
+	/**
+	 * 语音请求的独立并发上限（subject 为 `ka:` / `ua:`，与对话 / 图片的在途计数互不相干）。
+	 * `0` 拒绝所有语音请求；省略表示该维度未配置。
+	 */
+	audioConcurrency?: number;
 };
 
 /** `api_keys` 表行（密钥明文存库；预算在 `users`）。 */

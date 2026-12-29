@@ -820,6 +820,7 @@ export async function recordImageUsage(params: RecordImageUsageParams): Promise<
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		chargedFromBudget: split.fromBudget,
 		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.apiKeyId,

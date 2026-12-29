@@ -542,6 +542,7 @@
 		"minimax": "MiniMax",
 		"volcengine": "Volcengine",
 		"elevenlabs": "ElevenLabs",
+		"tencent": "Tencent Cloud TokenHub",
 		"protocolUnknown": "Protocol: {protocol}",
 		"endpointCopyTitle": "{label} — {url} (click to copy)"
 	},
@@ -704,6 +705,7 @@
 			"dashscopeOptional": "DashScope",
 			"minimaxOptional": "MiniMax",
 			"volcengineOptional": "Volcengine",
+			"tencentOptional": "Tencent Cloud TokenHub",
 			"elevenlabsOptional": "ElevenLabs",
 			"baseUrl": "Base URL",
 			"openaiPlaceholder": "https://api.openai.com/v1",
@@ -718,6 +720,8 @@
 			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
+			"tencentPlaceholder": "https://api.tencentcloudapi.com (reference only; configure the speech endpoint separately)",
+			"tencentHint": "TokenHub speech endpoint paths are irregular. Configure the full audio.speech URL under \"Partial capabilities\"; the Base URL derives nothing.",
 			"elevenlabsHint": "WebSocket keeps the Base URL path prefix and automatically switches to ws(s).",
 			"dashscopePlaceholder": "https://dashscope.aliyuncs.com/api/v1",
 			"dashscopeHint": "WebSocket uses /api-ws/v1/... on the same host and automatically switches to ws(s).",
@@ -787,6 +791,7 @@
 				"autoCapabilityHint": "Selects the upstream endpoint for the matched request operation. The raw operation is *."
 			},
 			"baseUrlHint": "Base URL + standard paths enables all capabilities.",
+			"explicitEndpointRequired": "Full URL required",
 			"endpointUrlPlaceholder": "Complete endpoint URL",
 			"endpointCapabilities": {
 				"chat": "Chat completions, including streaming.",
@@ -815,6 +820,7 @@
 				"scribeTranscription": "Scribe audio file transcription.",
 				"voiceSpeech": "Text-to-speech; voice_id selects the voice.",
 				"realtimeTranscription": "Real-time speech recognition over WebSocket.",
+				"tencentSpeech": "TokenHub native speech endpoint (MiniMax / Tenlai paths differ). A full URL template is required.",
 				"realtimeSpeech": "Real-time text-to-speech over WebSocket.",
 				"geminiStream": "Streaming content generation",
 				"imageGenerationTasks": "Look up the status and result of an async image generation task."
@@ -850,6 +856,7 @@
 				"scribeTranscription": "Scribe transcription",
 				"voiceSpeech": "Speech synthesis",
 				"realtimeTranscription": "Realtime recognition",
+				"tencentSpeech": "TokenHub text-to-speech",
 				"realtimeSpeech": "Realtime speech",
 				"geminiStream": "Streaming generation",
 				"imageGenerationTasks": "Image task lookup"
@@ -1835,6 +1842,28 @@
 						"Billed per image: images returned by the job × the per-image price in the catalog.",
 						"The task lookup URL comes from the provider endpoint template \"image task lookup\", default /images/generations/tasks/{task_id}; Tencent Wand paths are irregular, so override it in the endpoint."
 					]
+				},
+				"tencent-tts-minimax": {
+					"purpose": "OpenAI SDK calls POST /v1/audio/speech; the gateway converts it to Tencent Cloud TokenHub native synchronous speech synthesis and the upstream returns inline hex audio. Set the provider model name to minimax-speech-02-hd, minimax-speech-2.8-turbo, etc.",
+					"mapping": [
+						"The endpoint must be configured explicitly: set the full URL template of the tencent protocol audio.speech endpoint on the provider; Base URL derives no capability.",
+						"voice maps to voice_setting.voice_id and speed maps to voice_setting.speed; the upstream speed range differs from OpenAI, so values outside 0.5–2 are dropped.",
+						"response_format maps to audio_setting.format; aac is not supported.",
+						"instructions is not supported upstream and is dropped.",
+						"The upstream returns inline hex audio synchronously; the gateway decodes it and returns binary. text, output_format, audio_setting.format, stream and stream_options are controlled by the gateway and cannot be overridden by the client.",
+						"Billed per character: the upstream usage.chars / extra_info.usage_characters is used when present, otherwise the input length is estimated."
+					]
+				},
+				"tencent-tts-tenlai": {
+					"purpose": "OpenAI SDK calls POST /v1/audio/speech; the gateway converts it to Tencent Cloud TokenHub Tenlai speech synthesis. The upstream returns an audio URL that the gateway fetches and returns as binary. Set the provider model name to tenlai-tts-v1.0.",
+					"mapping": [
+						"The endpoint must be configured explicitly: set the full URL template of the tencent protocol audio.speech endpoint on the provider; Base URL derives no capability.",
+						"voice maps to voice_id and speed maps to speed; response_format maps to output_format and only mp3 and pcm are supported. Any other format returns 400 from the gateway with no silent downgrade.",
+						"A single request is limited to 100 characters; exceeding it returns 400 from the gateway without calling the upstream.",
+						"The upstream returns an audio URL: the gateway fetches it over https (at most 3 hops, rejecting loopback / private / link-local / cloud metadata addresses, and the content type must be audio) and returns binary; a failed fetch never returns partial audio.",
+						"instructions, aac and flac output, and the OpenAI speed range are not supported upstream and are dropped.",
+						"Billed per character: the upstream usage.chars / extra_info.usage_characters is used when present, otherwise the input length is estimated."
+					]
 				}
 			},
 			"guide": {
@@ -2719,7 +2748,9 @@
 			"created": "Created",
 			"updated": "Updated",
 			"group": "Group",
-			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent"
+			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} image concurrent",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} audio concurrent"
 		},
 		"fields": {
 			"email": "Email",
@@ -2743,6 +2774,8 @@
 			"rateLimitRpm": "Rate limit (RPM)",
 			"rateLimitTpm": "Rate limit (TPM)",
 			"rateLimitMaxConcurrency": "Rate limit (max concurrency)",
+			"rateLimitImageConcurrency": "Rate limit (image concurrency)",
+			"rateLimitAudioConcurrency": "Rate limit (audio concurrency)",
 			"username": "Username",
 			"initialPassword": "Initial password",
 			"departmentPath": "Department path (e.g. Engineering/Software)"
@@ -2750,7 +2783,9 @@
 		"placeholders": {
 			"rateLimitRpm": "Empty = unlimited",
 			"rateLimitTpm": "Blank means unlimited",
-			"rateLimitMaxConcurrency": "Leave blank for unlimited"
+			"rateLimitMaxConcurrency": "Leave blank for unlimited",
+			"rateLimitImageConcurrency": "Leave blank for unlimited",
+			"rateLimitAudioConcurrency": "Leave blank for unlimited"
 		},
 		"help": {
 			"createUser": "Enter an email to create a user. Quotas, metadata and external identity are optional.",
@@ -2770,7 +2805,13 @@
 			"rateLimitTpmInvalid": "Rate limit must be a non-negative integer, or blank for unlimited.",
 			"chargedCostFactors": "User-specific multipliers combine with the effective route billing multiplier using the global mode (multiply or minimum), without changing cost amounts. A route group match wins, then *, then a model-wide number. Unset uses route billing; 0 means no charge. Applies to LLM, image and audio models, not Agent Tools.",
 			"rateLimitMaxConcurrency": "Maximum number of in-flight requests shared by all keys of this user (a slot is taken on arrival and released when the response ends). Leave blank for unlimited; 0 rejects every request.",
-			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited."
+			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitImageConcurrency": "Maximum number of in-flight image requests shared by all keys of this user (/v1/images/generations and /v1/images/edits). Leave blank for unlimited; 0 rejects every image request. Does not stack with max concurrency.",
+			"rateLimitAudioConcurrency": "Maximum number of in-flight audio requests shared by all keys of this user (/v1/audio/speech and /v1/audio/transcriptions). Leave blank for unlimited; 0 rejects every audio request. Does not stack with max concurrency.",
+			"rateLimitImageConcurrencyInvalid": "Image concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitAudioConcurrencyInvalid": "Audio concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitImageConcurrencyFallback": "Image concurrency is blank: the gateway falls back to max concurrency {maxConcurrency} (not unlimited).",
+			"rateLimitAudioConcurrencyFallback": "Audio concurrency is blank: the gateway falls back to max concurrency {maxConcurrency} (not unlimited)."
 		},
 		"chargedCostFactors": {
 			"none": "No charged cost factors.",
@@ -3186,7 +3227,10 @@
 			"apiKeyMetadata": "Metadata",
 			"created": "Created",
 			"links": "Links",
-			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent"
+			"rateLimitConcurrencyValue": "{maxConcurrency} concurrent",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} image concurrent",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} audio concurrent",
+			"rateLimitConcurrencyFallback": "Image / audio concurrency not configured separately; falls back to {maxConcurrency} concurrent"
 		},
 		"create": {
 			"attachLegend": "How to attach the key",
@@ -3220,7 +3264,9 @@
 			"lastUsedNever": "Never",
 			"rateLimitRpm": "Rate limit (RPM)",
 			"rateLimitTpm": "Rate limit (TPM)",
-			"rateLimitMaxConcurrency": "Rate limit (max concurrency)"
+			"rateLimitMaxConcurrency": "Rate limit (max concurrency)",
+			"rateLimitImageConcurrency": "Rate limit (image concurrency)",
+			"rateLimitAudioConcurrency": "Rate limit (audio concurrency)"
 		},
 		"placeholders": {
 			"userId": "e.g. uuid from Users page",
@@ -3232,7 +3278,9 @@
 			"optionalLabel": "Optional label",
 			"rateLimitRpm": "Empty = unlimited",
 			"rateLimitTpm": "Blank means unlimited",
-			"rateLimitMaxConcurrency": "Leave blank for unlimited"
+			"rateLimitMaxConcurrency": "Leave blank for unlimited",
+			"rateLimitImageConcurrency": "Leave blank for unlimited",
+			"rateLimitAudioConcurrency": "Leave blank for unlimited"
 		},
 		"help": {
 			"userEmail": "Required for match-or-create. Not used to overwrite email when the external pair already exists.",
@@ -3243,7 +3291,13 @@
 			"rateLimitRpmInvalid": "Rate limit must be a non-negative integer, or empty for unlimited.",
 			"rateLimitTpmInvalid": "Rate limit must be a non-negative integer, or blank for unlimited.",
 			"rateLimitMaxConcurrency": "Maximum number of in-flight requests for this key (a slot is taken on arrival and released when the response ends). Leave blank for unlimited; 0 rejects every request. Streaming responses release the slot before the stream ends, so real concurrency may be underestimated.",
-			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited."
+			"rateLimitMaxConcurrencyInvalid": "Max concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitImageConcurrency": "Maximum number of in-flight image requests for this key (/v1/images/generations and /v1/images/edits). Leave blank for unlimited; 0 rejects every image request. Does not stack with max concurrency.",
+			"rateLimitAudioConcurrency": "Maximum number of in-flight audio requests for this key (/v1/audio/speech and /v1/audio/transcriptions). Leave blank for unlimited; 0 rejects every audio request. Does not stack with max concurrency.",
+			"rateLimitImageConcurrencyInvalid": "Image concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitAudioConcurrencyInvalid": "Audio concurrency must be a non-negative integer, or leave blank for unlimited.",
+			"rateLimitImageConcurrencyFallback": "Image concurrency is blank: the gateway falls back to max concurrency {maxConcurrency} (not unlimited).",
+			"rateLimitAudioConcurrencyFallback": "Audio concurrency is blank: the gateway falls back to max concurrency {maxConcurrency} (not unlimited)."
 		},
 		"links": {
 			"requestLogsForKey": "Request logs for this key →",
@@ -3291,7 +3345,9 @@
 			"metadata": "Metadata must be valid JSON",
 			"rpm": "Rate limit must be a non-negative integer, or blank for unlimited",
 			"tpm": "Rate limit must be a non-negative integer, or blank for unlimited.",
-			"maxConcurrency": "Max concurrency must be a non-negative integer, or leave blank for unlimited"
+			"maxConcurrency": "Max concurrency must be a non-negative integer, or leave blank for unlimited",
+			"imageConcurrency": "Image concurrency must be a non-negative integer, or leave blank for unlimited",
+			"audioConcurrency": "Audio concurrency must be a non-negative integer, or leave blank for unlimited"
 		}
 	},
 	"requestLogs": {

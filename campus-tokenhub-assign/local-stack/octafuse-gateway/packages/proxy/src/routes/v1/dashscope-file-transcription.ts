@@ -21,6 +21,7 @@ import { proxyDashScopeJsonPassthrough } from '../../services/proxy';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { recordAudioUsage } from '../../services/audio-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import { formatHttpErrorTextForRequestLog, materializeNonOkResponse } from '../../services/request-log-record-status';
 import {
 	maybeBlockUserModelCircuit,
@@ -133,7 +134,7 @@ async function runAsyncPassthrough(
 		return gatewayErrorJson(c, { status: 404, code: GatewayErrorCode.noRoute, message: NO_AVAILABLE_ROUTE_MESSAGE });
 	}
 	if (!apiKeyHasBalance(apiKey)) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: budgetExceededMessageForKey(apiKey) });
 	}
 	const modelNameForLog = displayName(model, baseModelId);
 	const requestBodyForLog = finalizeRequestLogJson(requestBody);

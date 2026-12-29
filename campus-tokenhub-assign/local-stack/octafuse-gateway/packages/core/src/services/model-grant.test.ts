@@ -114,6 +114,7 @@ test('快照拆分：afterPeriodSpent 只累加周期部分', () => {
 		fromPermanentGrant: 0,
 		fromBudget: 0.5,
 		fromWallet: 0,
+		uncollected: 0,
 		afterPeriodSpent: 2.5,
 	});
 	assert.deepEqual(splitChargeFromGrantSnapshot(null, 1, 0), {
@@ -122,6 +123,7 @@ test('快照拆分：afterPeriodSpent 只累加周期部分', () => {
 		fromPermanentGrant: 0,
 		fromBudget: 1,
 		fromWallet: 0,
+		uncollected: 0,
 		afterPeriodSpent: 1,
 	});
 });
@@ -134,6 +136,7 @@ test('四段顺序：每日 -> 周期 -> 永久 -> 钱包', () => {
 		fromPermanentGrant: 0.4,
 		fromBudget: 0.3,
 		fromWallet: 0.1,
+		uncollected: 0,
 		afterPeriodSpent: 1,
 	});
 
@@ -144,8 +147,91 @@ test('四段顺序：每日 -> 周期 -> 永久 -> 钱包', () => {
 		fromPermanentGrant: 0,
 		fromBudget: 0.8,
 		fromWallet: 0,
+		uncollected: 0,
 		afterPeriodSpent: 0.8,
 	});
+});
+
+test('钱包按余额钳制：wallet_spent 不会被扣穿 wallet_granted', () => {
+	// 周期用尽、永久赠送为 0，钱包只剩 0.05：只能扣 0.05，剩下 0.95 不追缴
+	assert.deepEqual(
+		splitChargeFromGrantSnapshot(
+			{ budgetMax: 1, budgetSpent: 1, walletGranted: 1, walletSpent: 0.95 },
+			1,
+			0,
+			0
+		),
+		{
+			fromGrant: 0,
+			fromDailyGrant: 0,
+			fromPermanentGrant: 0,
+			fromBudget: 0,
+			fromWallet: 0.05,
+			uncollected: 0.95,
+			afterPeriodSpent: 1,
+		}
+	);
+
+	// 钱包余额为 0：整笔不扣钱包
+	assert.deepEqual(
+		splitChargeFromGrantSnapshot(
+			{ budgetMax: 1, budgetSpent: 1, walletGranted: 0, walletSpent: 0 },
+			0.5,
+			0,
+			0
+		),
+		{
+			fromGrant: 0,
+			fromDailyGrant: 0,
+			fromPermanentGrant: 0,
+			fromBudget: 0,
+			fromWallet: 0,
+			uncollected: 0.5,
+			afterPeriodSpent: 1,
+		}
+	);
+
+	// 钱包已被扣穿（存量脏数据）：余额按 0 处理，不再继续透支
+	assert.deepEqual(
+		splitChargeFromGrantSnapshot(
+			{ budgetMax: 1, budgetSpent: 1, walletGranted: 1, walletSpent: 1.02 },
+			0.2,
+			0,
+			0
+		),
+		{
+			fromGrant: 0,
+			fromDailyGrant: 0,
+			fromPermanentGrant: 0,
+			fromBudget: 0,
+			fromWallet: 0,
+			uncollected: 0.2,
+			afterPeriodSpent: 1,
+		}
+	);
+
+	// 钱包余额充足时与旧行为一致
+	assert.deepEqual(
+		splitChargeFromGrantSnapshot(
+			{ budgetMax: 1, budgetSpent: 1, walletGranted: 5, walletSpent: 0 },
+			0.3,
+			0,
+			0
+		),
+		{
+			fromGrant: 0,
+			fromDailyGrant: 0,
+			fromPermanentGrant: 0,
+			fromBudget: 0,
+			fromWallet: 0.3,
+			uncollected: 0,
+			afterPeriodSpent: 1,
+		}
+	);
+
+	// 旧签名同样支持钳制
+	assert.deepEqual(splitChargeWithGrant(1, 0, 0, 0.4), { fromGrant: 0, fromBudget: 0, fromWallet: 0.4 });
+	assert.deepEqual(splitChargeWithGrant(1, 0, 0, 0), { fromGrant: 0, fromBudget: 0, fromWallet: 0 });
 });
 
 test('按拆分裁剪分配：周期额度够用时不动永久池', () => {

@@ -1,8 +1,21 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * 上游协议枚举与 OpenAI Images URL 派生。
  * Provider 端点解析见 `provider-endpoints.ts`（`providers.endpoints` JSON）。
  */
-export type UpstreamProtocol = 'openai' | 'anthropic' | 'gemini' | 'dashscope' | 'minimax' | 'volcengine' | 'elevenlabs';
+export type UpstreamProtocol =
+	| 'openai'
+	| 'anthropic'
+	| 'gemini'
+	| 'dashscope'
+	| 'minimax'
+	| 'volcengine'
+	| 'elevenlabs'
+	| 'tencent';
 
 /** 允许写入 D1 或参与校验的协议字面量列表。 */
 export const UPSTREAM_PROTOCOLS: readonly UpstreamProtocol[] = [
@@ -13,6 +26,7 @@ export const UPSTREAM_PROTOCOLS: readonly UpstreamProtocol[] = [
 	'minimax',
 	'volcengine',
 	'elevenlabs',
+	'tencent',
 ] as const;
 
 const PROTOCOL_LIST = UPSTREAM_PROTOCOLS.join(', ');
@@ -35,7 +49,8 @@ export function normalizeUpstreamProtocol(raw: string): UpstreamProtocol {
 		v === 'dashscope' ||
 		v === 'minimax' ||
 		v === 'volcengine' ||
-		v === 'elevenlabs'
+		v === 'elevenlabs' ||
+		v === 'tencent'
 	) {
 		return v;
 	}

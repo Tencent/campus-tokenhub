@@ -13,6 +13,7 @@ import {
 	getAiDetectionDriver,
 } from '@octafuse/tool-engines/ai-detection';
 import { canAffordToolCost, chargeToolUsage } from '../../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../../services/budget-exceeded-message';
 
 type ToolsEnv = Env & { Variables: { apiKey: import('../../../middleware/auth').ApiKeyContext } };
 
@@ -83,7 +84,7 @@ aiDetectionRoutes.post('/', async (c) => {
 			apiKey.walletSpent
 		)
 	) {
-		return c.json({ error: 'Budget exceeded' }, 403);
+		return c.json({ error: budgetExceededMessageForKey(apiKey, { requiredCost: totalCharged }) }, 403);
 	}
 
 	const started = Date.now();

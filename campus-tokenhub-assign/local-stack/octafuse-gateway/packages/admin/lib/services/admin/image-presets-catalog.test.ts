@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-21.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ParsedPricingProfile } from '@octafuse/core/db/pricing-profile';
@@ -8,21 +13,7 @@ const EXPECTED_IMAGE_IDS = [
 	'doubao-seedream-5-0',
 	'doubao-seedream-5-0-flash',
 	'doubao-seedream-5-0-pro',
-	'gemini-3.1-flash-image',
-	'gemini-3.1-flash-lite-image',
-	'gemini-3-pro-image',
-	'gemini-3-pro-image-preview',
-	'gemini-nano-banana-2.1',
 	'glm-image',
-	'gpt-image-1-mini',
-	'gpt-image-1.5',
-	'gpt-image-2',
-	'gpt-image-2.5-flare',
-	'gpt-image-2.5-sunburst',
-	'gpt-image-2.6-flare',
-	'gpt-image-2.6-sunburst',
-	'grok-imagine-image-2.0',
-	'grok-imagine-image-quality',
 	'minimax-h3-image',
 	'minimax-h3-image-highspeed',
 	'minimax-image-01',
@@ -138,53 +129,6 @@ describe('static image model presets (*-image.json)', () => {
 		assert.equal(asPricing(wan.pricing.cny).image?.default, 0.2);
 		assert.equal(asPricing(wan.pricing.usd).image?.default, 0.03);
 
-		const grok2 = byId.get('grok-imagine-image-2.0')!;
-		const grok2Usd = asPricing(grok2.pricing.usd);
-		assert.equal(grok2Usd.image_billing_mode, 'per_image');
-		assert.equal(grok2Usd.image?.default, 0.04);
-		assert.equal(grok2Usd.image?.by_size?.['2k'], 0.06);
-		assert.equal(grok2Usd.image?.by_quality?.medium, 0.06);
-		assert.equal(grok2Usd.image?.by_quality_size?.['medium:2k'], 0.08);
-		assert.equal(grok2Usd.image?.input?.default, 0.01);
-		const grok2Cny = asPricing(grok2.pricing.cny);
-		assert.equal(grok2Cny.image?.default, 0.28);
-		assert.equal(grok2Cny.image?.by_quality_size?.['medium:2k'], 0.56);
-
-		const grok = byId.get('grok-imagine-image-quality')!;
-		const grokUsd = asPricing(grok.pricing.usd);
-		assert.equal(grokUsd.image?.default, 0.05);
-		assert.equal(grokUsd.image?.by_size?.['2k'], 0.07);
-		assert.equal(grokUsd.image?.input?.default, 0.01);
-
-		for (const gptId of ['gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']) {
-			const gpt = byId.get(gptId)!;
-			const gptUsd = asPricing(gpt.pricing.usd);
-			const gptTier = gptUsd.tiers?.[0];
-			assert.ok(gptTier, gptId);
-			assert.equal(gptUsd.image_billing_mode, 'token', gptId);
-			assert.equal(gptTier.input_price, 5, gptId);
-			assert.equal(gptTier.cache_read_price, 1.25, gptId);
-			assert.equal(gptTier.output_price, 0, gptId);
-			assert.equal(gptTier.image_input_price, 8, gptId);
-			assert.equal(gptTier.image_input_cache_price, 2, gptId);
-			assert.equal(gptTier.image_output_price, 30, gptId);
-			assert.equal(asPricing(gpt.pricing.cny).tiers?.[0]?.image_output_price, 210, gptId);
-		}
-
-		const flash = byId.get('gemini-3.1-flash-image')!;
-		const flashTier = asPricing(flash.pricing.usd).tiers?.[0];
-		assert.ok(flashTier);
-		assert.equal(flashTier.input_price, 0.5);
-		assert.equal(flashTier.output_price, 3);
-		assert.equal(flashTier.image_output_price, 60);
-
-		const pro = byId.get('gemini-3-pro-image-preview')!;
-		const proTier = asPricing(pro.pricing.usd).tiers?.[0];
-		assert.ok(proTier);
-		assert.equal(proTier.input_price, 2);
-		assert.equal(proTier.output_price, 12);
-		assert.equal(proTier.image_output_price, 120);
-
 		const h3 = byId.get('minimax-h3-image')!;
 		const h3Usd = asPricing(h3.pricing.usd).tiers?.[0];
 		const h3Cny = asPricing(h3.pricing.cny).tiers?.[0];
@@ -207,16 +151,6 @@ describe('static image model presets (*-image.json)', () => {
 		assert.equal(h3FastCny?.image_output_price, 50);
 		assert.notEqual(h3FastCny?.image_output_price, 7.6 * 7);
 
-		const nanoBanana21 = byId.get('gemini-nano-banana-2.1')!;
-		const nanoBanana21Tier = asPricing(nanoBanana21.pricing.usd).tiers?.[0];
-		assert.ok(nanoBanana21Tier);
-		assert.equal(nanoBanana21Tier.input_price, 1.5);
-		assert.equal(nanoBanana21Tier.output_price, 7.5);
-		assert.equal(nanoBanana21Tier.image_input_price, 1.5);
-		assert.equal(nanoBanana21Tier.image_output_price, 30);
-		assert.equal(nanoBanana21Tier.cache_read_price, null);
-		assert.equal(nanoBanana21Tier.cache_write_price, null);
-		assert.equal(asPricing(nanoBanana21.pricing.cny).tiers?.[0]?.image_output_price, 210);
 	});
 });
 

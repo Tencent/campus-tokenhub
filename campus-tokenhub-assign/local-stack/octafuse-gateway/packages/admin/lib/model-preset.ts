@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-21.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 /**
  * 管理端内置 model 静态目录：用于一键导入 `models` 表。
  *
@@ -38,36 +43,19 @@ import aliyunImagePresets from './model-presets/aliyun-image.json';
 import aliyunEmbeddingPresets from './model-presets/aliyun-embedding.json';
 import aliyunAudioAsrPresets from './model-presets/aliyun-audio-asr.json';
 import aliyunAudioTtsPresets from './model-presets/aliyun-audio-tts.json';
-import anthropicPresets from './model-presets/anthropic.json';
 import baichuanPresets from './model-presets/baichuan.json';
 import baiduPresets from './model-presets/baidu.json';
 import bytedancePresets from './model-presets/bytedance.json';
 import bytedanceImagePresets from './model-presets/bytedance-image.json';
-import coherePresets from './model-presets/cohere.json';
 import deepseekPresets from './model-presets/deepseek.json';
-import elevenlabsAudioTtsPresets from './model-presets/elevenlabs-audio-tts.json';
-import elevenlabsAudioAsrPresets from './model-presets/elevenlabs-audio-asr.json';
-import googlePresets from './model-presets/google.json';
-import googleImagePresets from './model-presets/google-image.json';
-import googleEmbeddingPresets from './model-presets/google-embedding.json';
 import meituanPresets from './model-presets/meituan.json';
-import metaPresets from './model-presets/meta.json';
 import minimaxPresets from './model-presets/minimax.json';
 import minimaxImagePresets from './model-presets/minimax-image.json';
 import minimaxAudioAsrPresets from './model-presets/minimax-audio-asr.json';
 import minimaxAudioTtsPresets from './model-presets/minimax-audio-tts.json';
-import mistralPresets from './model-presets/mistral.json';
 import moonshotPresets from './model-presets/moonshot.json';
-import openaiPresets from './model-presets/openai.json';
-import openaiImagePresets from './model-presets/openai-image.json';
-import openaiAudioAsrPresets from './model-presets/openai-audio-asr.json';
-import openaiEmbeddingPresets from './model-presets/openai-embedding.json';
-import perplexityPresets from './model-presets/perplexity.json';
-import stabilityPresets from './model-presets/stability.json';
 import stepfunPresets from './model-presets/stepfun.json';
 import tencentPresets from './model-presets/tencent.json';
-import xaiPresets from './model-presets/xai.json';
-import xaiImagePresets from './model-presets/xai-image.json';
 import xiaomiPresets from './model-presets/xiaomi.json';
 import zhipuPresets from './model-presets/zhipu.json';
 import zhipuImagePresets from './model-presets/zhipu-image.json';
@@ -106,42 +94,32 @@ export type StaticModelPresetRow = {
 	};
 };
 
+/**
+ * 本校定制（2026-12-21）：内置模型目录只保留国内厂商，海外厂商预设不再汇总进
+ * `listStaticModelPresets()`（模型导入、官方目录同步与介绍查询都不再出现）。
+ * 对应 JSON 文件仍留在 `model-presets/` 下供适配器单测直接读取，但不会进入管理台目录。
+ * 已排除：anthropic / openai / google（Gemini）/ xai / elevenlabs / meta / mistral /
+ * cohere / perplexity / stability。
+ */
 const STATIC_MODEL_PRESETS_BY_VENDOR = [
 	aliyunPresets,
 	aliyunImagePresets,
 	aliyunEmbeddingPresets,
 	aliyunAudioAsrPresets,
 	aliyunAudioTtsPresets,
-	anthropicPresets,
 	baichuanPresets,
 	baiduPresets,
 	bytedancePresets,
 	bytedanceImagePresets,
-	coherePresets,
 	deepseekPresets,
-	elevenlabsAudioTtsPresets,
-	elevenlabsAudioAsrPresets,
-	googlePresets,
-	googleImagePresets,
-	googleEmbeddingPresets,
 	meituanPresets,
-	metaPresets,
 	minimaxPresets,
 	minimaxImagePresets,
 	minimaxAudioAsrPresets,
 	minimaxAudioTtsPresets,
-	mistralPresets,
 	moonshotPresets,
-	openaiPresets,
-	openaiImagePresets,
-	openaiAudioAsrPresets,
-	openaiEmbeddingPresets,
-	perplexityPresets,
-	stabilityPresets,
 	stepfunPresets,
 	tencentPresets,
-	xaiPresets,
-	xaiImagePresets,
 	xiaomiPresets,
 	zhipuPresets,
 	zhipuImagePresets,

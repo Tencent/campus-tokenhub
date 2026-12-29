@@ -17,5 +17,6 @@ export function ProviderProtocolIcon(props: { protocol: ProviderProtocolSummary[
 	if (props.protocol === 'minimax') return <UpstreamProtocolBrandIcon protocol="minimax" size="default" />;
 	if (props.protocol === 'volcengine') return <UpstreamProtocolBrandIcon protocol="volcengine" size="default" />;
 	if (props.protocol === 'elevenlabs') return <UpstreamProtocolBrandIcon protocol="elevenlabs" size="default" />;
+	if (props.protocol === 'tencent') return <UpstreamProtocolBrandIcon protocol="tencent" size="default" />;
 	return <UpstreamProtocolBrandIcon protocol="dashscope" size="default" />;
 }

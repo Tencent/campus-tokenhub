@@ -242,3 +242,55 @@ describe('buildGatewayErrorAlertSummary', () => {
 		assert.ok(text.includes('持续 180s'));
 	});
 });
+
+describe('buildGatewayErrorAlertSummary — 模型未开通熔断文案（R2-6）', () => {
+	it('renders 模型未开通 for reason=model_not_enabled and carries modelKey', () => {
+		const text = buildGatewayErrorAlertSummary(
+			baseCtx({
+				errorMessage: 'HTTP 402: model not enabled',
+				latencyMs: 200,
+				circuitEvents: [
+					{
+						kind: 'provider',
+						providerId: 'key-1',
+						providerName: 'TokenHub',
+						keyFingerprint: '...alVg',
+						failureKind: 'auth',
+						modelKey: 'speech-02',
+						reason: 'model_not_enabled',
+						openUntil: Date.parse('2026-03-16T12:35:00.000Z'),
+						cooldownMs: 300_000,
+						openedOrExtended: true,
+					},
+				],
+			})
+		);
+		assert.ok(text.includes('熔断措施:'));
+		assert.ok(text.includes('模型未开通'));
+		assert.ok(text.includes('model=speech-02'));
+		assert.ok(!text.includes('供应商鉴权或额度异常'));
+	});
+
+	it('keeps the plain auth reason for provider-scope circuit events', () => {
+		const text = buildGatewayErrorAlertSummary(
+			baseCtx({
+				errorMessage: 'HTTP 401: invalid api key',
+				latencyMs: 200,
+				circuitEvents: [
+					{
+						kind: 'provider',
+						providerId: 'key-1',
+						providerName: 'solo0625',
+						keyFingerprint: '...alVg',
+						failureKind: 'auth',
+						openUntil: Date.parse('2026-03-16T12:35:00.000Z'),
+						cooldownMs: 300_000,
+						openedOrExtended: true,
+					},
+				],
+			})
+		);
+		assert.ok(text.includes('reason=auth'));
+		assert.ok(!text.includes('模型未开通'));
+	});
+});

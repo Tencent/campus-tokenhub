@@ -20,6 +20,7 @@ import { proxyMiniMaxJsonPassthrough } from '../../services/proxy';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import { formatHttpErrorTextForRequestLog, materializeNonOkResponse } from '../../services/request-log-record-status';
 import {
 	maybeBlockUserModelCircuit,
@@ -139,7 +140,7 @@ async function forwardMiniMaxImage(
 			? String(model.display_name).trim()
 			: baseModelId;
 	if (!apiKeyHasBalance(apiKey)) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: budgetExceededMessageForKey(apiKey) });
 	}
 	const estimate = await estimateImageBudgetPrecheck(
 		repos,
@@ -153,7 +154,11 @@ async function forwardMiniMaxImage(
 		routes.map((route) => route.priceOverrideRaw),
 	);
 	if (!canAffordImageCost(apiKey.budgetMax, apiKey.budgetSpent, estimate.chargedCost, apiKey.walletGranted, apiKey.walletSpent)) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, {
+			status: 403,
+			code: GatewayErrorCode.budgetExceeded,
+			message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
+		});
 	}
 	const requestBodyForLog = finalizeRequestLogJson(redactMiniMaxImageBody(requestBody));
 	const circuitBlocked = maybeBlockUserModelCircuit(c, repos, apiKey, {

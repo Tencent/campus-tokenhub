@@ -563,7 +563,7 @@ export default function DepartmentUsagePage() {
 					<p className="mt-1 text-sm text-gray-500">{t('subtitle')}</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+					<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} granularity="day" />
 					<button
 						type="button"
 						onClick={() => void refreshToday()}

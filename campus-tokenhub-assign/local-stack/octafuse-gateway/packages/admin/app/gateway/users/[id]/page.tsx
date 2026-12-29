@@ -36,7 +36,11 @@ import {
 } from '@/lib/types';
 import { NewApiKeySecretBanner } from '@/lib/new-api-key-secret-banner';
 import { normalizeMetadataClient } from '@/lib/normalize-metadata-client';
-import { parseRateLimitDraft } from '@/lib/rate-limit-draft';
+import {
+  concurrencyFallbackDimensions,
+  parseRateLimitDraft,
+  type RateLimitPayload,
+} from '@/lib/rate-limit-draft';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { AuditChangeDetailModal, AuditLogSharedCells } from '@/components/AuditLogSharedCells';
@@ -86,7 +90,7 @@ type UserDetail = {
   status: string;
   metadata: Record<string, unknown> | null;
   charged_cost_factors?: Record<string, ChargedCostFactorValue> | null;
-  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
+  rate_limit?: RateLimitPayload | null;
   /** 用户可见模型；null / [] = 不过滤 */
   visible_models?: string[] | null;
   created_at: string;
@@ -155,7 +159,7 @@ type KeyRow = {
   status: string;
   metadata: string | null;
   last_used_at: string | null;
-  rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
+  rate_limit?: RateLimitPayload | null;
   created_at: string;
   updated_at: string;
 };
@@ -204,11 +208,11 @@ function maskKey(key: string) {
   return `${key.substring(0, 7)}…${key.substring(key.length - 4)}`;
 }
 
-function keyRpm(key: { rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null }): number | null {
+function keyRpm(key: { rate_limit?: RateLimitPayload | null }): number | null {
   return key.rate_limit?.rpm ?? null;
 }
 
-function keyTpm(key: { rate_limit?: { rpm?: number; tpm?: number; maxConcurrency?: number } | null }): number | null {
+function keyTpm(key: { rate_limit?: RateLimitPayload | null }): number | null {
   return key.rate_limit?.tpm ?? null;
 }
 
@@ -272,11 +276,13 @@ export default function GatewayUserDetailPage() {
     rateLimitRpm: '',
     rateLimitTpm: '',
     rateLimitMaxConcurrency: '',
+    rateLimitImageConcurrency: '',
+    rateLimitAudioConcurrency: '',
     visibleModels: [] as string[],
   });
   const savedFormRef = useRef<typeof planForm | null>(null);
   const hasChanges = savedFormRef.current != null && JSON.stringify(planForm) !== JSON.stringify(savedFormRef.current);
-  const overviewFields = ['email', 'name', 'user_type', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
+  const overviewFields = ['email', 'name', 'user_type', 'status', 'rateLimitRpm', 'rateLimitTpm', 'rateLimitMaxConcurrency', 'rateLimitImageConcurrency', 'rateLimitAudioConcurrency', 'metadata', 'external_system', 'external_user_id'] as const;
   const modelsFields = ['visibleModels'] as const;
   const overviewHasChanges = savedFormRef.current != null && overviewFields.some((field) => planForm[field] !== savedFormRef.current?.[field]);
   const modelsHasChanges =
@@ -358,6 +364,10 @@ export default function GatewayUserDetailPage() {
         rateLimitTpm: u.rate_limit?.tpm == null ? '' : String(u.rate_limit.tpm),
         rateLimitMaxConcurrency:
           u.rate_limit?.maxConcurrency == null ? '' : String(u.rate_limit.maxConcurrency),
+        rateLimitImageConcurrency:
+          u.rate_limit?.imageConcurrency == null ? '' : String(u.rate_limit.imageConcurrency),
+        rateLimitAudioConcurrency:
+          u.rate_limit?.audioConcurrency == null ? '' : String(u.rate_limit.audioConcurrency),
         visibleModels: Array.isArray(u.visible_models) ? [...u.visible_models] : [],
       };
       savedFormRef.current = nextForm;
@@ -683,18 +693,23 @@ export default function GatewayUserDetailPage() {
         setIsSavingPlan(false);
         return;
       }
-      let rateLimitPayload: { rpm?: number; tpm?: number; maxConcurrency?: number } | null;
+      let rateLimitPayload: RateLimitPayload | null;
       try {
         rateLimitPayload = parseRateLimitDraft(planForm);
       } catch (error) {
         setActiveSection('overview');
+        const dimension = error instanceof Error ? error.message : 'rpm';
         setPlanError(
           t(
-            error instanceof Error && error.message === 'tpm'
+            dimension === 'tpm'
               ? 'help.rateLimitTpmInvalid'
-              : error instanceof Error && error.message === 'maxConcurrency'
+              : dimension === 'maxConcurrency'
                 ? 'help.rateLimitMaxConcurrencyInvalid'
-                : 'help.rateLimitRpmInvalid'
+                : dimension === 'imageConcurrency'
+                  ? 'help.rateLimitImageConcurrencyInvalid'
+                  : dimension === 'audioConcurrency'
+                    ? 'help.rateLimitAudioConcurrencyInvalid'
+                    : 'help.rateLimitRpmInvalid'
           )
         );
         setIsSavingPlan(false);
@@ -916,7 +931,7 @@ export default function GatewayUserDetailPage() {
   }
 
   return (
-    <div className="admin-content-workspace content-tone-accounts w-full min-w-0 p-4 sm:p-6 lg:p-8">
+    <div className="admin-content-workspace content-tone-accounts flex min-h-full w-full min-w-0 flex-col p-4 sm:p-6 lg:p-8">
       <div className="mb-6">
         <Link href="/gateway/users" className="text-sm text-gray-800 hover:underline">
           {t('backUsers')}
@@ -1027,7 +1042,9 @@ export default function GatewayUserDetailPage() {
               value:
                 user.rate_limit?.rpm == null &&
                 user.rate_limit?.tpm == null &&
-                user.rate_limit?.maxConcurrency == null
+                user.rate_limit?.maxConcurrency == null &&
+                user.rate_limit?.imageConcurrency == null &&
+                user.rate_limit?.audioConcurrency == null
                   ? tCommon('noLimit')
                   : [
                       user.rate_limit?.rpm == null
@@ -1040,6 +1057,16 @@ export default function GatewayUserDetailPage() {
                         ? null
                         : t('table.rateLimitConcurrencyValue', {
                             maxConcurrency: user.rate_limit.maxConcurrency,
+                          }),
+                      user.rate_limit?.imageConcurrency == null
+                        ? null
+                        : t('table.rateLimitImageConcurrencyValue', {
+                            imageConcurrency: user.rate_limit.imageConcurrency,
+                          }),
+                      user.rate_limit?.audioConcurrency == null
+                        ? null
+                        : t('table.rateLimitAudioConcurrencyValue', {
+                            audioConcurrency: user.rate_limit.audioConcurrency,
                           }),
                     ]
                       .filter(Boolean)
@@ -1201,6 +1228,57 @@ export default function GatewayUserDetailPage() {
                     />
                     <p className="mt-1 text-xs text-gray-500">{t('help.rateLimitMaxConcurrency')}</p>
                   </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="user-rateLimitImageConcurrency" className="block text-sm font-medium text-gray-700 mb-1">
+                      {t('fields.rateLimitImageConcurrency')}{' '}
+                      <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                    </label>
+                    <input
+                      id="user-rateLimitImageConcurrency"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={planForm.rateLimitImageConcurrency}
+                      onChange={(e) => setPlanForm({ ...planForm, rateLimitImageConcurrency: e.target.value })}
+                      placeholder={t('placeholders.rateLimitImageConcurrency')}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">{t('help.rateLimitImageConcurrency')}</p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="user-rateLimitAudioConcurrency" className="block text-sm font-medium text-gray-700 mb-1">
+                      {t('fields.rateLimitAudioConcurrency')}{' '}
+                      <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                    </label>
+                    <input
+                      id="user-rateLimitAudioConcurrency"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={planForm.rateLimitAudioConcurrency}
+                      onChange={(e) => setPlanForm({ ...planForm, rateLimitAudioConcurrency: e.target.value })}
+                      placeholder={t('placeholders.rateLimitAudioConcurrency')}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">{t('help.rateLimitAudioConcurrency')}</p>
+                  </div>
+                  {(() => {
+                    // OV3-10：新维度未填但 maxConcurrency 已填 → 网关按 maxConcurrency 回落，必须与「不限」区分。
+                    const fallback = concurrencyFallbackDimensions(planForm);
+                    if (fallback.length === 0) return null;
+                    const maxConcurrency = planForm.rateLimitMaxConcurrency.trim();
+                    return (
+                      <p className="sm:col-span-2 text-xs text-amber-700">
+                        {fallback
+                          .map((dimension) =>
+                            dimension === 'imageConcurrency'
+                              ? t('help.rateLimitImageConcurrencyFallback', { maxConcurrency })
+                              : t('help.rateLimitAudioConcurrencyFallback', { maxConcurrency })
+                          )
+                          .join(' ')}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <ReadonlyRow label={t('table.created')}>{formatDateTime(user.created_at)}</ReadonlyRow>
@@ -1545,6 +1623,7 @@ export default function GatewayUserDetailPage() {
         aria-labelledby="user-tab-models"
         hidden={activeSection !== 'models'}
         tabIndex={0}
+        className={activeSection === 'models' ? 'flex min-w-0 flex-auto flex-col' : undefined}
       >
         <UserVisibleModelsEditor
           models={catalogModels}

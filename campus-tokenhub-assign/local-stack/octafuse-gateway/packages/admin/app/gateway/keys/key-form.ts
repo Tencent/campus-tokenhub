@@ -54,6 +54,8 @@ export function buildKeyEditPayload(draft: {
   rateLimitRpm: string;
   rateLimitTpm?: string;
   rateLimitMaxConcurrency?: string;
+  rateLimitImageConcurrency?: string;
+  rateLimitAudioConcurrency?: string;
 }) {
   return {
     name: draft.name.trim() || null,

@@ -9,6 +9,8 @@
  */
 import type { StreamCapture } from './content-capture/extract';
 import type { GatewayRepositories } from "@octafuse/core";
+import { DEFAULT_ROUTE_STRATEGY } from "@octafuse/core";
+import { speechUpstreamProtocols } from "@octafuse/core/adapters/registry";
 import type { RouteResult } from "./model-router";
 import { dispatchOpenAiRoute } from "./egress/openai-driver";
 import { dispatchOpenAiResponsesRoute } from "./egress/openai-responses-driver";
@@ -195,6 +197,21 @@ export type AudioTranscriptionProxyOptions = FailoverDispatchOptions & {
 	dashScope?: DashScopeAsrDispatchOptions;
 };
 
+/**
+ * 图片 / 语音入口默认启用退避重试（D8）：`failoverDispatch` 只在 `options.retry` 存在时重试，
+ * 因此这里补一个空配置表示「用默认 sleep / now / random 开启重试」。
+ * 调用方仍可通过 `options.retry` 注入 `sleep` / `now` / `random`（单测不真等）。
+ */
+function withMediaRetry(options?: FailoverDispatchOptions): FailoverDispatchOptions {
+	return {
+		affinityKey: options?.affinityKey ?? '',
+		tierKeyPrefix: options?.tierKeyPrefix ?? '',
+		strategy: options?.strategy ?? DEFAULT_ROUTE_STRATEGY,
+		...options,
+		retry: options?.retry ?? {},
+	};
+}
+
 export type AudioSpeechProxyOptions = FailoverDispatchOptions &
 	AudioSpeechDispatchOptions;
 export type DashScopeRealtimeProxyOptions = FailoverDispatchOptions &
@@ -308,7 +325,7 @@ export async function proxyImageGenerations(
 			attempt?: RequestTimingAttempt
 		) => dispatchImageGenerations(route, body, signal, timing, attempt),
 		requestSignal,
-		options
+		withMediaRetry(options)
 	);
 }
 
@@ -333,7 +350,7 @@ export async function proxyImageEdits(
 			attempt?: RequestTimingAttempt
 		) => dispatchOpenAiImageEdits(route, edit, signal, timing, attempt),
 		requestSignal,
-		options
+		withMediaRetry(options)
 	);
 }
 
@@ -366,11 +383,15 @@ export async function proxyAudioTranscriptions(
 				options?.dashScope
 			),
 		requestSignal,
-		options
+		withMediaRetry(options)
 	);
 }
 
-/** 代理 OpenAI Audio Speech，并按显式 adapter 转到 DashScope 或 MiniMax 官方语音合成。 */
+/**
+ * 代理 OpenAI Audio Speech，并按显式 adapter 转到上游语音合成
+ * （DashScope / MiniMax / ElevenLabs / 腾讯云 TokenHub 原生 `tencent` 协议）。
+ * 协议白名单由 core 注册表派生（`speechUpstreamProtocols()`），新增语音适配器无需再改本文件。
+ */
 export async function proxyAudioSpeech(
 	repos: GatewayRepositories,
 	routes: RouteResult[],
@@ -381,7 +402,7 @@ export async function proxyAudioSpeech(
 	return failoverDispatch(
 		repos,
 		routes,
-		["openai", "dashscope", "minimax", "elevenlabs"],
+		speechUpstreamProtocols(),
 		(
 			route,
 			signal,
@@ -390,7 +411,7 @@ export async function proxyAudioSpeech(
 		) =>
 			dispatchAudioSpeech(route, request, signal, timing, attempt, options),
 		requestSignal,
-		options
+		withMediaRetry(options)
 	);
 }
 

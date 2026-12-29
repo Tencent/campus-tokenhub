@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-21.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ParsedPricingProfile } from '@octafuse/core/db/pricing-profile';
@@ -12,25 +17,8 @@ const EXPECTED_AUDIO_IDS = [
 	'cosyvoice-v3-plus',
 	'cosyvoice-v3.5-flash',
 	'cosyvoice-v3.5-plus',
-	'elevenlabs-flash-v2',
-	'elevenlabs-flash-v2.5',
-	'elevenlabs-multilingual-v2',
-	'elevenlabs-scribe-v2',
-	'elevenlabs-scribe-v2-medical',
-	'elevenlabs-scribe-v2-realtime',
-	'elevenlabs-turbo-v2.5',
-	'elevenlabs-v3',
-	'elevenlabs-v3-conversational',
-	'elevenlabs-v4',
-	'elevenlabs-v4-turbo',
 	'fun-asr',
 	'fun-asr-realtime',
-	'gpt-4o-mini-transcribe',
-	'gpt-4o-transcribe',
-	'gpt-4o-transcribe-diarize',
-	'gpt-live-transcribe',
-	'gpt-realtime-whisper',
-	'gpt-transcribe',
 	'minimax-asr-1.0',
 	'minimax-speech-2.8-hd',
 	'minimax-speech-2.8-turbo',
@@ -49,7 +37,6 @@ const EXPECTED_AUDIO_IDS = [
 	'qwen3-asr-flash',
 	'qwen3-asr-flash-filetrans',
 	'qwen3-asr-flash-realtime',
-	'whisper-1',
 ].sort();
 
 type PresetPricingJson = Partial<ParsedPricingProfile> & {
@@ -99,34 +86,6 @@ describe('static audio model presets (*-audio-asr.json / *-audio-tts.json)', () 
 		);
 	});
 
-	it('locks OpenAI transcription catalog unit prices (whisper per_second; 4o token; CNY ×7)', () => {
-		const byId = new Map(listStaticModelPresets().map((r) => [r.id, r]));
-
-		const whisper = byId.get('whisper-1')!;
-		assert.equal(asPricing(whisper.pricing.usd).audio_billing_mode, 'per_second');
-		assert.equal(asPricing(whisper.pricing.usd).audio?.price_per_second, 0.0001);
-		assert.equal(asPricing(whisper.pricing.cny).audio?.price_per_second, 0.0007);
-
-		const mini = byId.get('gpt-4o-mini-transcribe')!;
-		assert.equal(asPricing(mini.pricing.usd).audio_billing_mode, 'token');
-		assert.equal(asPricing(mini.pricing.usd).tiers?.[0]?.input_price, 1.25);
-		assert.equal(asPricing(mini.pricing.usd).tiers?.[0]?.output_price, 5);
-		assert.equal(asPricing(mini.pricing.cny).tiers?.[0]?.input_price, 8.75);
-		assert.equal(asPricing(mini.pricing.cny).tiers?.[0]?.output_price, 35);
-
-		const full = byId.get('gpt-4o-transcribe')!;
-		assert.equal(asPricing(full.pricing.usd).audio_billing_mode, 'token');
-		assert.equal(asPricing(full.pricing.usd).tiers?.[0]?.input_price, 2.5);
-		assert.equal(asPricing(full.pricing.usd).tiers?.[0]?.output_price, 10);
-		assert.equal(asPricing(full.pricing.cny).tiers?.[0]?.input_price, 17.5);
-		assert.equal(asPricing(full.pricing.cny).tiers?.[0]?.output_price, 70);
-
-		const diarize = byId.get('gpt-4o-transcribe-diarize')!;
-		assert.equal(asPricing(diarize.pricing.usd).audio_billing_mode, 'token');
-		assert.equal(asPricing(diarize.pricing.usd).tiers?.[0]?.input_price, 2.5);
-		assert.equal(asPricing(diarize.pricing.usd).tiers?.[0]?.output_price, 10);
-	});
-
 	it('locks Alibaba audio catalog units to seconds for ASR and characters for TTS', () => {
 		const byId = new Map(listStaticModelPresets().map((r) => [r.id, r]));
 
@@ -172,42 +131,4 @@ describe('static audio model presets (*-audio-asr.json / *-audio-tts.json)', () 
 		assert.equal(asPricing(cosy35.pricing.usd).audio?.price_per_character, 0.0000214285714);
 	});
 
-	it('locks ElevenLabs official USD list prices and CNY = USD × 7 placeholders', () => {
-		const byId = new Map(listStaticModelPresets().map((r) => [r.id, r]));
-		const perChar = (id: string) => asPricing(byId.get(id)!.pricing.usd).audio as { price_per_character: number };
-		assert.equal(perChar('elevenlabs-v4').price_per_character, 0.00008);
-		assert.equal(perChar('elevenlabs-v4-turbo').price_per_character, 0.00004);
-		assert.equal(perChar('elevenlabs-v3').price_per_character, 0.00008);
-		assert.equal(perChar('elevenlabs-v3-conversational').price_per_character, 0.00004);
-		assert.equal(perChar('elevenlabs-flash-v2').price_per_character, 0.00004);
-		assert.equal(perChar('elevenlabs-multilingual-v2').price_per_character, 0.00008);
-		assert.equal(perChar('elevenlabs-flash-v2.5').price_per_character, 0.00004);
-		assert.equal(perChar('elevenlabs-turbo-v2.5').price_per_character, 0.00004);
-		const scribe = byId.get('elevenlabs-scribe-v2')!;
-		assert.equal(asPricing(scribe.pricing.usd).audio_billing_mode, 'per_second');
-		assert.equal(
-			(asPricing(scribe.pricing.usd).audio as { price_per_second: number }).price_per_second,
-			0.00006111
-		);
-		assert.equal(
-			(asPricing(scribe.pricing.cny).audio as { price_per_second: number }).price_per_second,
-			0.00042777
-		);
-		const perCharCny = (id: string) => asPricing(byId.get(id)!.pricing.cny).audio as { price_per_character: number };
-		assert.equal(perCharCny('elevenlabs-v4').price_per_character, 0.00056);
-		assert.equal(perCharCny('elevenlabs-v4-turbo').price_per_character, 0.00028);
-		assert.equal(perCharCny('elevenlabs-flash-v2.5').price_per_character, 0.00028);
-		assert.deepEqual(byId.get('elevenlabs-scribe-v2-medical')!.pricing.usd, scribe.pricing.usd);
-		assert.deepEqual(byId.get('elevenlabs-scribe-v2-medical')!.pricing.cny, scribe.pricing.cny);
-		const realtime = byId.get('elevenlabs-scribe-v2-realtime')!;
-		assert.equal(asPricing(realtime.pricing.usd).audio_billing_mode, 'per_second');
-		assert.equal(
-			(asPricing(realtime.pricing.usd).audio as { price_per_second: number }).price_per_second,
-			0.00010833
-		);
-		assert.equal(
-			(asPricing(realtime.pricing.cny).audio as { price_per_second: number }).price_per_second,
-			0.00075833
-		);
-	});
 });

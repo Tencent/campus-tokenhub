@@ -47,7 +47,7 @@
 | `gateway.invalid_request` | 400 或 **426** | 入参校验失败；实时入口非 WebSocket 升级时为 426 | 按文案改请求；426 改为 WebSocket |
 | `gateway.model_not_found` | 404 | `Model not found` | 模型 ID 不在目录；对一下 `GET /v1/models` / `GET /catalog/models` |
 | `gateway.no_route` | 404 | `No available route` | 模型在，但当前协议 / operation / 路由组没有可用上游目标。去路由工作台补请求入口或上游目标，不要当成「模型拼写错误」 |
-| `gateway.budget_exceeded` | 403 | `Budget exceeded` | 周期额度或永久额度用尽；充值或等重置。不要立刻重试同一请求 |
+| `gateway.budget_exceeded` | 403 | 友好提示，如 `额度已用完，暂时无法继续调用。如需继续使用，请联系管理员提升额度。` | 周期额度或永久额度用尽；充值或等重置。不要立刻重试同一请求。`error` 仍是**字符串**，`code` 不变；文案按情形分三种、**不报具体金额**：可用额度为 0（额度已用完）、还有余额但不够支付本次请求（剩余额度不足）、账户池已空且该模型赠送也用完（点明模型）。判定仍以 `code` 为准，不要匹配文案 |
 | `gateway.rate_limited` | 429 | `Rate limit exceeded` | Key 或用户 RPM 窗口满。等 `Retry-After` 后再发 |
 | `gateway.maintenance` | 503 | 友好提示，如 `网关维护中，预计 10 分钟后恢复，请稍后再试` | 运营开启了维护模式。按 `Retry-After`（秒）退避后重试，不要立刻重发；响应头另带 `X-OctaFuse-Maintenance: 1`。body 形状随入口协议：OpenAI 系为嵌套 `error`，`/v1/messages` 为 Anthropic `type: "error"`，`/v1beta` 为 Gemini `status: "UNAVAILABLE"`，顶层都有 `code` 与 `message`。拒绝发生在鉴权之前，**不写请求日志、不扣费、不占 RPM**。详见 [维护模式](../../operators/maintenance-mode.md) |
 | `gateway.route_resolution_failed` | 502 | 选路查询抛错原文 | 网关读库 / 解析路由失败。可有限次重试；持续出现查运维 |

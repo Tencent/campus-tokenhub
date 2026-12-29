@@ -32,6 +32,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import { scheduleBackgroundWork } from '../../runtime/schedule-background-work';
 import { audioModelGuardMessage } from './audio-model-guard';
 
@@ -231,7 +232,7 @@ async function handleElevenLabsRealtime(
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey),
 		});
 	}
 

@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import type { Env } from '../../../app';
 import { requireApiKey } from '../../../middleware/auth';
 import { canAffordToolCost, chargeToolUsage } from '../../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../../services/budget-exceeded-message';
 import {
 	clampDeepSearchCount,
 	deepSearchByProvider,
@@ -56,7 +57,7 @@ webDeepSearchRoutes.post('/', async (c) => {
 			apiKey.walletSpent
 		)
 	) {
-		return c.json({ error: 'Budget exceeded' }, 403);
+		return c.json({ error: budgetExceededMessageForKey(apiKey, { requiredCost: unitCharged }) }, 403);
 	}
 
 	let body: unknown;

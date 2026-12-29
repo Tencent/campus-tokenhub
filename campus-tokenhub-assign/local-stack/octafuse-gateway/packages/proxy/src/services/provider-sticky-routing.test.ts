@@ -124,6 +124,79 @@ describe('resolveStickySession', () => {
 		assert.equal(invalid.session?.staleToken, null);
 	});
 
+	it('returns invalid_circuit when only the bound route model key is circuit-open', async () => {
+		resetProviderCircuitStateForTests();
+		const now = Date.now();
+		const repos = {
+			routePoolSticky: {
+				getBinding: async () => ({
+					route_pool_id: 'pool-1',
+					affinity_hash: 'x',
+					route_target_id: 't2',
+					binding_token: 'tok',
+					pool_epoch: 1,
+					expires_at: new Date(now + 60_000).toISOString(),
+				}),
+			},
+		} as unknown as GatewayRepositories;
+		const bound = { ...makeRoute('t2', 'p2', 0), providerModelName: 'model-x' };
+		const other = { ...makeRoute('t1', 'p1', 10), providerModelName: 'model-x' };
+		const candidates = [other, bound];
+
+		// 供应商键未熔断，仅 p2 的 model-x 模型键熔断
+		markProviderFailure('p2', 'rate_limit', 30_000, now, 'model-x');
+		const invalid = await resolveStickySession(repos, {
+			routePoolId: 'pool-1',
+			affinityKey: 'u|m|default|openai',
+			config: { enabled: true, idleTtlSeconds: 3600, epoch: 1 },
+			candidates,
+			nowMs: now,
+		});
+		assert.equal(invalid.session?.lookup, 'invalid_circuit');
+		assert.equal(invalid.stickyRoute, null);
+
+		// 同供应商的其它模型不受影响
+		const otherModel = { ...makeRoute('t2', 'p2', 0), providerModelName: 'model-y' };
+		const stillHit = await resolveStickySession(repos, {
+			routePoolId: 'pool-1',
+			affinityKey: 'u|m|default|openai',
+			config: { enabled: true, idleTtlSeconds: 3600, epoch: 1 },
+			candidates: [other, otherModel],
+			nowMs: now,
+		});
+		assert.equal(stillHit.session?.lookup, 'hit');
+		assert.equal(stillHit.stickyRoute?.targetId, 't2');
+		resetProviderCircuitStateForTests();
+	});
+
+	it('regression: provider-scope circuit keeps invalid_circuit without modelKey', async () => {
+		resetProviderCircuitStateForTests();
+		const now = Date.now();
+		const repos = {
+			routePoolSticky: {
+				getBinding: async () => ({
+					route_pool_id: 'pool-1',
+					affinity_hash: 'x',
+					route_target_id: 't2',
+					binding_token: 'tok',
+					pool_epoch: 1,
+					expires_at: new Date(now + 60_000).toISOString(),
+				}),
+			},
+		} as unknown as GatewayRepositories;
+		const candidates = [makeRoute('t1', 'p1', 10), makeRoute('t2', 'p2', 0)];
+		markProviderFailure('p2', 'auth', null, now);
+		const invalid = await resolveStickySession(repos, {
+			routePoolId: 'pool-1',
+			affinityKey: 'u|m|default|openai',
+			config: { enabled: true, idleTtlSeconds: 3600, epoch: 1 },
+			candidates,
+			nowMs: now,
+		});
+		assert.equal(invalid.session?.lookup, 'invalid_circuit');
+		resetProviderCircuitStateForTests();
+	});
+
 	it('returns invalid_target with staleToken when bound target missing from candidates', async () => {
 		const now = Date.now();
 		const repos = {

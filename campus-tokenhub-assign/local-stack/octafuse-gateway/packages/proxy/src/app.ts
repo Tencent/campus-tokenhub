@@ -5,6 +5,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import type { ApiKeyContext } from './middleware/auth';
+import type { ConcurrencyReleaser } from './services/concurrency-release';
 import { healthRoutes } from './routes/health';
 import { chatRoutes } from './routes/v1/chat';
 import { responsesRoutes } from './routes/v1/responses';
@@ -60,7 +61,6 @@ import {
 	MINIMAX_T2A_PATH,
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 } from '@octafuse/core/route-topology';
-import { proxyAppVersion } from './app-version';
 import { maintenanceGuard } from './services/maintenance-guard';
 import type { DashScopeRealtimeNodeDispatch } from './services/egress/dashscope-realtime-driver';
 import type { DeferredRealtimeRuntime } from './services/egress/dashscope-realtime-session';
@@ -94,6 +94,8 @@ export type Env = {
 		repositories: GatewayRepositories;
 		/** 维护模式开启（仅放行的只读路径会走到这里；`/health` 据此带上标记）。 */
 		maintenance?: boolean;
+		/** 本次请求占用的并发名额释放令牌；语音路由可接管释放责任。 */
+		concurrencyReleaser?: ConcurrencyReleaser;
 	};
 };
 
@@ -224,7 +226,8 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route('/oauth', oauthServerRoutes);
 	app.route('/catalog', catalogRoutes);
 
-	app.get('/', (c) => c.json({ name: 'octafuse-proxy', version: proxyAppVersion }));
+	// Security: do not expose component name/version on public root
+	app.get('/', (c) => c.notFound());
 
 	return app;
 }

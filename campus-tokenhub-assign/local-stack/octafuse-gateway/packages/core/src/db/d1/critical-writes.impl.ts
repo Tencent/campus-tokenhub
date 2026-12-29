@@ -177,12 +177,17 @@ export async function insertRequestUsageAndChargeTxD1(
 		beforeSpent: number;
 		chargedCost: number;
 		chargedFromWallet?: number;
+		/** 显式周期扣费；缺省按 `charged - fromWallet` 反推（钱包钳制后必须显式传） */
+		chargedFromBudget?: number;
 		audit: Omit<InsertUserBudgetAuditLogParams, 'id' | 'afterSpent' | 'deltaSpent'>;
 	}
 ): Promise<void> {
 	const charged = roundGatewayMoney(params.chargedCost);
 	const fromWallet = roundGatewayMoney(params.chargedFromWallet ?? params.requestLog.chargedWalletCost ?? 0);
-	const fromBudget = roundGatewayMoney(charged - fromWallet);
+	const fromBudget =
+		params.chargedFromBudget === undefined
+			? roundGatewayMoney(charged - fromWallet)
+			: roundGatewayMoney(params.chargedFromBudget);
 	const afterSpent = roundGatewayMoney(params.beforeSpent + fromBudget);
 	const requestLog: InsertRequestLogParams = { ...params.requestLog, chargedWalletCost: fromWallet };
 	const statements: D1PreparedStatement[] = [

@@ -1,7 +1,13 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	GEMINI_GENERATE_OPERATION,
+	REQUEST_OPERATIONS_BY_PROTOCOL,
 	canonicalizeRequestOperation,
 	effectiveUpstreamOperation,
 	isDashScopeRealtimeAsrModelOperationCompatible,
@@ -35,6 +41,15 @@ describe('route topology operations', () => {
 		assert.equal(isRequestOperationForProtocol('volcengine', 'images.generations'), true);
 		assert.equal(isUpstreamOperationForProtocol('volcengine', 'images.generations'), true);
 		assert.equal(isRequestOperationForProtocol('volcengine', 'chat'), false);
+	});
+
+	it('declares tencent speech as its only request operation', () => {
+		assert.deepEqual(REQUEST_OPERATIONS_BY_PROTOCOL.tencent, ['audio.speech']);
+		assert.equal(isRequestOperationForProtocol('tencent', 'audio.speech'), true);
+		assert.equal(isRequestOperationForProtocol('tencent', 'chat'), false);
+		assert.equal(isRequestOperationForProtocol('tencent', 'audio.transcriptions'), false);
+		assert.equal(isRequestOperationForProtocol('tencent', 'images.generations'), false);
+		assert.equal(isRequestOperationForProtocol('tencent', 'audio.speech.multimodal'), false);
 	});
 
 	it('canonicalizes legacy Gemini operations to models.generate', () => {

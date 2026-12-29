@@ -7,6 +7,7 @@ import { failoverDispatch, isSuccessfulDispatchResponse } from './failover-dispa
 import { UPSTREAM_HEADERS_TIMEOUT_MESSAGE_PREFIX } from './egress/upstream-fetch-timeout';
 import { RequestTimingCollector } from './request-timing';
 import {
+	hasProviderCircuitEntryForTests,
 	isProviderCircuitOpen,
 	markProviderFailure,
 	resetProviderCircuitStateForTests,
@@ -258,6 +259,7 @@ describe('failoverDispatch — soft server failures', () => {
 		const first = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(first.response.status, 524);
 		assert.equal(isProviderCircuitOpen('p1'), false);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), false);
 
 		const second = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(dispatch.mock.callCount(), 2);
@@ -280,6 +282,7 @@ describe('failoverDispatch — soft server failures', () => {
 		const first = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(first.response.status, 502);
 		assert.equal(isProviderCircuitOpen('p1'), false);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), false);
 
 		const second = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(dispatch.mock.callCount(), 2);
@@ -308,6 +311,7 @@ describe('failoverDispatch — soft server failures', () => {
 		const first = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(first.response.status, 503);
 		assert.equal(isProviderCircuitOpen('p1'), false);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), false);
 
 		const second = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(dispatch.mock.callCount(), 2);
@@ -330,6 +334,7 @@ describe('failoverDispatch — soft server failures', () => {
 		assert.equal(dispatch.mock.callCount(), 3);
 		assert.equal(blocked.response.status, 429);
 		assert.equal(isProviderCircuitOpen('p1'), true);
+		assert.equal(hasProviderCircuitEntryForTests('p1', 'model-x'), false);
 		assert.equal(blocked.suppressErrorAlert, true);
 	});
 
@@ -384,7 +389,9 @@ describe('failoverDispatch — soft server failures', () => {
 		assert.equal(dispatch.mock.callCount(), 2);
 		assert.equal(result.response.status, 200);
 		assert.equal(result.chosenRoute.providerId, 'p2');
-		assert.equal(isProviderCircuitOpen('p1'), true);
+		// 429 按模型键熔断：供应商键未写，模型键打开
+		assert.equal(isProviderCircuitOpen('p1'), false);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
 	});
 
 	it('failovers across providers in priority order', async () => {
@@ -468,6 +475,7 @@ describe('failoverDispatch — attempt context', () => {
 		};
 		assert.equal(metadata.attempts?.[0]?.failure_kind, 'timeout');
 		assert.equal(isProviderCircuitOpen('p1'), false);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), false);
 	});
 });
 
@@ -1024,5 +1032,536 @@ describe('failoverDispatch — failover logs', () => {
 			logs.warns.filter((line) => line.includes('trying next') || line.includes('no remaining candidate')).length,
 			0
 		);
+	});
+});
+
+describe('failoverDispatch — 模型键熔断接线', () => {
+	it('中途复查按模型键：同 provider 不同 model 的后续候选不被跳过', async () => {
+		const seen: string[] = [];
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			seen.push(`${route.providerId}/${route.providerModelName}`);
+			if (seen.length === 1) {
+				return {
+					response: new Response('rate limited', { status: 429 }),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+			return {
+				response: new Response('ok', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+		const routes = [
+			makeRoute('p1', { targetId: 't1', providerModelName: 'model-x', routePriority: 10 }),
+			makeRoute('p1', { targetId: 't2', providerModelName: 'model-y', routePriority: 10 }),
+		];
+
+		const result = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
+
+		assert.deepEqual(seen, ['p1/model-x', 'p1/model-y']);
+		assert.equal(result.response.status, 200);
+		assert.equal(result.chosenRoute.targetId, 't2');
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-y'), false);
+		assert.equal(isProviderCircuitOpen('p1'), false);
+	});
+
+	it('成功清零按模型键：只清本次路由的模型键，其它模型键不受影响', async () => {
+		const now = Date.now();
+		markProviderFailure('p1', 'rate_limit', 60_000, now, 'model-x');
+		const dispatch = mock.fn(async () => ({
+			response: new Response('ok', { status: 200 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { providerModelName: 'model-y' })],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(result.response.status, 200);
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(isProviderCircuitOpen('p1', now, 'model-x'), true);
+		assert.equal(hasProviderCircuitEntryForTests('p1', 'model-y'), false);
+	});
+
+	it('circuitEvents 带 modelKey', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response('rate limited', { status: 429 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { providerModelName: 'model-x' })],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(result.circuitEvents.length, 1);
+		const event = result.circuitEvents[0] as { modelKey?: string; failureKind: string };
+		assert.equal(event.modelKey, 'model-x');
+		assert.equal(event.failureKind, 'rate_limit');
+	});
+
+	it('canFailover 不把同模型已熔断的后续候选算作可切换', async () => {
+		const seen: Array<[string, boolean | undefined]> = [];
+		const dispatch = mock.fn(
+			async (
+				route: RouteResult,
+				_signal?: AbortSignal,
+				_timing?: RequestTimingCollector | null,
+				_attempt?: unknown,
+				context?: { canFailover: boolean }
+			) => {
+				seen.push([route.targetId, context?.canFailover]);
+				return {
+					response:
+						route.targetId === 't1'
+							? new Response('rate limited', { status: 429 })
+							: new Response('error', { status: 503 }),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+		);
+		const routes = [
+			makeRoute('p1', { targetId: 't1', providerModelName: 'model-x', routePriority: 30 }),
+			makeRoute('p2', { targetId: 't2', providerModelName: 'model-y', routePriority: 20 }),
+			makeRoute('p1', { targetId: 't3', providerModelName: 'model-x', routePriority: 10 }),
+		];
+
+		await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
+
+		assert.deepEqual(seen, [
+			['t1', true],
+			['t2', false],
+		]);
+	});
+
+	it('regression: 供应商级失败（401 / 403 / 5xx / 未标明模型未开通的 402）仍按供应商维度', async () => {
+		for (const status of [401, 403, 402, 500]) {
+			resetProviderCircuitStateForTests();
+			const dispatch = mock.fn(async () => ({
+				response: new Response('upstream failure', { status }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			}));
+			const result = await failoverDispatch(
+				emptyRepos,
+				[makeRoute('p1', { providerModelName: 'model-x' })],
+				'openai',
+				dispatch,
+				undefined,
+				defaultOptions
+			);
+			assert.equal(result.response.status, status);
+			const event = result.circuitEvents[0] as { modelKey?: string } | undefined;
+			assert.equal(event?.modelKey, undefined, `status=${status}`);
+			assert.equal(hasProviderCircuitEntryForTests('p1', 'model-x'), false, `status=${status}`);
+			if (status !== 500) {
+				assert.equal(isProviderCircuitOpen('p1'), true, `status=${status}`);
+			}
+		}
+		resetProviderCircuitStateForTests();
+	});
+
+	/**
+	 * OV3-4：`meta.failureScope === 'model'`（如「模型未开通」401007）时，
+	 * 覆写责任在 failover-dispatch —— alertOnKeySwitch 必须被覆写为 false、只写模型键、供应商键不受影响。
+	 */
+	it('OV3-4：模型级 402 不触发凭证切换告警、只写模型键、供应商键不受影响', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response(JSON.stringify({ error: { code: 401007, message: 'model not enabled' } }), {
+				status: 402,
+				headers: { 'content-type': 'application/json' },
+			}),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+			meta: { failureScope: 'model' as const },
+		}));
+		const logs = captureWarns();
+		let result;
+		try {
+			result = await failoverDispatch(
+				emptyRepos,
+				[makeRoute('p1', { providerModelName: 'model-x' })],
+				'openai',
+				dispatch,
+				undefined,
+				defaultOptions
+			);
+		} finally {
+			logs.restore();
+		}
+
+		assert.equal(result.response.status, 402);
+		// 只写模型键，供应商键不受影响
+		assert.equal(hasProviderCircuitEntryForTests('p1'), false);
+		assert.equal(hasProviderCircuitEntryForTests('p1', 'model-x'), true);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
+		// 告警事件带 modelKey 与「模型未开通」原因
+		assert.equal(result.circuitEvents.length, 1);
+		const event = result.circuitEvents[0] as { modelKey?: string; reason?: string };
+		assert.equal(event.modelKey, 'model-x');
+		assert.equal(event.reason, 'model_not_enabled');
+		// 日志 headline 不复用「provider auth or quota issue」
+		assert.equal(logs.warns.filter((line) => line.includes('provider auth or quota issue')).length, 0);
+	});
+
+	/** OV3-1：网关自造错误不写任何熔断键、不计入供应商键 5xx 失败计数、不 push circuitEvents。 */
+	it('OV3-1：gatewayOriginated 失败不写熔断、不计入 5xx 计数、不产生告警事件', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response('gateway guard rejected', { status: 502 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+			meta: { gatewayOriginated: true },
+		}));
+
+		for (let i = 0; i < 3; i += 1) {
+			const result = await failoverDispatch(
+				emptyRepos,
+				[makeRoute('p1', { providerModelName: 'model-x' })],
+				'openai',
+				dispatch,
+				undefined,
+				defaultOptions
+			);
+			assert.equal(result.response.status, 502);
+			assert.deepEqual(result.circuitEvents, []);
+		}
+		assert.equal(dispatch.mock.callCount(), 3);
+		assert.equal(hasProviderCircuitEntryForTests('p1'), false);
+		assert.equal(hasProviderCircuitEntryForTests('p1', 'model-x'), false);
+		assert.equal(isProviderCircuitOpen('p1'), false);
+	});
+});
+
+describe('failoverDispatch — 退避重试', () => {
+	const retryOptions = {
+		affinityKey: 'u|m|default|openai',
+		tierKeyPrefix: 'm|default|openai',
+		strategy: 'weight_priority' as const,
+	};
+
+	function recordingSleep(waits: number[]): (ms: number) => Promise<void> {
+		return async (ms: number) => {
+			waits.push(ms);
+		};
+	}
+
+	it('does not retry when no retry option is passed (behavior unchanged)', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response('rate limited', { status: 429 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 429);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
+	});
+
+	it('retries first and only writes the circuit once after retries are exhausted', async () => {
+		const waits: number[] = [];
+		const dispatch = mock.fn(async () => ({
+			response: new Response('rate limited', { status: 429 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+		const timing = new RequestTimingCollector();
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			undefined,
+			{ ...retryOptions, timing, retry: { sleep: recordingSleep(waits), random: () => 0.5 } }
+		);
+
+		assert.equal(dispatch.mock.callCount(), 3);
+		assert.equal(waits.length, 2);
+		assert.equal(result.response.status, 429);
+		assert.equal(result.circuitEvents.length, 1);
+		// 重试次数审计走既有 upstream_attempt_count（每次重试新建 timing attempt）
+		assert.equal(timing.snapshot().upstreamAttemptCount, 3);
+		assert.equal('retry_count' in result, false);
+	});
+
+	it('stops retrying as soon as an attempt succeeds and writes no circuit', async () => {
+		const waits: number[] = [];
+		let calls = 0;
+		const dispatch = mock.fn(async () => {
+			calls += 1;
+			if (calls < 3) {
+				return {
+					response: new Response('rate limited', { status: 429 }),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+			return {
+				response: new Response('ok', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			undefined,
+			{ ...retryOptions, retry: { sleep: recordingSleep(waits), random: () => 0.5 } }
+		);
+
+		assert.equal(dispatch.mock.callCount(), 3);
+		assert.equal(result.response.status, 200);
+		assert.deepEqual(result.circuitEvents, []);
+		assert.equal(hasProviderCircuitEntryForTests('p1', 'model-x'), false);
+	});
+
+	it('rechecks the circuit before every retry and gives up without another upstream call', async () => {
+		const waits: number[] = [];
+		const dispatch = mock.fn(async () => ({
+			response: new Response('rate limited', { status: 429 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { providerModelName: 'model-x' })],
+			'openai',
+			dispatch,
+			undefined,
+			{
+				...retryOptions,
+				retry: {
+					random: () => 0.5,
+					sleep: async (ms: number) => {
+						waits.push(ms);
+						// 退避期间其他请求写入本次路由的模型键熔断
+						markProviderFailure('p1', 'rate_limit', 60_000, Date.now(), 'model-x');
+					},
+				},
+			}
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(waits.length, 1);
+		assert.equal(result.response.status, 429);
+		// 放弃时不再额外写熔断
+		assert.deepEqual(result.circuitEvents, []);
+	});
+
+	it('does not retry when the client disconnected', async () => {
+		const controller = new AbortController();
+		const dispatch = mock.fn(async () => {
+			controller.abort();
+			return {
+				response: new Response('rate limited', { status: 429 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			controller.signal,
+			{ ...retryOptions, retry: { sleep: async () => undefined, random: () => 0.5 } }
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 429);
+	});
+
+	it('OV3-1: does not retry gateway-originated failures (upstream called once)', async () => {
+		const waits: number[] = [];
+		const dispatch = mock.fn(async () => ({
+			response: new Response('gateway guard rejected', { status: 502 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+			meta: { gatewayOriginated: true },
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			undefined,
+			{ ...retryOptions, retry: { sleep: recordingSleep(waits), random: () => 0.5 } }
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(waits.length, 0);
+		assert.equal(result.response.status, 502);
+		assert.deepEqual(result.circuitEvents, []);
+	});
+
+	it('shares retry count and budget across candidates', async () => {
+		const waits: number[] = [];
+		const seen: string[] = [];
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			seen.push(route.providerId);
+			return {
+				response: new Response('rate limited', { status: 429 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+		const routes = [makeRoute('p1', { routePriority: 10 }), makeRoute('p2', { routePriority: 1 })];
+
+		const result = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, {
+			...retryOptions,
+			retry: { sleep: recordingSleep(waits), random: () => 0.5 },
+		});
+
+		// 候选 1 用完 2 次重试后，候选 2 不再获得新的重试
+		assert.deepEqual(seen, ['p1', 'p1', 'p1', 'p2']);
+		assert.equal(waits.length, 2);
+		assert.equal(result.response.status, 429);
+	});
+
+	it('OV3-3: keeps the final failure body readable when later candidates are skipped by circuit', async () => {
+		const body = JSON.stringify({ error: { message: 'rate limit exceeded' } });
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			if (route.targetId === 't1') {
+				return {
+					response: new Response(body, {
+						status: 429,
+						headers: { 'content-type': 'application/json' },
+					}),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+			return {
+				response: new Response('should not be reached', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+		const routes = [
+			makeRoute('p1', { targetId: 't1', providerModelName: 'model-x', routePriority: 30 }),
+			makeRoute('p1', { targetId: 't2', providerModelName: 'model-x', routePriority: 20 }),
+			makeRoute('p1', { targetId: 't3', providerModelName: 'model-x', routePriority: 10 }),
+		];
+
+		const result = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, {
+			...retryOptions,
+			retry: { sleep: async () => undefined, random: () => 0.5 },
+		});
+
+		assert.equal(result.response.status, 429);
+		assert.equal(dispatch.mock.callCount(), 3);
+		assert.equal(await result.response.text(), body);
+	});
+
+	it('OV3-2: non-2xx attempts never carry audioEmitted and retry does not read it', async () => {
+		const emittedFlags: Array<boolean | undefined> = [];
+		const dispatch = mock.fn(async () => {
+			emittedFlags.push(false);
+			return {
+				response: new Response('rate limited', { status: 429 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+				meta: { audioEmitted: false },
+			};
+		});
+
+		await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			dispatch,
+			undefined,
+			{ ...retryOptions, retry: { sleep: async () => undefined, random: () => 0.5 } }
+		);
+
+		// 不变量：非 2xx 时恒为 false；重试判定不读该字段（3 次尝试照常发生）
+		assert.equal(dispatch.mock.callCount(), 3);
+		assert.deepEqual(emittedFlags, [false, false, false]);
+	});
+
+	it('does not retry auth / client errors / 524 / fetch failures', async () => {
+		for (const status of [401, 403, 402, 400, 524]) {
+			const dispatch = mock.fn(async () => ({
+				response: new Response('nope', { status }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			}));
+			await failoverDispatch(
+				emptyRepos,
+				[makeRoute('p1')],
+				'openai',
+				dispatch,
+				undefined,
+				{ ...retryOptions, retry: { sleep: async () => undefined, random: () => 0.5 } }
+			);
+			assert.equal(dispatch.mock.callCount(), 1, `status=${status}`);
+			resetProviderCircuitStateForTests();
+		}
+
+		const throwing = mock.fn(async () => {
+			throw new Error('network reset');
+		});
+		await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1')],
+			'openai',
+			throwing,
+			undefined,
+			{ ...retryOptions, retry: { sleep: async () => undefined, random: () => 0.5 } }
+		);
+		assert.equal(throwing.mock.callCount(), 1);
+	});
+
+	it('logs retry=n on retried attempts', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response('rate limited', { status: 429 }),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: null,
+		}));
+		const logs = captureWarns();
+		try {
+			await failoverDispatch(
+				emptyRepos,
+				[makeRoute('p1')],
+				'openai',
+				dispatch,
+				undefined,
+				{ ...retryOptions, retry: { sleep: async () => undefined, random: () => 0.5 } }
+			);
+		} finally {
+			logs.restore();
+		}
+		assert.ok(logs.warns.some((line) => line.includes('retry=1')));
+		assert.ok(logs.warns.some((line) => line.includes('retry=2')));
 	});
 });

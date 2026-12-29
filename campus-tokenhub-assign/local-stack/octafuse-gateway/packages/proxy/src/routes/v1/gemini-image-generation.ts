@@ -21,6 +21,7 @@ import type { Context } from 'hono';
 import type { ApiKeyContext } from '../../middleware/auth';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import { resolveRoutesForSurface } from '../../services/model-router';
 import { modelVisibilityDenied } from '../../services/model-visibility';
 import type { ResolvedModelRouting } from '../../services/resolve-model-route-group';
@@ -120,7 +121,7 @@ async function forwardGeminiImage(
 			? String(model.display_name).trim()
 			: baseModelId;
 	if (!apiKeyHasBalance(apiKey)) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: budgetExceededMessageForKey(apiKey) });
 	}
 	const referenceCount = countGeminiReferenceImages(requestBody);
 	const requestedCount = requestedGeminiImageCount(requestBody);
@@ -162,7 +163,11 @@ async function forwardGeminiImage(
 			apiKey.walletSpent,
 		)
 	) {
-		return gatewayErrorJson(c, { status: 403, code: GatewayErrorCode.budgetExceeded, message: 'Budget exceeded' });
+		return gatewayErrorJson(c, {
+			status: 403,
+			code: GatewayErrorCode.budgetExceeded,
+			message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
+		});
 	}
 	const requestBodyForLog = finalizeRequestLogJson(geminiBodyRedactedForLog(requestBody, action));
 	const circuitBlocked = maybeBlockUserModelCircuit(c, repos, apiKey, {

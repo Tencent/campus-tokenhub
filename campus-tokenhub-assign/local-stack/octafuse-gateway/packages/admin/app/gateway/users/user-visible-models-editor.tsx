@@ -51,7 +51,7 @@ export function UserVisibleModelsEditor({ models, selected, disabled = false, on
   };
 
   return (
-    <section className="admin-content-panel admin-table-surface rounded-xl border border-gray-200 bg-white p-4 sm:p-6 mb-4">
+    <div className="flex min-w-0 flex-auto flex-col">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-gray-900">{t('title')}</h2>
         <span className="text-xs text-gray-500">
@@ -83,7 +83,7 @@ export function UserVisibleModelsEditor({ models, selected, disabled = false, on
           </button>
         ) : null}
       </div>
-      <div className="max-h-72 overflow-auto rounded-md border border-gray-200">
+      <div className="flex-auto overflow-auto rounded-md border border-gray-200">
         {filtered.length === 0 ? (
           <p className="px-3 py-4 text-xs text-gray-500">{t('empty')}</p>
         ) : (
@@ -123,6 +123,6 @@ export function UserVisibleModelsEditor({ models, selected, disabled = false, on
           </ul>
         )}
       </div>
-    </section>
+    </div>
   );
 }

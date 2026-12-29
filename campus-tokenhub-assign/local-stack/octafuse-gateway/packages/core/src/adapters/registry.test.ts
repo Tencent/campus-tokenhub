@@ -40,7 +40,9 @@ import {
 	matchAdapterUpstreamModel,
 	requestOperationsFromRegistry,
 	requestSurfacePath,
+	requiredCapabilitiesForUpstreamOperation,
 	ROUTE_ADAPTER_MAPPINGS,
+	speechUpstreamProtocols,
 	SURFACE_PATH_MODEL_PLACEHOLDER,
 	upstreamOperationsFromRegistry,
 } from './registry';
@@ -71,6 +73,9 @@ describe('adapter registry', () => {
 			'gemini-image',
 			'elevenlabs-tts',
 			'elevenlabs-asr-file',
+			// 腾讯云 TokenHub 原生语音：OpenAI 语音入口 → tencent 上游
+			'tencent-tts-minimax',
+			'tencent-tts-tenlai',
 		]);
 	});
 
@@ -120,7 +125,7 @@ describe('adapter registry', () => {
 			upstreamProtocol: 'minimax',
 			upstreamOperation: 'audio.transcriptions',
 		});
-		assert.equal(listConversionAdapters().length, 21);
+		assert.equal(listConversionAdapters().length, 23);
 		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['dashscope-tts-qwen-audio'], {
 			requestProtocol: 'openai',
 			requestOperation: 'audio.speech',
@@ -579,5 +584,113 @@ describe('adapter registry', () => {
 			}),
 			true,
 		);
+	});
+});
+
+describe('tencent TTS conversion adapters', () => {
+	const TENCENT_TTS_ADAPTERS = ['tencent-tts-minimax', 'tencent-tts-tenlai'] as const;
+
+	it('maps openai audio.speech to tencent audio.speech only', () => {
+		for (const adapter of TENCENT_TTS_ADAPTERS) {
+			assert.equal(
+				isRouteAdapterCompatible({
+					adapter,
+					requestProtocol: 'openai',
+					requestOperation: 'audio.speech',
+					upstreamProtocol: 'tencent',
+					upstreamOperation: 'audio.speech',
+				}),
+				true,
+				adapter,
+			);
+			assert.equal(
+				isRouteAdapterCompatible({
+					adapter,
+					requestProtocol: 'openai',
+					requestOperation: 'audio.transcriptions',
+					upstreamProtocol: 'tencent',
+					upstreamOperation: 'audio.speech',
+				}),
+				false,
+				`${adapter} must reject audio.transcriptions`,
+			);
+			assert.equal(
+				isRouteAdapterCompatible({
+					adapter,
+					requestProtocol: 'openai',
+					requestOperation: 'audio.speech',
+					upstreamProtocol: 'minimax',
+					upstreamOperation: 'audio.speech',
+				}),
+				false,
+				`${adapter} must reject upstream minimax`,
+			);
+			assert.equal(
+				isRouteAdapterCompatible({
+					adapter,
+					requestProtocol: 'openai',
+					requestOperation: 'audio.speech',
+					upstreamProtocol: 'tencent',
+					upstreamOperation: 'audio.speech.multimodal',
+				}),
+				false,
+				`${adapter} must reject audio.speech.multimodal`,
+			);
+		}
+	});
+
+	it('declares the descriptor shape both adapters share', () => {
+		for (const id of TENCENT_TTS_ADAPTERS) {
+			const adapter = getAdapterByOptionKey(id);
+			assert.ok(adapter, id);
+			assert.equal(adapter.id, id);
+			assert.deepEqual(adapter.request, { protocol: 'openai', operation: 'audio.speech' });
+			assert.deepEqual(adapter.upstream, { protocol: 'tencent', operations: ['audio.speech'] });
+			assert.equal(adapter.modality, 'audio');
+			assert.equal(adapter.modelKind, 'tts');
+			assert.equal(adapter.exchange, 'unary');
+			assert.equal(adapter.billing, 'per_character');
+			assert.equal(adapter.requestPayload, 'json');
+			assert.equal(adapter.responsePayload, 'binary');
+			assert.deepEqual(adapter.requiredUpstreamCapabilities, ['audio.speech']);
+			assert.equal(adapter.publicPath, '/v1/audio/speech');
+			assert.deepEqual(adapter.roles, ['upstream']);
+		}
+	});
+
+	it('requires only audio.speech for the tencent upstream operation', () => {
+		assert.deepEqual(requiredCapabilitiesForUpstreamOperation('tencent', 'audio.speech'), [
+			'audio.speech',
+		]);
+	});
+
+	it('matches each adapter to its own provider model names', () => {
+		const minimax = getAdapterByOptionKey('tencent-tts-minimax');
+		const tenlai = getAdapterByOptionKey('tencent-tts-tenlai');
+		assert.ok(minimax);
+		assert.ok(tenlai);
+		for (const model of [
+			'minimax-speech-02-hd',
+			'minimax-speech-02-turbo',
+			'minimax-speech-2.6-hd',
+			'minimax-speech-2.6-turbo',
+			'minimax-speech-2.8-hd',
+			'minimax-speech-2.8-turbo',
+		]) {
+			assert.equal(matchAdapterUpstreamModel(minimax, model), 'match', model);
+			assert.equal(matchAdapterUpstreamModel(tenlai, model), 'mismatch', model);
+		}
+		assert.equal(matchAdapterUpstreamModel(tenlai, 'tenlai-tts-v1.0'), 'match');
+		assert.equal(matchAdapterUpstreamModel(minimax, 'tenlai-tts-v1.0'), 'mismatch');
+	});
+
+	it('derives the speech upstream protocol set from the registry', () => {
+		const protocols = speechUpstreamProtocols();
+		for (const protocol of ['openai', 'dashscope', 'minimax', 'elevenlabs', 'tencent'] as const) {
+			assert.ok(protocols.includes(protocol), protocol);
+		}
+		assert.equal(protocols.includes('anthropic'), false);
+		assert.equal(protocols.includes('gemini'), false);
+		assert.equal(protocols.includes('volcengine'), false);
 	});
 });

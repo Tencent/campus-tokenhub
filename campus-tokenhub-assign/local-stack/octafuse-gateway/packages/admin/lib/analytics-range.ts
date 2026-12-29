@@ -154,16 +154,21 @@ export function createRangeValue(
 	return { preset, start_date, end_date };
 }
 
+/** 时间范围控件粒度：`minute` 支持到分，`day` 只到日期（按天汇总的页面用）。 */
+export type GatewayRangeGranularity = 'minute' | 'day';
+
 /** KPI 副标题等：预设用翻译标签，自定义区间展示业务时区起止。 */
 export function formatGatewayRangeSummary(
 	value: GatewayTimeRangeValue,
 	presetLabel: (preset: Exclude<GatewayTimeRangePreset, 'custom'>) => string,
 	customLabel: string,
-	timeZone?: string
+	timeZone?: string,
+	granularity: GatewayRangeGranularity = 'minute'
 ): string {
 	if (value.preset !== 'custom') {
 		return presetLabel(value.preset);
 	}
+	const width = granularity === 'day' ? 10 : 16;
 	const start = value.start_date?.trim();
 	const end = value.end_date?.trim();
 	if (!start || !end) return customLabel;
@@ -171,10 +176,10 @@ export function formatGatewayRangeSummary(
 		const startLocal = utcApiToZonedInput(start, timeZone);
 		const endLocal = utcApiToZonedInput(end, timeZone);
 		if (startLocal && endLocal) {
-			return `${startLocal.slice(0, 16)} → ${endLocal.slice(0, 16)}`;
+			return `${startLocal.slice(0, width)} → ${endLocal.slice(0, width)}`;
 		}
 	}
-	return `${start.slice(0, 16)} → ${end.slice(0, 16)}`;
+	return `${start.slice(0, width)} → ${end.slice(0, width)}`;
 }
 
 /** @deprecated 使用 `utcApiToZonedInput(api, businessTimeZone)`。 */

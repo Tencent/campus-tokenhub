@@ -10,6 +10,7 @@ import {
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { AUDIO_CONTENT_TYPES, base64ToBytes, hexToBase64 } from './audio-bytes';
 import { extractUpstreamRequestId } from './upstream-request-id';
 
 export type AudioSpeechResponseFormat = 'mp3' | 'opus' | 'aac' | 'flac' | 'wav' | 'pcm';
@@ -50,15 +51,6 @@ type ParsedTtsEvent = {
 	requestId: string | null;
 	rawUsage: unknown;
 	error: string | null;
-};
-
-const AUDIO_CONTENT_TYPES: Record<AudioSpeechResponseFormat, string> = {
-	mp3: 'audio/mpeg',
-	opus: 'audio/ogg',
-	aac: 'audio/aac',
-	flac: 'audio/flac',
-	wav: 'audio/wav',
-	pcm: 'application/octet-stream',
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -107,28 +99,6 @@ export class SpeechSseParser {
 		}
 		return events;
 	}
-}
-
-function hexToBase64(hex: string): string {
-	if (hex.length % 2 !== 0 || !/^[0-9a-f]*$/i.test(hex)) {
-		throw new Error('DashScope MiniMax returned invalid hex audio data');
-	}
-	const bytes = new Uint8Array(hex.length / 2);
-	for (let i = 0; i < bytes.length; i += 1) {
-		bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-	}
-	let binary = '';
-	for (let i = 0; i < bytes.length; i += 0x8000) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-	}
-	return btoa(binary);
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-	const binary = atob(base64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-	return bytes;
 }
 
 function parseDashScopeTtsEvent(value: unknown, kind: DashScopeTtsKind): ParsedTtsEvent {

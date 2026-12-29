@@ -5,7 +5,8 @@
 
 /**
  * 将协议已过滤的 routes 编排为本次请求的尝试序列：
- * priority 硬序（DESC）→ 层内按 route strategy 排序 → 过滤熔断中的 provider。
+ * priority 硬序（DESC）→ 层内按 route strategy 排序 → 过滤熔断中的 provider / provider×model。
+ * 熔断读点取 max(供应商键剩余, 模型键剩余)，`modelKey` 统一取 `route.providerModelName`。
  */
 import { DEFAULT_ROUTE_STRATEGY, type RouteStrategyName } from '@octafuse/core';
 import type { RouteResult } from './model-router';
@@ -59,7 +60,8 @@ export function buildRouteAttemptPlan(
 			tierKey: `${ctx.tierKeyPrefix}|${tier.priority}`,
 		});
 		for (const route of ordered) {
-			const remaining = getProviderCircuitRemainingMs(route.providerId, now);
+			// 读 = max(供应商键剩余, 模型键剩余)：供应商级熔断仍然整体生效
+			const remaining = getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName);
 			if (remaining > 0) {
 				skippedByCircuit += 1;
 				trackRetryAfter(remaining);

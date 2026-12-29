@@ -229,6 +229,35 @@ const VOLCENGINE_IMAGE_MODELS = ['doubao-seedream-*', 'dola-seedream-*', 'seedre
  * 目录 ID 与上游 model 名同一套写法（`kling-image-v3` / `kling-image-o1` 等）。
  */
 const TOKENHUB_KLING_IMAGE_MODELS = ['kling-image-*'] as const;
+/** 腾讯云 TokenHub 的 MiniMax Speech 系列（目录 ID 与上游模型名同一套写法）。 */
+const TOKENHUB_MINIMAX_TTS_MODELS = [
+	'minimax-speech-02-hd',
+	'minimax-speech-02-turbo',
+	'minimax-speech-2.6-hd',
+	'minimax-speech-2.6-turbo',
+	'minimax-speech-2.8-hd',
+	'minimax-speech-2.8-turbo',
+] as const;
+/** 腾讯云 TokenHub 的 Tenlai 语音合成。 */
+const TOKENHUB_TENLAI_TTS_MODELS = ['tenlai-tts-v1.0'] as const;
+
+/**
+ * 两个 TokenHub 语音适配器共用的描述符字段（端点一律显式配置，见 `provider-endpoints.ts`）。
+ * 差异只有模型清单、`lossyFeatures` 与 `protectedUpstreamPaths`。
+ */
+const TENCENT_TTS_DESCRIPTOR_BASE = {
+	request: { protocol: 'openai', operation: 'audio.speech' },
+	upstream: { protocol: 'tencent', operations: ['audio.speech'] },
+	modality: 'audio',
+	modelKind: 'tts',
+	exchange: 'unary',
+	billing: 'per_character',
+	requestPayload: 'json',
+	responsePayload: 'binary',
+	requiredUpstreamCapabilities: ['audio.speech'],
+	publicPath: '/v1/audio/speech',
+	roles: ['upstream'],
+} as const;
 const QWEN_TTS_REALTIME_SESSION_MODELS = ['qwen3-tts-*realtime*', 'qwen-tts-realtime*'] as const;
 const COSYVOICE_REALTIME_MODELS = ['cosyvoice-*'] as const;
 const QWEN_IMAGE_MODELS = ['qwen-image*'] as const;
@@ -658,6 +687,30 @@ const CONVERSION_ADAPTERS = [
 		lossyFeatures: ['prompt'],
 		protectedUpstreamPaths: ['model_id', 'timestamps_granularity', 'webhook'],
 		extraBodyExample: { tag_audio_events: false, num_speakers: 2 },
+	},
+	{
+		id: 'tencent-tts-minimax',
+		optionKey: 'tencent-tts-minimax',
+		...TENCENT_TTS_DESCRIPTOR_BASE,
+		upstreamModels: { include: TOKENHUB_MINIMAX_TTS_MODELS },
+		// TokenHub 的 MiniMax 同步语音合成没有 instructions 与 aac 输出，速度范围也与 OpenAI 不同。
+		lossyFeatures: ['response_format_aac', 'openai_speed_range', 'instructions'],
+		// `text` 决定按字符计费，`output_format` / `audio_setting.format` 决定响应解析，均不交给客户端。
+		protectedUpstreamPaths: ['text', 'output_format', 'audio_setting.format', 'stream', 'stream_options'],
+	},
+	{
+		id: 'tencent-tts-tenlai',
+		optionKey: 'tencent-tts-tenlai',
+		...TENCENT_TTS_DESCRIPTOR_BASE,
+		upstreamModels: { include: TOKENHUB_TENLAI_TTS_MODELS },
+		// Tenlai 只支持 mp3 / pcm，且没有 instructions 与 OpenAI 的速度范围。
+		lossyFeatures: [
+			'response_format_aac',
+			'response_format_flac',
+			'openai_speed_range',
+			'instructions',
+		],
+		protectedUpstreamPaths: ['text', 'output_format', 'stream'],
 	},
 ] as const satisfies readonly AdapterDescriptor[];
 
@@ -1228,6 +1281,22 @@ export function isDashScopeAsyncFileAdapter(adapter: string): boolean {
 
 export function listConversionAdapters(): readonly AdapterDescriptor[] {
 	return CONVERSION_ADAPTERS;
+}
+
+/**
+ * 语音合成（`request { openai, audio.speech }`）允许的上游协议集合：
+ * 注册表里所有语音转换适配器的 upstream 协议 ∪ 原生 `openai`
+ * （注册表没有 openai 上游的语音转换适配器，原生 OpenAI 语音路由靠这一项放行）。
+ * Proxy 用它派生协议白名单，避免下一种语音协议漏改硬编码数组。
+ */
+export function speechUpstreamProtocols(): readonly UpstreamProtocol[] {
+	const protocols = new Set<UpstreamProtocol>(['openai']);
+	for (const adapter of CONVERSION_ADAPTERS) {
+		if (adapter.request.protocol !== 'openai') continue;
+		if (adapter.request.operation !== 'audio.speech') continue;
+		protocols.add(adapter.upstream.protocol);
+	}
+	return [...protocols];
 }
 
 export function listSelectableAdapters(): readonly AdapterDescriptor[] {

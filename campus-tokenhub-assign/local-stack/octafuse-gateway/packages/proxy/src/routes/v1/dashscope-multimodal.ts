@@ -30,6 +30,7 @@ import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import { formatHttpErrorTextForRequestLog, materializeNonOkResponse } from '../../services/request-log-record-status';
 import {
 	maybeBlockUserModelCircuit,
@@ -230,7 +231,7 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey),
 		});
 	}
 	if (requestOperation === 'images.generations.multimodal') {
@@ -254,7 +255,7 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 			return gatewayErrorJson(c, {
 				status: 403,
 				code: GatewayErrorCode.budgetExceeded,
-				message: 'Budget exceeded',
+				message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
 			});
 		}
 	} else {
@@ -274,7 +275,7 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 			return gatewayErrorJson(c, {
 				status: 403,
 				code: GatewayErrorCode.budgetExceeded,
-				message: 'Budget exceeded',
+				message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
 			});
 		}
 	}

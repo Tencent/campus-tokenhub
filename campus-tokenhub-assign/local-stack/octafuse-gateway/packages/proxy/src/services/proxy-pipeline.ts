@@ -10,7 +10,15 @@
  */
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
+import {
+	hasPositiveTotalBalance,
+	parseReasoningLevels,
+	applyReasoningEffortToBody,
+	type GatewayRepositories,
+	type ModelRow,
+	type ResolvedModelSurfaceRow,
+	type UpstreamProtocol,
+} from '@octafuse/core';
 import { sumModelGrantRemaining } from './model-grant-charge';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
@@ -27,6 +35,7 @@ import { createContentSink, type ContentSink } from './accounting/content-sink';
 import { buildCapturedContent } from './content-capture/extract';
 import { resolveContentMaxChars } from './content-capture/limits';
 import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE, type GatewayErrorCodeValue } from './gateway-error-codes';
+import { budgetExceededMessage } from './budget-exceeded-message';
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
 import { recordUsage } from './usage-tracker';
 import { resolveModelRouting } from './resolve-model-route-group';
@@ -410,6 +419,18 @@ export async function runProxyPipeline<TBody>(
 		});
 	}
 
+	// campus-tokenhub: 思考级别映射 —— 按模型 metadata.reasoning_levels 改写 reasoning_effort。
+	// 仅对 OpenAI 的 chat / responses 文本请求生效；未配置该能力的模型零改动。
+	if (
+		spec.requestProtocol === 'openai' &&
+		(spec.requestOperation === 'chat' || spec.requestOperation === 'responses')
+	) {
+		applyReasoningEffortToBody(
+			body as unknown as Record<string, unknown>,
+			parseReasoningLevels(model.metadata)
+		);
+	}
+
 	// 字段级校验放在预算与选路之前：参数不对就是 400，不该先被余额/路由挡住，
 	// 但仍要写一条 error 请求日志（不扣费、不打上游）。
 	const invalidRequest = spec.validateRequest?.(body);
@@ -430,21 +451,37 @@ export async function runProxyPipeline<TBody>(
 
 	// 赠送额度按模型限定：周期/永久都为 0 时，只有「该模型」有可用赠送才放行，
 	// 否则「只给 A 送了额度」的用户去调 B 会被放行并透支。
+	const hasAccountBalance = hasPositiveTotalBalance(
+		apiKey.budgetMax,
+		apiKey.budgetSpent,
+		apiKey.walletGranted,
+		apiKey.walletSpent,
+		apiKey.grantRemaining
+	);
+	const hasPoolBalance = hasPositiveTotalBalance(
+		apiKey.budgetMax,
+		apiKey.budgetSpent,
+		apiKey.walletGranted,
+		apiKey.walletSpent,
+		0
+	);
 	if (
-		!hasPositiveTotalBalance(
-			apiKey.budgetMax,
-			apiKey.budgetSpent,
-			apiKey.walletGranted,
-			apiKey.walletSpent,
-			apiKey.grantRemaining
-		) ||
-		(!hasPositiveTotalBalance(apiKey.budgetMax, apiKey.budgetSpent, apiKey.walletGranted, apiKey.walletSpent, 0) &&
-			(await sumModelGrantRemaining(repos, apiKey.userId, baseModelId, new Date())) <= 0)
+		!hasAccountBalance ||
+		(!hasPoolBalance && (await sumModelGrantRemaining(repos, apiKey.userId, baseModelId, new Date())) <= 0)
 	) {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			// 账户整体还有余额、只是这个模型没有可用额度时点明模型，避免用户以为号被封了。
+			message: budgetExceededMessage({
+				budgetMax: apiKey.budgetMax,
+				budgetSpent: apiKey.budgetSpent,
+				walletGranted: apiKey.walletGranted,
+				walletSpent: apiKey.walletSpent,
+				grantRemaining: apiKey.grantRemaining,
+				budgetPeriod: apiKey.budgetPeriod,
+				modelId: hasAccountBalance ? baseModelId : undefined,
+			}),
 		});
 	}
 

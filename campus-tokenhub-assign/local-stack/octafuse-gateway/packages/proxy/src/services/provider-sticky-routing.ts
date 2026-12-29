@@ -208,7 +208,8 @@ export async function resolveStickySession(
 			session.staleToken = row.binding_token;
 			return { session, stickyRoute: null };
 		}
-		if (getProviderCircuitRemainingMs(stickyRoute.providerId, nowMs) > 0) {
+		// 读 = max(供应商键剩余, 模型键剩余)；模型键统一取 route.providerModelName
+		if (getProviderCircuitRemainingMs(stickyRoute.providerId, nowMs, stickyRoute.providerModelName) > 0) {
 			session.lookup = 'invalid_circuit';
 			return { session, stickyRoute: null };
 		}

@@ -38,6 +38,7 @@ import { useFeedback } from '@/components/feedback';
 import { AdaptiveFilterGroup } from '@/components/adaptive-filter-group';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { buildKeyCreatePayload, buildKeyEditPayload, type KeyCreationMode } from './key-form';
+import { concurrencyFallbackDimensions } from '@/lib/rate-limit-draft';
 import { KeyUserPicker } from './key-user-picker';
 import { summarizeMetadata } from '@/lib/summarize-metadata';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
@@ -147,6 +148,8 @@ export default function GatewayKeysPage() {
     rateLimitRpm: '',
     rateLimitTpm: '',
     rateLimitMaxConcurrency: '',
+    rateLimitImageConcurrency: '',
+    rateLimitAudioConcurrency: '',
   });
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -160,6 +163,8 @@ export default function GatewayKeysPage() {
   const editRpmRef = useRef<HTMLInputElement>(null);
   const editTpmRef = useRef<HTMLInputElement>(null);
   const editMaxConcurrencyRef = useRef<HTMLInputElement>(null);
+  const editImageConcurrencyRef = useRef<HTMLInputElement>(null);
+  const editAudioConcurrencyRef = useRef<HTMLInputElement>(null);
   const createRef = useAdminDialog(showModal, isSaving, () => setShowModal(false));
   const editRef = useAdminDialog(
     showEditModal,
@@ -284,6 +289,10 @@ export default function GatewayKeysPage() {
       rateLimitTpm: keyTpm(key) == null ? '' : String(keyTpm(key)),
       rateLimitMaxConcurrency:
         key.rate_limit?.maxConcurrency == null ? '' : String(key.rate_limit.maxConcurrency),
+      rateLimitImageConcurrency:
+        key.rate_limit?.imageConcurrency == null ? '' : String(key.rate_limit.imageConcurrency),
+      rateLimitAudioConcurrency:
+        key.rate_limit?.audioConcurrency == null ? '' : String(key.rate_limit.audioConcurrency),
     });
     setShowEditModal(true);
     setSaveError('');
@@ -300,6 +309,8 @@ export default function GatewayKeysPage() {
         if (editRpmRef.current?.validity.badInput) throw new Error('rpm');
         if (editTpmRef.current?.validity.badInput) throw new Error('tpm');
         if (editMaxConcurrencyRef.current?.validity.badInput) throw new Error('maxConcurrency');
+        if (editImageConcurrencyRef.current?.validity.badInput) throw new Error('imageConcurrency');
+        if (editAudioConcurrencyRef.current?.validity.badInput) throw new Error('audioConcurrency');
         payload = buildKeyEditPayload(editFormData);
       } catch (error) {
         const code = error instanceof Error ? error.message : 'metadata';
@@ -677,7 +688,15 @@ export default function GatewayKeysPage() {
                         const rpm = keyRpm(key);
                         const tpm = keyTpm(key);
                         const maxConcurrency = key.rate_limit?.maxConcurrency ?? null;
-                        if (rpm == null && tpm == null && maxConcurrency == null) {
+                        const imageConcurrency = key.rate_limit?.imageConcurrency ?? null;
+                        const audioConcurrency = key.rate_limit?.audioConcurrency ?? null;
+                        if (
+                          rpm == null &&
+                          tpm == null &&
+                          maxConcurrency == null &&
+                          imageConcurrency == null &&
+                          audioConcurrency == null
+                        ) {
                           return (
                             <span className="text-sm text-gray-400">{tCommon('noLimit')}</span>
                           );
@@ -703,6 +722,31 @@ export default function GatewayKeysPage() {
                                 {t('table.rateLimitConcurrencyValue', { maxConcurrency })}
                               </span>
                             )}
+                            {imageConcurrency != null && (
+                              <span
+                                className={
+                                  imageConcurrency === 0 ? 'text-amber-700' : 'text-gray-900'
+                                }
+                              >
+                                {t('table.rateLimitImageConcurrencyValue', { imageConcurrency })}
+                              </span>
+                            )}
+                            {audioConcurrency != null && (
+                              <span
+                                className={
+                                  audioConcurrency === 0 ? 'text-amber-700' : 'text-gray-900'
+                                }
+                              >
+                                {t('table.rateLimitAudioConcurrencyValue', { audioConcurrency })}
+                              </span>
+                            )}
+                            {/* OV3-10：新维度未配置但已配 maxConcurrency → 网关按 maxConcurrency 回落 */}
+                            {maxConcurrency != null &&
+                              (imageConcurrency == null || audioConcurrency == null) && (
+                                <span className="text-xs text-amber-700">
+                                  {t('table.rateLimitConcurrencyFallback', { maxConcurrency })}
+                                </span>
+                              )}
                           </div>
                         );
                       })()}
@@ -1221,6 +1265,73 @@ export default function GatewayKeysPage() {
                     placeholder={t('placeholders.rateLimitMaxConcurrency')}
                   />
                 </div>
+                <div>
+                  <label
+                    htmlFor="edit-key-image-concurrency"
+                    className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+                  >
+                    <SignalIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                    {t('fields.rateLimitImageConcurrency')}
+                  </label>
+                  <input
+                    ref={editImageConcurrencyRef}
+                    id="edit-key-image-concurrency"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={editFormData.rateLimitImageConcurrency}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, rateLimitImageConcurrency: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder={t('placeholders.rateLimitImageConcurrency')}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-key-audio-concurrency"
+                    className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+                  >
+                    <SignalIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                    {t('fields.rateLimitAudioConcurrency')}
+                  </label>
+                  <input
+                    ref={editAudioConcurrencyRef}
+                    id="edit-key-audio-concurrency"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={editFormData.rateLimitAudioConcurrency}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, rateLimitAudioConcurrency: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder={t('placeholders.rateLimitAudioConcurrency')}
+                  />
+                </div>
+                {(() => {
+                  // OV3-10：新维度未填但 maxConcurrency 已填 → 网关按 maxConcurrency 回落，必须与「不限」区分。
+                  const fallback = concurrencyFallbackDimensions(editFormData);
+                  if (fallback.length === 0) return null;
+                  const maxConcurrency = editFormData.rateLimitMaxConcurrency.trim();
+                  return (
+                    <p className="text-xs leading-5 text-amber-700 sm:col-span-2">
+                      {fallback
+                        .map((dimension) =>
+                          dimension === 'imageConcurrency'
+                            ? t('help.rateLimitImageConcurrencyFallback', { maxConcurrency })
+                            : t('help.rateLimitAudioConcurrencyFallback', { maxConcurrency })
+                        )
+                        .join(' ')}
+                    </p>
+                  );
+                })()}
+                <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
+                  {t('help.rateLimitImageConcurrency')}
+                </p>
+                <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
+                  {t('help.rateLimitAudioConcurrency')}
+                </p>
                 <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
                   {t('help.rateLimitRpm')}
                 </p>

@@ -178,6 +178,7 @@ export async function chargeToolUsage(params: ChargeToolUsageParams): Promise<{ 
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		chargedFromBudget: split.fromBudget,
 		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.apiKeyId,

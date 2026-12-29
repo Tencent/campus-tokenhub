@@ -154,18 +154,26 @@ export function allocateGrantCharge(
  *
  * 每日赠送当天就过期，先吃；周期额度按月清零，排在永久赠送前面；
  * 永久赠送与共享钱包都不过期，放最后。这样可以避免「学校发的月度额度过期浪费」。
+ *
+ * `walletRemaining` 传入时对钱包做余额钳制：钱包是最后一池，没有下一池可回落，
+ * 不钳制就会把 `wallet_spent` 扣到超过 `wallet_granted`（永久额度显示为负）。
+ * 钳掉的部分记为 `uncollected`（平台不追缴），与 0027 迁移「超支不追缴」口径一致。
+ * 不传（`undefined`）保持旧行为，供尚未接入钱包快照的调用方使用。
  */
 export function splitChargeWithGrants(
 	cost: number,
 	dailyAllocated: number,
 	permanentAllocated: number,
-	periodRemaining: number | null
+	periodRemaining: number | null,
+	walletRemaining?: number
 ): {
 	fromGrant: number;
 	fromDailyGrant: number;
 	fromPermanentGrant: number;
 	fromBudget: number;
 	fromWallet: number;
+	/** 因钱包余额不足而未扣的部分；不传 `walletRemaining` 时恒为 0 */
+	uncollected: number;
 } {
 	const charged = roundGatewayMoney(cost);
 	if (charged <= 0) {
@@ -175,6 +183,7 @@ export function splitChargeWithGrants(
 			fromPermanentGrant: 0,
 			fromBudget: 0,
 			fromWallet: 0,
+			uncollected: 0,
 		};
 	}
 	const fromDailyGrant = Math.min(Math.max(0, roundGatewayMoney(dailyAllocated)), charged);
@@ -192,12 +201,18 @@ export function splitChargeWithGrants(
 	const fromPermanentGrant = Math.min(Math.max(0, roundGatewayMoney(permanentAllocated)), rest);
 	rest = roundGatewayMoney(rest - fromPermanentGrant);
 
+	// 钱包是最后一池：没有下一池可回落，必须按余额钳制，否则 wallet_spent 会超过 wallet_granted。
+	const walletCap =
+		walletRemaining === undefined ? rest : Math.max(0, roundGatewayMoney(walletRemaining));
+	const fromWallet = Math.min(rest, walletCap);
+
 	return {
 		fromGrant: roundGatewayMoney(fromDailyGrant + fromPermanentGrant),
 		fromDailyGrant,
 		fromPermanentGrant,
 		fromBudget,
-		fromWallet: rest,
+		fromWallet: roundGatewayMoney(fromWallet),
+		uncollected: roundGatewayMoney(rest - fromWallet),
 	};
 }
 
@@ -205,15 +220,26 @@ export function splitChargeWithGrants(
 export function splitChargeWithGrant(
 	cost: number,
 	grantAllocated: number,
-	periodRemaining: number | null
+	periodRemaining: number | null,
+	walletRemaining?: number
 ): { fromGrant: number; fromBudget: number; fromWallet: number } {
-	const split = splitChargeWithGrants(cost, grantAllocated, 0, periodRemaining);
+	const split = splitChargeWithGrants(cost, grantAllocated, 0, periodRemaining, walletRemaining);
 	return { fromGrant: split.fromGrant, fromBudget: split.fromBudget, fromWallet: split.fromWallet };
 }
 
-/** 从预算快照做四段拆分；无快照时余下部分整笔走周期（与旧路径一致）。 */
+/**
+ * 从预算快照做四段拆分；无快照时余下部分整笔走周期（与旧路径一致）。
+ *
+ * 快照带 `walletGranted` / `walletSpent` 时按钱包余额钳制（见 `splitChargeWithGrants`）；
+ * 两者都缺省时保持旧行为。
+ */
 export function splitChargeFromGrantSnapshot(
-	snapshot: { budgetMax: number | null; budgetSpent: number } | null,
+	snapshot: {
+		budgetMax: number | null;
+		budgetSpent: number;
+		walletGranted?: number;
+		walletSpent?: number;
+	} | null,
 	chargedCost: number,
 	dailyAllocated: number,
 	permanentAllocated: number = 0
@@ -223,12 +249,23 @@ export function splitChargeFromGrantSnapshot(
 	fromPermanentGrant: number;
 	fromBudget: number;
 	fromWallet: number;
+	uncollected: number;
 	afterPeriodSpent: number;
 } {
 	const periodRemaining = snapshot
 		? computePeriodRemaining(snapshot.budgetMax, snapshot.budgetSpent)
 		: null;
-	const split = splitChargeWithGrants(chargedCost, dailyAllocated, permanentAllocated, periodRemaining);
+	const walletRemaining =
+		snapshot && snapshot.walletGranted !== undefined && snapshot.walletSpent !== undefined
+			? roundGatewayMoney(snapshot.walletGranted) - roundGatewayMoney(snapshot.walletSpent)
+			: undefined;
+	const split = splitChargeWithGrants(
+		chargedCost,
+		dailyAllocated,
+		permanentAllocated,
+		periodRemaining,
+		walletRemaining
+	);
 	const beforeSpent = snapshot?.budgetSpent ?? 0;
 	return {
 		...split,

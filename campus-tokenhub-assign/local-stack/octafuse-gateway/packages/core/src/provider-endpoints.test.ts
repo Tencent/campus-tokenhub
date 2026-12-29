@@ -1,11 +1,12 @@
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { prepareGeminiUpstreamFetch, resolveGeminiUpstreamAuth } from './gemini-upstream-url';
+import { normalizeUpstreamProtocol } from './upstream-protocol';
 import {
 	listConfiguredCapabilities,
 	parseProviderEndpoints,
@@ -614,6 +615,112 @@ describe('embeddings capabilities', () => {
 					gemini: { endpoints: { 'models.embed': 'https://e.example/{model}:embedContent' } },
 				}),
 			/\{action\}/,
+		);
+	});
+});
+
+describe('tencent protocol endpoints', () => {
+	const TENCENT_SPEECH_URL = 'https://tokenhub.example/v1/wand/minimax-tts/sync_tts';
+
+	it('normalizes the tencent protocol literal', () => {
+		assert.equal(normalizeUpstreamProtocol('tencent'), 'tencent');
+		assert.equal(normalizeUpstreamProtocol(' Tencent '), 'tencent');
+	});
+
+	it('accepts an explicit tencent audio.speech template on write', () => {
+		const map = validateAndNormalizeProviderEndpoints({
+			tencent: { endpoints: { 'audio.speech': TENCENT_SPEECH_URL } },
+		});
+		assert.equal(map.tencent?.endpoints?.['audio.speech'], TENCENT_SPEECH_URL);
+	});
+
+	it('rejects capabilities other than audio.speech for tencent', () => {
+		assert.throws(
+			() =>
+				validateAndNormalizeProviderEndpoints({
+					tencent: { endpoints: { chat: 'https://tokenhub.example/v1/chat/completions' } },
+				}),
+			/unknown capability/,
+		);
+	});
+
+	it('rejects a tencent write that only configures base (missing audio.speech template)', () => {
+		assert.throws(
+			() =>
+				validateAndNormalizeProviderEndpoints({
+					tencent: { base: 'https://tokenhub.example/v1' },
+				}),
+			/tencent[\s\S]*audio\.speech/,
+		);
+	});
+
+	it('rejects a tencent write with neither base nor audio.speech template', () => {
+		assert.throws(
+			() => validateAndNormalizeProviderEndpoints({ tencent: {} }),
+			/tencent[\s\S]*audio\.speech/,
+		);
+	});
+
+	it('round-trips tencent endpoints through parse and serialize', () => {
+		const map = parseProviderEndpoints({
+			endpoints: JSON.stringify({
+				tencent: { endpoints: { 'audio.speech': TENCENT_SPEECH_URL } },
+			}),
+		});
+		assert.equal(map.tencent?.endpoints?.['audio.speech'], TENCENT_SPEECH_URL);
+		const serialized = serializeProviderEndpoints(map);
+		assert.ok(serialized);
+		const again = parseProviderEndpoints({ endpoints: serialized });
+		assert.equal(again.tencent?.endpoints?.['audio.speech'], TENCENT_SPEECH_URL);
+	});
+
+	it('resolves the explicit tencent audio.speech template', () => {
+		assert.equal(
+			resolveUpstreamEndpoint('tencent', 'audio.speech', {
+				tencent: { endpoints: { 'audio.speech': TENCENT_SPEECH_URL } },
+			}),
+			TENCENT_SPEECH_URL,
+		);
+	});
+
+	it('refuses to derive a tencent speech URL from base', () => {
+		assert.throws(
+			() =>
+				resolveUpstreamEndpoint(
+					'tencent',
+					'audio.speech',
+					{ tencent: { base: 'https://tokenhub.example/v1' } },
+					{ providerId: 'prov-tencent-1' },
+				),
+			(err: unknown) => {
+				const message = err instanceof Error ? err.message : String(err);
+				assert.match(message, /prov-tencent-1/);
+				assert.match(message, /tencent/);
+				assert.match(message, /audio\.speech/);
+				assert.doesNotMatch(message, /\/audio\/speech$/);
+				return true;
+			},
+		);
+	});
+
+	it('refuses to resolve a tencent speech URL when the protocol is not configured', () => {
+		assert.throws(
+			() => resolveUpstreamEndpoint('tencent', 'audio.speech', {}, { providerId: 'prov-tencent-2' }),
+			/prov-tencent-2[\s\S]*tencent[\s\S]*audio\.speech/,
+		);
+	});
+
+	it('lists tencent capabilities only from explicit templates', () => {
+		assert.deepEqual(
+			listConfiguredCapabilities({ tencent: { base: 'https://tokenhub.example/v1' } }, 'tencent'),
+			[],
+		);
+		assert.deepEqual(
+			listConfiguredCapabilities(
+				{ tencent: { endpoints: { 'audio.speech': TENCENT_SPEECH_URL } } },
+				'tencent'
+			),
+			['audio.speech'],
 		);
 	});
 });

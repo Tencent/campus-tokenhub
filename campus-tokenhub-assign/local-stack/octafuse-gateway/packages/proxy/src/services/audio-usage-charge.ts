@@ -67,6 +67,11 @@ export type AudioBillingParams = {
 	tokenUsage?: AudioTokenUsage | null;
 	/** TTS 最终扣费：上游真实 usage.characters；缺省则不计费 */
 	characters?: number | null;
+	/**
+	 * TTS 字符来源：driver 显式声明（`upstream` / `estimated`）。
+	 * 缺省时沿用既有口径（`durationSource === 'estimated'` 视为估算），既有 driver 行为不变。
+	 */
+	charactersSource?: 'upstream' | 'estimated';
 	/** 目录 `models.id`，用于查找用户 Charged 折扣 */
 	catalogModelId?: string;
 	/** `users.charged_cost_factors` JSON */
@@ -296,8 +301,11 @@ function buildAudioPerCharacterCosts(
 				billable_characters: billableCharacters,
 				price_per_character: pricePerCharacter,
 				minimum_characters: profile.audio.minimum_characters ?? 0,
-				// 实时 WebSocket 没有上游字符回执，字符数由网关按客户端发出的文本估算。
-				usage_source: billing.durationSource === 'estimated' ? 'estimated' : 'upstream',
+				// 字符来源优先读 driver 显式声明的 `charactersSource`；
+				// 未声明时沿用既有口径（实时 WebSocket 用 `durationSource === 'estimated'` 表示网关估算）。
+				usage_source:
+					billing.charactersSource ??
+					(billing.durationSource === 'estimated' ? 'estimated' : 'upstream'),
 				supplier: {
 					path: 'profile',
 					source: 'model_x_factor',
@@ -480,6 +488,8 @@ function resolveAudioCostsForProfile(
 	}
 
 	if (mode === 'per_character' && profile && profileHasAudioPerCharacterPricing(profile)) {
+		// 只有拿到非空字符才计费：driver 声明 `estimated` 时由语音路由按输入字符兜底；
+		// 未声明来源（或声明 `upstream`）而字符缺失时维持零成本 + 缺失审计，不做静默估算。
 		if (billing.characters == null) {
 			return zeroAudioCostBreakdown(billing, factors, 'audio_per_character', {
 				error: 'missing_upstream_character_usage',
@@ -501,6 +511,7 @@ export async function estimateAudioSpeechCosts(
 		| 'modelPricingProfileJson'
 		| 'requestStartedAtMs'
 		| 'characters'
+		| 'charactersSource'
 		| 'tokenUsage'
 		| 'catalogModelId'
 		| 'userChargedCostFactorsJson'
@@ -843,6 +854,7 @@ export async function recordAudioUsage(params: RecordAudioUsageParams): Promise<
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		chargedFromBudget: split.fromBudget,
 		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.apiKeyId,

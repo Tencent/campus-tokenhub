@@ -30,20 +30,49 @@ const bases = {
 	minimax: 'https://api.example.com/v1',
 	volcengine: 'https://api.example.com/api/v3',
 	elevenlabs: 'https://api.example.com/v1',
+	tencent: 'https://api.example.com',
 };
+
+/** 端点必须显式配置完整模板的协议（`base` 不派生任何能力）。 */
+const EXPLICIT_ONLY_PROTOCOLS = new Set<string>(
+	UPSTREAM_PROTOCOLS.filter((protocol) =>
+		PROVIDER_ENDPOINT_FIELDS[protocol].every((item) => item.explicitOnly === true)
+	)
+);
+
+/** explicitOnly 协议下 Base URL 不派生能力，因此建议值必须为 null。 */
+function expectsBaseUrlSuggestion(protocol: string): boolean {
+	return !EXPLICIT_ONLY_PROTOCOLS.has(protocol);
+}
 
 describe('provider endpoint field descriptions', () => {
 	for (const protocol of UPSTREAM_PROTOCOLS) {
 		it(`${protocol} lists exactly the capabilities enabled by Base URL`, () => {
 			const fields = PROVIDER_ENDPOINT_FIELDS[protocol];
+			const explicitOnly = EXPLICIT_ONLY_PROTOCOLS.has(protocol);
 			const capabilities = listConfiguredCapabilities(
-				{ [protocol]: { base: bases[protocol] } },
+				explicitOnly
+					? {
+							[protocol]: {
+								endpoints: Object.fromEntries(
+									fields.map((item) => [item.capability, 'https://explicit.test/x'])
+								),
+							},
+						}
+					: { [protocol]: { base: bases[protocol] } },
 				protocol
 			);
 			assert.deepEqual(
 				fields.map((item) => item.capability).sort(),
 				[...capabilities].sort()
 			);
+			// explicitOnly：Base URL 不派生任何能力（网关不做路径猜测）。
+			if (explicitOnly) {
+				assert.deepEqual(
+					listConfiguredCapabilities({ [protocol]: { base: bases[protocol] } }, protocol),
+					[]
+				);
+			}
 			assert.equal(
 				new Set(fields.map((item) => item.field)).size,
 				fields.length
@@ -51,6 +80,7 @@ describe('provider endpoint field descriptions', () => {
 		});
 
 		for (const item of PROVIDER_ENDPOINT_FIELDS[protocol]) {
+			if (item.explicitOnly) continue;
 			it(`${protocol} ${item.capability} displays the path actually used by the gateway`, () => {
 				const action =
 					item.capability === 'models.embed'
@@ -85,11 +115,12 @@ describe('provider endpoint field descriptions', () => {
 
 		it(`${protocol} fields still save to their original capability keys`, () => {
 			for (const item of PROVIDER_ENDPOINT_FIELDS[protocol]) {
-				const url =
-					(item.originRelative
-						? 'https://api.example.com'
-						: bases[protocol]
-					).replace('https:', item.websocket ? 'wss:' : 'https:') + item.path;
+				const url = item.explicitOnly
+					? 'https://explicit.test/tencent-tts'
+					: (item.originRelative
+							? 'https://api.example.com'
+							: bases[protocol]
+						).replace('https:', item.websocket ? 'wss:' : 'https:') + item.path;
 				const form = {
 					...EMPTY_PROVIDER_FORM,
 					[protocol]: { ...EMPTY_PROTOCOL_FORM, [item.field]: url },
@@ -141,7 +172,8 @@ describe('independent provider capability modes', () => {
 				selected.base,
 				capability
 			);
-			assert.ok(suggestion);
+			if (expectsBaseUrlSuggestion(protocol)) assert.ok(suggestion);
+			else assert.equal(suggestion, null);
 			assert.equal(selected[field], '');
 			assert.deepEqual(
 				formDataToEndpointsMap({
@@ -150,16 +182,19 @@ describe('independent provider capability modes', () => {
 				}),
 				{}
 			);
-			const accepted = { ...selected, [field]: suggestion };
+			const accepted = {
+				...selected,
+				[field]: suggestion ?? 'https://explicit.test/tencent-tts',
+			};
 			assert.deepEqual(
 				formDataToEndpointsMap({
 					...EMPTY_PROVIDER_FORM,
 					[protocol]: accepted,
 				}),
-				{ [protocol]: { endpoints: { [capability]: suggestion } } }
+				{ [protocol]: { endpoints: { [capability]: accepted[field] } } }
 			);
 			const all = switchProtocolEndpointMode(protocol, accepted, 'all');
-			assert.equal(all[field], suggestion);
+			assert.equal(all[field], accepted[field]);
 			assert.deepEqual(
 				formDataToEndpointsMap({ ...EMPTY_PROVIDER_FORM, [protocol]: all }),
 				{ [protocol]: { base: bases[protocol] } }
@@ -288,13 +323,18 @@ describe('independent provider capability modes', () => {
 
 describe('explicit Base URL suggestions', () => {
 	for (const protocol of UPSTREAM_PROTOCOLS) {
-		for (const { capability } of PROVIDER_ENDPOINT_FIELDS[protocol]) {
+		for (const { capability, explicitOnly } of PROVIDER_ENDPOINT_FIELDS[protocol]) {
 			it(`${protocol} ${capability} suggestion follows runtime resolution`, () => {
 				const suggestion = suggestProtocolEndpointUrl(
 					protocol,
 					bases[protocol],
 					capability
 				);
+				// explicitOnly：网关不做路径猜测，Base URL 不产生建议值。
+				if (explicitOnly) {
+					assert.equal(suggestion, null);
+					return;
+				}
 				assert.ok(suggestion);
 				const actions =
 					capability === 'models.embed'

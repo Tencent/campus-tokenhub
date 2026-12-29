@@ -9,7 +9,7 @@ import { sortProvidersByKindThenName } from '@/lib/provider-kind';
 import type { GatewayProvider } from '@/lib/types';
 import type { RouteListRow } from '../routes/types';
 import { deleteRoute } from '../routes/route-api';
-import { findInvalidCustomParamsBodyProtocol, formDataToCustomParamsMap, formDataToEndpointsMap } from './provider-utils';
+import { findInvalidCustomParamsBodyProtocol, findInvalidEndpointsError, formDataToCustomParamsMap, formDataToEndpointsMap } from './provider-utils';
 import type {
 	ProviderSyncApplyBody,
 	ProviderSyncApplyOutput,
@@ -32,6 +32,11 @@ export async function saveProvider(
 	editingProviderId: string | null,
 	{ updateApiKey = true }: { updateApiKey?: boolean } = {}
 ): Promise<{ success: true } | { success: false; message: string }> {
+	const invalidEndpointsError = findInvalidEndpointsError(formData);
+	if (invalidEndpointsError) {
+		return { success: false, message: invalidEndpointsError };
+	}
+
 	const invalidCustomParamsProtocol = findInvalidCustomParamsBodyProtocol(formData);
 	if (invalidCustomParamsProtocol) {
 		return {

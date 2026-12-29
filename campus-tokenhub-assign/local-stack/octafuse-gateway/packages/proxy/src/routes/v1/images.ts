@@ -46,6 +46,7 @@ import {
 	type ImageCostBreakdown,
 } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import {
 	applyOpenAiImageGenerationExtras,
 	countOpenAiGenerationReferenceImages,
@@ -840,7 +841,7 @@ imageRoutes.post('/generations', async (c) => {
 	const modelNameForLog = modelDisplayName(model, baseModelId);
 
 	if (!apiKeyHasBalance(apiKey)) {
-		return rejectImageRequest(c, 403, 'Budget exceeded', {
+		return rejectImageRequest(c, 403, budgetExceededMessageForKey(apiKey), {
 			operation: 'generations',
 			contentType,
 			contentLength,
@@ -904,7 +905,7 @@ imageRoutes.post('/generations', async (c) => {
 		precheckUsage ? { usage: precheckUsage } : undefined
 	);
 	if (!canAffordImageCost(apiKey.budgetMax, apiKey.budgetSpent, estimate.chargedCost, apiKey.walletGranted, apiKey.walletSpent)) {
-		return rejectImageRequest(c, 403, 'Budget exceeded', {
+		return rejectImageRequest(c, 403, budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }), {
 			operation: 'generations',
 			contentType,
 			contentLength,
@@ -1061,7 +1062,7 @@ imageRoutes.post('/edits', async (c) => {
 	const billingSize = openAiImageBillingSize(edit.size, edit.extra);
 
 	if (!apiKeyHasBalance(apiKey)) {
-		return rejectImageRequest(c, 403, 'Budget exceeded', {
+		return rejectImageRequest(c, 403, budgetExceededMessageForKey(apiKey), {
 			operation: 'edits',
 			contentType: c.req.header('content-type') ?? null,
 			contentLength: c.req.header('content-length') ?? null,
@@ -1091,7 +1092,7 @@ imageRoutes.post('/edits', async (c) => {
 		routes.map((route) => route.priceOverrideRaw)
 	);
 	if (!canAffordImageCost(apiKey.budgetMax, apiKey.budgetSpent, estimate.chargedCost, apiKey.walletGranted, apiKey.walletSpent)) {
-		return rejectImageRequest(c, 403, 'Budget exceeded', {
+		return rejectImageRequest(c, 403, budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }), {
 			operation: 'edits',
 			contentType: c.req.header('content-type') ?? null,
 			contentLength: c.req.header('content-length') ?? null,

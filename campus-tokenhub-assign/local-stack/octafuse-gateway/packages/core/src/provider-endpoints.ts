@@ -1,5 +1,5 @@
 /*
- * Modified by the campus-tokenhub project (Tencent), 2026-12-01.
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
  * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
  */
 
@@ -115,6 +115,15 @@ export const VOLCENGINE_ENDPOINT_CAPABILITIES = [
 	'images.generations.tasks',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
+/**
+ * 腾讯云 TokenHub 原生能力：只有文本转语音，且端点路径不规整
+ * （`/v1/wand/minimax-tts/sync_tts`、`/v1/tenlai/ttsproxy/text_to_voice`）。
+ * MUST 显式配置 `endpoints['audio.speech']` 模板，不做路径猜测。
+ */
+export const TENCENT_ENDPOINT_CAPABILITIES = [
+	'audio.speech',
+] as const satisfies readonly ProviderEndpointCapability[];
+
 const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpointCapability[]> = {
 	openai: OPENAI_ENDPOINT_CAPABILITIES,
 	anthropic: ANTHROPIC_ENDPOINT_CAPABILITIES,
@@ -123,6 +132,7 @@ const CAPABILITIES_BY_PROTOCOL: Record<UpstreamProtocol, readonly ProviderEndpoi
 	minimax: MINIMAX_ENDPOINT_CAPABILITIES,
 	volcengine: VOLCENGINE_ENDPOINT_CAPABILITIES,
 	elevenlabs: ELEVENLABS_ENDPOINT_CAPABILITIES,
+	tencent: TENCENT_ENDPOINT_CAPABILITIES,
 };
 
 /** Write-side whitelist: gemini accepts canonical + legacy keys. */
@@ -137,6 +147,7 @@ export const WRITABLE_CAPABILITIES_BY_PROTOCOL: Record<
 	minimax: MINIMAX_ENDPOINT_CAPABILITIES,
 	volcengine: VOLCENGINE_ENDPOINT_CAPABILITIES,
 	elevenlabs: ELEVENLABS_ENDPOINT_CAPABILITIES,
+	tencent: TENCENT_ENDPOINT_CAPABILITIES,
 };
 
 const ALL_CAPABILITIES = new Set<string>([
@@ -148,6 +159,7 @@ const ALL_CAPABILITIES = new Set<string>([
 	...MINIMAX_ENDPOINT_CAPABILITIES,
 	...VOLCENGINE_ENDPOINT_CAPABILITIES,
 	...ELEVENLABS_ENDPOINT_CAPABILITIES,
+	...TENCENT_ENDPOINT_CAPABILITIES,
 ]);
 
 /** 单协议配置：`base` 与/或按 capability 的完整 URL 模板。 */
@@ -407,6 +419,14 @@ export function validateAndNormalizeProviderEndpoints(raw: unknown): ProviderEnd
 			if (Object.keys(mapped).length > 0) endpoints = mapped;
 		}
 
+		// TokenHub 语音端点必须显式配置：写入期即拒绝缺 `audio.speech` 模板的配置，
+		// 不把错误推迟到每次调用的运行期解析（`resolveUpstreamEndpoint`）。
+		if (protocol === 'tencent' && !endpoints?.['audio.speech']) {
+			throw new Error(
+				'endpoints.tencent must configure an explicit "audio.speech" endpoint template (TokenHub 语音端点必须显式配置，不做路径猜测)'
+			);
+		}
+
 		if (!base && !endpoints) {
 			continue;
 		}
@@ -597,6 +617,17 @@ export function resolveUpstreamEndpoint(
 	}
 
 	const base = cfg?.base;
+	// TokenHub 语音端点必须显式配置：即使配了 `base` 也不派生 `{base}/audio/speech`
+	// （实测猜错路径会拿到 400 `invalid segment` / 404 这类误导性错误）。
+	if (protocol === 'tencent') {
+		const who =
+			options.providerId != null && options.providerId !== ''
+				? `provider_id=${JSON.stringify(options.providerId)}`
+				: 'provider';
+		throw new Error(
+			`${who}: no upstream endpoint for protocol "tencent" capability "${resolvedCapability}" (configure providers.endpoints.tencent.endpoints["audio.speech"]; TokenHub 语音端点必须显式配置，不做路径猜测)`
+		);
+	}
 	if (base) {
 		const root = trimSlash(base);
 		switch (resolvedCapability) {
@@ -723,7 +754,7 @@ export function providerSupportsUpstreamProtocol(
 
 /**
  * 列出某协议在配置下可用的 capability（与 {@link resolveUpstreamEndpoint} 语义一致）：
- * - 有 `base` → 该协议全部 canonical capability
+ * - 有 `base` → 该协议全部 canonical capability（`tencent` 除外：base 不派生任何能力）
  * - 无 `base`、仅有 overrides → 仅已配置的那些（gemini：任一 family/legacy 键 → models.generate）
  * - 未配置协议 → 空数组
  */
@@ -734,8 +765,9 @@ export function listConfiguredCapabilities(
 	const cfg = map[protocol];
 	if (!cfg) return [];
 	const all = CAPABILITIES_BY_PROTOCOL[protocol];
-	if (cfg.base) return [...all];
 	const endpoints = cfg.endpoints;
+	// TokenHub 语音端点必须显式配置：`base` 不足以让任何 capability 可用。
+	if (cfg.base && protocol !== 'tencent') return [...all];
 	if (!endpoints) return [];
 	if (protocol === 'gemini') {
 		const hasGenerate =

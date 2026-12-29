@@ -140,6 +140,8 @@ export type ProviderFormData = {
 	minimax: ProtocolEndpointForm;
 	volcengine: ProtocolEndpointForm;
 	elevenlabs: ProtocolEndpointForm;
+	/** 腾讯云 TokenHub 原生语音；端点必须显式配置 `audio.speech` 模板。 */
+	tencent: ProtocolEndpointForm;
 	/** 按上游协议分组的默认 `custom_params` 表单状态；缺失的协议键 = 未配置。 */
 	customParams: Partial<Record<UpstreamProtocol, ProtocolCustomParamsForm>>;
 	note: string;
@@ -192,6 +194,7 @@ export const EMPTY_PROVIDER_FORM: ProviderFormData = {
 	minimax: { ...EMPTY_PROTOCOL_FORM },
 	volcengine: { ...EMPTY_PROTOCOL_FORM },
 	elevenlabs: { ...EMPTY_PROTOCOL_FORM },
+	tencent: { ...EMPTY_PROTOCOL_FORM },
 	customParams: {},
 	note: '',
 };
@@ -212,7 +215,8 @@ export type ProviderListFilter =
 	| 'dashscope'
 	| 'minimax'
 	| 'volcengine'
-	| 'elevenlabs';
+	| 'elevenlabs'
+	| 'tencent';
 
 export const PROVIDER_PROTOCOL_FILTERS: readonly ProviderListFilter[] = [
 	'openai',
@@ -222,6 +226,7 @@ export const PROVIDER_PROTOCOL_FILTERS: readonly ProviderListFilter[] = [
 	'minimax',
 	'volcengine',
 	'elevenlabs',
+	'tencent',
 ];
 
 export const DEFAULT_PROVIDER_LIST_FILTER: ProviderListFilter = 'all';
@@ -240,6 +245,7 @@ export const PROVIDER_LIST_FILTERS: readonly ProviderListFilter[] = [
 	'minimax',
 	'volcengine',
 	'elevenlabs',
+	'tencent',
 ] as const;
 
 export function parseProviderListFilterParam(

@@ -14,6 +14,8 @@ import { GatewayErrorCode } from '../services/gateway-error-codes';
 import { clientIpFromHeaders, ipRestrictedMessage, isIpAllowed, loadIpAllowlist } from '../services/ip-allowlist';
 import { sumActiveGrantRemaining } from '../services/model-grant-charge';
 import { gatewayErrorJson } from '../services/gateway-error-response';
+import { budgetExceededMessage } from '../services/budget-exceeded-message';
+import { createConcurrencyReleaser } from '../services/concurrency-release';
 import type { ApiKeyRateLimit } from '@octafuse/core';
 import { isRealtimeUpgradePath, parseDashScopeRealtimeAuthProtocol } from '@octafuse/core/realtime-protocol';
 import {
@@ -21,12 +23,18 @@ import {
 	consumeRateLimitLayers,
 	isOAuthAccessTokenValue,
 	hasPositiveTotalBalance,
+	keyAudioConcurrencySubject,
+	keyImageConcurrencySubject,
 	keyRateLimitSubject,
+	rateLimitAudioConcurrencyOf,
 	rateLimitConcurrencyOf,
+	rateLimitImageConcurrencyOf,
 	rateLimitRpmOf,
-	releaseConcurrencyLayers,
 	resolveIngressHost,
+	userAudioConcurrencySubject,
+	userImageConcurrencySubject,
 	userRateLimitSubject,
+	type ConcurrencyLayer,
 } from '@octafuse/core';
 
 /** 与 `authenticateApiKey` 结果一致，供 `/v1/*` 处理器使用。 */
@@ -171,6 +179,99 @@ export function isToolPriceCheckedRoute(method: string, path: string): boolean {
 }
 
 /**
+ * 并发类别：图片 / 语音各自独立一维，其余（对话等）沿用 `maxConcurrency`。
+ *
+ * 判定用**精确路径白名单**，与预算闸门的 `isImagesRoute` / `isAudioRoute`（后缀匹配）是两个独立函数：
+ * 原生图片 / 音频透传入口（如 `/volcengine/api/v3/images/generations`）一律归 `default`，
+ * 避免后缀相同的透传入口被误判进图片维度。
+ */
+export type ConcurrencyCategory = 'default' | 'image' | 'audio';
+
+const IMAGE_CONCURRENCY_PATHS: ReadonlySet<string> = new Set([
+  '/v1/images/generations',
+  '/v1/images/edits',
+]);
+const AUDIO_CONCURRENCY_PATHS: ReadonlySet<string> = new Set([
+  '/v1/audio/speech',
+  '/v1/audio/transcriptions',
+]);
+
+export function resolveConcurrencyCategory(method: string, path: string): ConcurrencyCategory {
+  if (method !== 'POST') return 'default';
+  if (IMAGE_CONCURRENCY_PATHS.has(path)) return 'image';
+  if (AUDIO_CONCURRENCY_PATHS.has(path)) return 'audio';
+  return 'default';
+}
+
+/** 已记过回落日志的 subject；每个 subject 只记一条，避免逐请求刷日志。 */
+const loggedConcurrencyFallbackSubjects = new Set<string>();
+
+export function resetConcurrencyFallbackLogForTests(): void {
+  loggedConcurrencyFallbackSubjects.clear();
+}
+
+function logConcurrencyFallbackOnce(subject: string, limit: number): void {
+  if (loggedConcurrencyFallbackSubjects.has(subject)) return;
+  loggedConcurrencyFallbackSubjects.add(subject);
+  console.warn(
+    `[Gateway RateLimit] concurrency fallback to maxConcurrency subject=${subject} limit=${limit}`
+  );
+}
+
+/**
+ * 按类别取上限：新维度显式配置则只用它（不与 `maxConcurrency` 叠加，`0` 是有效值不回落）；
+ * 新维度未配置但已配 `maxConcurrency` 时按其回落——**subject 仍是新维度自己的**，
+ * 只换上限，因此回落不会与对话共享在途计数。
+ */
+function resolveCategoryConcurrencyLimit(
+  category: ConcurrencyCategory,
+  limit: ApiKeyRateLimit | null,
+  subject: string
+): number | null {
+  if (category === 'default') return rateLimitConcurrencyOf(limit);
+  const own = category === 'image' ? rateLimitImageConcurrencyOf(limit) : rateLimitAudioConcurrencyOf(limit);
+  if (own != null) return own;
+  const fallback = rateLimitConcurrencyOf(limit);
+  if (fallback == null) return null;
+  logConcurrencyFallbackOnce(subject, fallback);
+  return fallback;
+}
+
+/** 按请求类别组装并发层（Key 层 → User 层）；回落逻辑集中在这里。 */
+export function buildConcurrencyLayers(params: {
+  method: string;
+  path: string;
+  keyId: string;
+  userId: string;
+  keyRateLimit: ApiKeyRateLimit | null;
+  userRateLimit: ApiKeyRateLimit | null;
+}): ConcurrencyLayer[] {
+  const category = resolveConcurrencyCategory(params.method, params.path);
+  const keySubject =
+    category === 'image'
+      ? keyImageConcurrencySubject(params.keyId)
+      : category === 'audio'
+        ? keyAudioConcurrencySubject(params.keyId)
+        : keyRateLimitSubject(params.keyId);
+  const userSubject =
+    category === 'image'
+      ? userImageConcurrencySubject(params.userId)
+      : category === 'audio'
+        ? userAudioConcurrencySubject(params.userId)
+        : userRateLimitSubject(params.userId);
+  return [
+    {
+      subject: keySubject,
+      maxConcurrency: resolveCategoryConcurrencyLimit(category, params.keyRateLimit, keySubject),
+    },
+    {
+      subject: userSubject,
+      maxConcurrency: resolveCategoryConcurrencyLimit(category, params.userRateLimit, userSubject),
+    },
+  ];
+}
+
+/**
  * 校验 API Key 并注入上下文；未授权返回 401，超额预算返回 403（部分路由豁免，见内联注释）。
  *
  * 这里只做 **RPM**：`requireApiKey` 挂在所有 `/v1/*` 入口上，而 TPM 只对具备统一 token 语义的
@@ -264,11 +365,20 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
       });
     }
 
-    // 并发闸门：进入即占用、响应结束释放。不配 maxConcurrency 时 acquired 为空，等于不生效
-    const concurrency = await acquireConcurrencyLayers([
-      { subject: keyRateLimitSubject(authResult.keyId), maxConcurrency: rateLimitConcurrencyOf(authResult.rateLimit) },
-      { subject: userRateLimitSubject(authResult.userId), maxConcurrency: rateLimitConcurrencyOf(authResult.userRateLimit) },
-    ]);
+    // 并发闸门：进入即占用、响应结束释放；语音路由可接管释放责任（正文结束后才释放，见 5.3）。
+    // 按请求类别选维度：图片 `imageConcurrency`（`ki:` / `ui:`）、语音 `audioConcurrency`（`ka:` / `ua:`）、
+    // 其余 `maxConcurrency`（`k:` / `u:`）；三者互不叠加，新维度未配置时按 `maxConcurrency` 回落
+    // （沿用新维度自己的 subject，只换上限）。未配置任何并发维度时 acquired 为空，等于不生效。
+    const concurrency = await acquireConcurrencyLayers(
+      buildConcurrencyLayers({
+        method: c.req.method,
+        path: c.req.path,
+        keyId: authResult.keyId,
+        userId: authResult.userId,
+        keyRateLimit: authResult.rateLimit,
+        userRateLimit: authResult.userRateLimit,
+      })
+    );
     if (concurrency.exceeded) {
       console.warn(
         `[Gateway RateLimit] concurrency exceeded subject=${concurrency.hit?.subject ?? '-'} inFlight=${concurrency.hit?.used ?? '-'} limit=${concurrency.hit?.limit ?? '-'} keyId=${authResult.keyId} userId=${authResult.userId}`
@@ -283,6 +393,9 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         },
       });
     }
+    // 释放统一走一次性令牌：中间件兜底与路由接管共用同一个令牌，重复释放只释放本次占用的名额。
+    const concurrencyReleaser = createConcurrencyReleaser(concurrency.acquired);
+    c.set('concurrencyReleaser', concurrencyReleaser);
     try {
       // Budget check for chat / images / audio is done in route after resolving model (and pre-estimate)
       const isChatRoute = c.req.method === 'POST' && c.req.path.endsWith('/chat/completions');
@@ -309,7 +422,14 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
         return gatewayErrorJson(c, {
           status: 403,
           code: GatewayErrorCode.budgetExceeded,
-          message: 'Budget exceeded',
+          message: budgetExceededMessage({
+            budgetMax: authResult.budgetMax,
+            budgetSpent: authResult.budgetSpent,
+            walletGranted: authResult.walletGranted,
+            walletSpent: authResult.walletSpent,
+            grantRemaining,
+            budgetPeriod: authResult.budgetPeriod,
+          }),
         });
       }
 
@@ -334,7 +454,8 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
       });
       await next();
     } finally {
-      await releaseConcurrencyLayers(concurrency.acquired);
+      // 语音名额由语音路由接管、正文结束后才释放；未接管（含接管前抛异常 / 提前 return）在此兜底释放。
+      if (!concurrencyReleaser.isTakenOver()) await concurrencyReleaser.release();
     }
   } else {
     // `GET /v1/models`（列表）与 `GET /v1/me`（自身状态）刻意跳过限流与预算校验，

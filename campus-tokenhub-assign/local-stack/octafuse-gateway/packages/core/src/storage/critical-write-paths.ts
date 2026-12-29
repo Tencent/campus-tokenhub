@@ -141,6 +141,14 @@ export async function insertRequestUsageAndChargeTx(
 		/** 本次从永久池扣掉的部分；缺省 0（整笔走周期） */
 		chargedFromWallet?: number;
 		/**
+		 * 本次从周期池扣掉的部分。
+		 *
+		 * 缺省按 `chargedCost - chargedFromWallet` 反推（旧行为）。钱包按余额钳制后，
+		 * 未扣部分不能再落到周期池（否则 `budget_spent` 会超过 `budget_max`），
+		 * 所以调用方必须显式传拆分结果里的 `fromBudget`。
+		 */
+		chargedFromBudget?: number;
+		/**
 		 * 本次计划从「按模型每日赠送池」扣掉的部分，按顺序逐笔条件扣减。
 		 * 只有 Postgres 驱动会真正扣；其余驱动在下方统一并入永久池，保证总额不变。
 		 */

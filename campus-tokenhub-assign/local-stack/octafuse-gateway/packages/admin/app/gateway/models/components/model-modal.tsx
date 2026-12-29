@@ -47,6 +47,7 @@ import { RelatedRoutesPanel } from '@/components/related-routes-panel';
 import { useModelRoutes } from '../use-model-routes';
 import { ModelPricingPanel } from './model-pricing-panel';
 import { ModelPricingJsonPreview } from './model-pricing-json-preview';
+import { ReasoningLevelsPanel } from './reasoning-levels-panel';
 
 export type ModelModalProps = {
 	open: boolean;
@@ -661,6 +662,15 @@ export function ModelModal(props: ModelModalProps) {
 													))}
 												</div>
 											</div>
+										</section>
+										<section className={styles.section}>
+											<ReasoningLevelsPanel
+												metadata={formData.metadata}
+												onMetadataChange={(metadata) =>
+													onFormChange({ ...formData, metadata })
+												}
+												disabled={busy}
+											/>
 										</section>
 										<section className={styles.section}>
 											<label

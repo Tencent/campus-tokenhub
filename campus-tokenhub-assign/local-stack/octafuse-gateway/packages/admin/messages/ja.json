@@ -542,6 +542,7 @@
 		"minimax": "MiniMax",
 		"volcengine": "Volcengine",
 		"elevenlabs": "ElevenLabs",
+		"tencent": "Tencent Cloud TokenHub",
 		"protocolUnknown": "プロトコル：{protocol}",
 		"endpointCopyTitle": "{label} — {url}（クリックしてコピー）"
 	},
@@ -704,6 +705,7 @@
 			"dashscopeOptional": "DashScope",
 			"minimaxOptional": "MiniMax",
 			"volcengineOptional": "Volcengine",
+			"tencentOptional": "Tencent Cloud TokenHub",
 			"elevenlabsOptional": "ElevenLabs",
 			"baseUrl": "Base URL",
 			"openaiPlaceholder": "https://api.openai.com/v1",
@@ -718,6 +720,8 @@
 			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
+			"tencentPlaceholder": "https://api.tencentcloudapi.com（参考用。音声エンドポイントは個別に設定）",
+			"tencentHint": "TokenHub の音声エンドポイントはパスが不規則です。「一部機能」で audio.speech の完全な URL を明示的に設定してください。Base URL からは何も派生しません。",
 			"elevenlabsHint": "WebSocket は Base URL のパス接頭辞を維持し、自動で ws(s) に切り替わります。",
 			"dashscopePlaceholder": "https://dashscope.aliyuncs.com/api/v1",
 			"dashscopeHint": "WebSocket は同じホストの /api-ws/v1/... を使用し、自動で ws(s) に切り替わります。",
@@ -787,6 +791,7 @@
 				"autoCapabilityHint": "一致したリクエスト機能に応じて上流エンドポイントを選択します。元の識別子は * です。"
 			},
 			"baseUrlHint": "Base URL + 標準パスですべての機能を有効化。",
+			"explicitEndpointRequired": "完全な URL が必要",
 			"endpointUrlPlaceholder": "完全なエンドポイント URL",
 			"endpointCapabilities": {
 				"chat": "ストリーミング対応のチャット補完。",
@@ -815,6 +820,7 @@
 				"scribeTranscription": "Scribe の音声ファイル文字起こし。",
 				"voiceSpeech": "音声合成。voice_id で音色を指定。",
 				"realtimeTranscription": "WebSocket によるリアルタイム音声認識。",
+				"tencentSpeech": "TokenHub ネイティブ音声合成エンドポイント（MiniMax / Tenlai でパスが異なる）。完全な URL テンプレートが必要です。",
 				"realtimeSpeech": "WebSocket によるリアルタイム音声合成。",
 				"geminiStream": "ストリーミングコンテンツ生成",
 				"imageGenerationTasks": "非同期画像生成タスクの状態と結果を取得します。"
@@ -850,6 +856,7 @@
 				"scribeTranscription": "Scribe 文字起こし",
 				"voiceSpeech": "音声合成",
 				"realtimeTranscription": "リアルタイム認識",
+				"tencentSpeech": "TokenHub 音声合成",
 				"realtimeSpeech": "リアルタイム音声合成",
 				"geminiStream": "ストリーミング生成",
 				"imageGenerationTasks": "画像タスク照会"
@@ -1835,6 +1842,28 @@
 						"枚数課金です。ジョブが返した画像枚数 × カタログの 1 枚単価で計算します。",
 						"タスク照会 URL はプロバイダーのエンドポイント「画像タスク照会」テンプレートから取得します（既定は /images/generations/tasks/{task_id}）。Tencent Wand のパスは不規則なので、エンドポイント側で上書きしてください。"
 					]
+				},
+				"tencent-tts-minimax": {
+					"purpose": "OpenAI SDK で POST /v1/audio/speech を呼び出すと、ゲートウェイが騰訊云 TokenHub ネイティブの同期音声合成に変換します。上流はインラインの hex 音声を返します。サプライヤーのモデル名には minimax-speech-02-hd、minimax-speech-2.8-turbo などを指定します。",
+					"mapping": [
+						"エンドポイントは明示的な設定が必要です：サプライヤーのエンドポイントで tencent プロトコルの audio.speech の完全な URL テンプレートを指定してください。Base URL は能力を派生しません。",
+						"voice は voice_setting.voice_id、speed は voice_setting.speed に対応します。上流の速度範囲は OpenAI と異なるため、0.5–2 以外の値は破棄されます。",
+						"response_format は audio_setting.format に対応します。aac はサポートされません。",
+						"instructions は上流でサポートされず破棄されます。",
+						"上流は同期的にインライン hex 音声を返し、ゲートウェイがデコードしてバイナリで返します。text、output_format、audio_setting.format、stream、stream_options はゲートウェイが制御し、クライアントは上書きできません。",
+						"文字数課金：上流の usage.chars / extra_info.usage_characters を優先し、無ければ入力長から推定します。"
+					]
+				},
+				"tencent-tts-tenlai": {
+					"purpose": "OpenAI SDK で POST /v1/audio/speech を呼び出すと、ゲートウェイが騰訊云 TokenHub Tenlai 音声合成に変換します。上流は音声 URL を返し、ゲートウェイが取得してバイナリで返します。サプライヤーのモデル名には tenlai-tts-v1.0 を指定します。",
+					"mapping": [
+						"エンドポイントは明示的な設定が必要です：サプライヤーのエンドポイントで tencent プロトコルの audio.speech の完全な URL テンプレートを指定してください。Base URL は能力を派生しません。",
+						"voice は voice_id、speed は speed に対応します。response_format は output_format に対応し、mp3 と pcm のみサポートします。それ以外の形式はゲートウェイが 400 を返し、暗黙のダウングレードはしません。",
+						"1 回のテキストは 100 文字までです。超過した場合はゲートウェイが 400 を返し、上流にはリクエストしません。",
+						"上流は音声 URL を返します：ゲートウェイが https で取得（最大 3 ホップ、ループバック / プライベート / リンクローカル / クラウドメタデータのアドレスを拒否、content-type は音声必須）してバイナリで返します。取得失敗時に部分的な音声は返しません。",
+						"instructions、aac と flac の出力、OpenAI の速度範囲は上流でサポートされず破棄されます。",
+						"文字数課金：上流の usage.chars / extra_info.usage_characters を優先し、無ければ入力長から推定します。"
+					]
 				}
 			},
 			"guide": {
@@ -2719,7 +2748,9 @@
 			"created": "作成日時",
 			"updated": "更新日時",
 			"group": "グループ",
-			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行"
+			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} 画像同時実行",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} 音声同時実行"
 		},
 		"fields": {
 			"email": "メールアドレス",
@@ -2743,6 +2774,8 @@
 			"rateLimitRpm": "レート制限（RPM）",
 			"rateLimitTpm": "制限（TPM）",
 			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）",
+			"rateLimitImageConcurrency": "レート制限（画像同時実行数）",
+			"rateLimitAudioConcurrency": "レート制限（音声同時実行数）",
 			"username": "ローカルアカウント",
 			"initialPassword": "初期パスワード",
 			"departmentPath": "部門パス（例：工学部/ソフトウェア）"
@@ -2750,7 +2783,9 @@
 		"placeholders": {
 			"rateLimitRpm": "空欄 = 無制限",
 			"rateLimitTpm": "空欄は無制限",
-			"rateLimitMaxConcurrency": "空欄は無制限"
+			"rateLimitMaxConcurrency": "空欄は無制限",
+			"rateLimitImageConcurrency": "空欄は無制限",
+			"rateLimitAudioConcurrency": "空欄は無制限"
 		},
 		"help": {
 			"createUser": "メールアドレスでユーザーを作成できます。利用枠、メタデータ、外部 ID は任意です。",
@@ -2770,7 +2805,13 @@
 			"rateLimitTpmInvalid": "制限は 0 以上の整数で入力してください。空欄は無制限です",
 			"chargedCostFactors": "ユーザー別倍率は実効ルート請求倍率とグローバル設定（乗算または小さい方）で合成され、原価額には影響しません。照合順はルートグループ、*、モデル全体の数値です。未設定はルート請求を使用し、0 は無料です。LLM・画像・音声に適用し、Agent Tools は対象外です。",
 			"rateLimitMaxConcurrency": "このユーザーのすべてのキー合計で同時に処理できるリクエスト数の上限（受付時に枠を確保し、応答終了時に解放）。空欄は無制限、0 はすべて拒否。",
-			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。"
+			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitImageConcurrency": "このユーザーの全キー合計で同時に処理できる画像リクエスト数の上限（/v1/images/generations と /v1/images/edits）。空欄は無制限、0 は画像リクエストをすべて拒否します。最大同時実行数とは重複しません。",
+			"rateLimitAudioConcurrency": "このユーザーの全キー合計で同時に処理できる音声リクエスト数の上限（/v1/audio/speech と /v1/audio/transcriptions）。空欄は無制限、0 は音声リクエストをすべて拒否します。最大同時実行数とは重複しません。",
+			"rateLimitImageConcurrencyInvalid": "画像同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitAudioConcurrencyInvalid": "音声同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitImageConcurrencyFallback": "画像同時実行数が空欄です：ゲートウェイは最大同時実行数 {maxConcurrency} にフォールバックします（無制限ではありません）。",
+			"rateLimitAudioConcurrencyFallback": "音声同時実行数が空欄です：ゲートウェイは最大同時実行数 {maxConcurrency} にフォールバックします（無制限ではありません）。"
 		},
 		"chargedCostFactors": {
 			"none": "Charged cost factors は未設定です。",
@@ -3186,7 +3227,10 @@
 			"apiKeyMetadata": "メタデータ",
 			"created": "作成日時",
 			"links": "リンク",
-			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行"
+			"rateLimitConcurrencyValue": "{maxConcurrency} 同時実行",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} 画像同時実行",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} 音声同時実行",
+			"rateLimitConcurrencyFallback": "画像 / 音声の同時実行数が未設定のため、{maxConcurrency} 同時実行にフォールバックします"
 		},
 		"create": {
 			"attachLegend": "Key の関連付け方法",
@@ -3220,7 +3264,9 @@
 			"lastUsedNever": "未使用",
 			"rateLimitRpm": "レート制限（RPM）",
 			"rateLimitTpm": "制限（TPM）",
-			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）"
+			"rateLimitMaxConcurrency": "レート制限（最大同時実行数）",
+			"rateLimitImageConcurrency": "レート制限（画像同時実行数）",
+			"rateLimitAudioConcurrency": "レート制限（音声同時実行数）"
 		},
 		"placeholders": {
 			"userId": "例：ユーザーページの UUID",
@@ -3232,7 +3278,9 @@
 			"optionalLabel": "任意のラベル",
 			"rateLimitRpm": "空欄 = 無制限",
 			"rateLimitTpm": "空欄は無制限",
-			"rateLimitMaxConcurrency": "空欄は無制限"
+			"rateLimitMaxConcurrency": "空欄は無制限",
+			"rateLimitImageConcurrency": "空欄は無制限",
+			"rateLimitAudioConcurrency": "空欄は無制限"
 		},
 		"help": {
 			"userEmail": "照合または作成に必要です。外部 ID の組み合わせがすでに存在する場合、保存済みのメールアドレスは上書きされません。",
@@ -3243,7 +3291,13 @@
 			"rateLimitRpmInvalid": "レート制限は 0 以上の整数か、無制限の場合は空欄にしてください。",
 			"rateLimitTpmInvalid": "制限は 0 以上の整数で入力してください。空欄は無制限です",
 			"rateLimitMaxConcurrency": "このキーで同時に処理できるリクエスト数の上限（受付時に枠を確保し、応答終了時に解放）。空欄は無制限、0 はすべて拒否。ストリーミング応答は終了前に枠を解放するため、実際の同時実行数は過小評価される場合があります。",
-			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。"
+			"rateLimitMaxConcurrencyInvalid": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitImageConcurrency": "このキーで同時に処理できる画像リクエスト数の上限（/v1/images/generations と /v1/images/edits）。空欄は無制限、0 は画像リクエストをすべて拒否します。最大同時実行数とは重複しません。",
+			"rateLimitAudioConcurrency": "このキーで同時に処理できる音声リクエスト数の上限（/v1/audio/speech と /v1/audio/transcriptions）。空欄は無制限、0 は音声リクエストをすべて拒否します。最大同時実行数とは重複しません。",
+			"rateLimitImageConcurrencyInvalid": "画像同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitAudioConcurrencyInvalid": "音声同時実行数は 0 以上の整数で指定してください。空欄は無制限です。",
+			"rateLimitImageConcurrencyFallback": "画像同時実行数が空欄です：ゲートウェイは最大同時実行数 {maxConcurrency} にフォールバックします（無制限ではありません）。",
+			"rateLimitAudioConcurrencyFallback": "音声同時実行数が空欄です：ゲートウェイは最大同時実行数 {maxConcurrency} にフォールバックします（無制限ではありません）。"
 		},
 		"links": {
 			"requestLogsForKey": "この Key のリクエストログ →",
@@ -3291,7 +3345,9 @@
 			"metadata": "有効な JSON を入力してください",
 			"rpm": "限流は 0 以上の整数で入力してください。空欄は無制限です",
 			"tpm": "制限は 0 以上の整数で入力してください。空欄は無制限です",
-			"maxConcurrency": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です"
+			"maxConcurrency": "最大同時実行数は 0 以上の整数で指定してください。空欄は無制限です",
+			"imageConcurrency": "画像同時実行数は 0 以上の整数で指定してください。空欄は無制限です",
+			"audioConcurrency": "音声同時実行数は 0 以上の整数で指定してください。空欄は無制限です"
 		}
 	},
 	"requestLogs": {

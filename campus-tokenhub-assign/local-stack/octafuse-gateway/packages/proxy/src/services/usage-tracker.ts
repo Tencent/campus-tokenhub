@@ -337,6 +337,7 @@ export async function recordUsage(
 		beforeSpent,
 		chargedCost,
 		chargedFromWallet: split.fromWallet,
+		chargedFromBudget: split.fromBudget,
 		grantAllocations: capGrantAllocations(grantPlan.allocations, split.fromDailyGrant, split.fromPermanentGrant),
 		audit: {
 			apiKeyId: params.api_key_id,

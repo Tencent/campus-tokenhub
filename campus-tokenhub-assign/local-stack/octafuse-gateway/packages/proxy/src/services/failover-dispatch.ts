@@ -6,7 +6,16 @@
 /**
  * 上游调度与故障转移：
  * - 可选 Provider sticky（跨 Tier 优先）→ priority 硬序 + 层内 route strategy 编排尝试序列。
- * - 失败按类别进入 provider 熔断（`provider-circuit-breaker`：429 无头 5s→60s 梯度；普通 5xx 连续 3 次后 10s；524/fetch 不跨请求熔断）。
+ * - 失败按类别进入熔断（`provider-circuit-breaker` 双键：429 无头 5s→60s 梯度写**模型键**；普通 5xx 连续 3 次后 10s 与
+ *   401/403/未标明模型未开通的 402 写**供应商键**；524/fetch 不跨请求熔断）。
+ * - 读点一律取 max(供应商键剩余, 模型键剩余)；`modelKey` 统一取 `route.providerModelName`。
+ * - `meta.failureScope === 'model'`（driver 标记的「模型未开通」类错误码）：覆写 `alertOnKeySwitch = false`、
+ *   只写模型键、告警事件带 `reason: 'model_not_enabled'`。
+ * - `meta.gatewayOriginated === true`（网关自造失败）：不写任何熔断键、不计入供应商键 5xx 计数、不产生告警事件、不重试。
+ * - 可选退避重试（`options.retry`，仅图片 / 语音入口传入）：单候选内最多 2 次、15s 总预算，次数与预算**跨候选共享**；
+ *   先重试、耗尽后才写一次熔断；每次重试发起前按「读 = max(两键)」复查熔断，已熔断则放弃剩余重试并直接返回最后一次
+ *   上游错误（不额外写熔断、不再打上游）。重试次数审计沿用既有 `upstream_attempt_count`（每次重试新建 timing attempt），
+ *   不新增平行字段。失败响应体在确认「不会再产生新的上游调用」之前 MUST NOT cancel，最终返回的失败响应保留完整正文。
  * - 全部候选因熔断不可用时返回 429 + Retry-After（而非 502）。
  * - 循环内复查：本次请求内刚被熔断的 provider（同 providerId 多 target）不再打。
  */
@@ -25,6 +34,12 @@ import {
 	markProviderSuccess,
 	parseRetryAfterMs,
 } from './provider-circuit-breaker';
+import {
+	planRetryBackoff,
+	waitRetryDelay,
+	type RetryBudgetState,
+	type SleepFn,
+} from './retry-backoff';
 import type { GatewayCircuitAlertEvent } from './circuit-alert-types';
 import {
 	classifyUpstreamFetchFailure,
@@ -93,6 +108,14 @@ export type ProxyDispatchMeta = {
 	audioTokenUsage?: import('@octafuse/core').AudioTokenUsage | null;
 	/** 客户端额外字段命中受保护路径后被改回的点路径。 */
 	restoredUpstreamPaths?: string[];
+	/** 仅 TokenHub TTS：上游失败的作用域（`model` = 该模型未开通 / 不可用，不计入供应商级故障）。 */
+	failureScope?: 'model';
+	/** 仅 TokenHub TTS：字符用量来源（上游真实 usage / 网关按输入估算）。 */
+	audioCharactersSource?: 'upstream' | 'estimated';
+	/** 仅 TokenHub TTS：本次尝试是否已向客户端产出音频字节（已产出则不重试）。 */
+	audioEmitted?: boolean;
+	/** 仅 TokenHub TTS：失败由网关自造（守卫拒绝 / 非音频 / 解码失败等），不重试、不写熔断。 */
+	gatewayOriginated?: boolean;
 };
 
 /** Images abort 的 504 不得换 provider / 换路由（避免客户端取消或超时后二次打 OpenAI）。 */
@@ -149,6 +172,15 @@ export type FailoverDispatchOptions = {
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
+	/**
+	 * 退避重试配置（仅图片 / 语音入口传入；不传则行为与现状完全一致）。
+	 * `sleep` / `now` / `random` 可注入，单测不真等。
+	 */
+	retry?: {
+		sleep?: SleepFn;
+		now?: () => number;
+		random?: () => number;
+	};
 };
 
 /** failover 循环传给 driver 的本次尝试上下文。 */
@@ -248,6 +280,18 @@ async function readResponsePrefix(response: Response, maxChars: number, timeoutM
 	}
 }
 
+/**
+ * 取消一个**确认不会再被使用**的失败响应体（OV3-3）。
+ * 只在「即将发起新的上游调用」时调用；可能成为最终响应的失败响应 MUST NOT cancel。
+ */
+async function discardFailedResponseBody(response: Response): Promise<void> {
+	try {
+		await response.body?.cancel();
+	} catch {
+		// body 已锁定 / 已读完：忽略。
+	}
+}
+
 async function summarizeUpstreamHttpError(response: Response): Promise<string> {
 	const contentType = response.headers.get('content-type');
 	try {
@@ -260,6 +304,69 @@ async function summarizeUpstreamHttpError(response: Response): Promise<string> {
 	} catch {
 		return `HTTP ${response.status}`;
 	}
+}
+
+/**
+ * 单候选内一次失败后的重试决策 + 等待 + 熔断复查。
+ * **重试与熔断的先后顺序集中在此处**：先重试、耗尽或放弃后才由调用方写熔断。
+ *
+ * - `retry`：已确认可以再打一次上游（调用方负责 cancel 上一次失败响应体并新建 timing attempt）；
+ * - `abandon`：客户端断开，或退避期间本次路由被熔断 —— 直接返回最后一次上游错误，
+ *   MUST NOT 额外写熔断、MUST NOT 再打上游；
+ * - `stop`：不重试，落到熔断写入与 failover 处理。
+ */
+type RetryOutcome =
+	| { kind: 'retry'; attempt: number; delayMs: number }
+	| { kind: 'abandon' }
+	| { kind: 'stop' };
+
+async function resolveRetryAfterFailure(input: {
+	retry: NonNullable<FailoverDispatchOptions['retry']>;
+	response: Response;
+	classification: UpstreamFailureClassification;
+	isGatewayOriginated: boolean;
+	state: RetryBudgetState;
+	signal?: AbortSignal;
+	route: RouteResult;
+	logContext: string;
+}): Promise<RetryOutcome> {
+	// OV3-1：网关自造失败不进入重试；OV3-2：判定 MUST NOT 读取 `meta.audioEmitted`。
+	if (input.isGatewayOriginated || input.classification.action === 'fail_immediately') {
+		return { kind: 'stop' };
+	}
+	const decision = planRetryBackoff({
+		failureKind: input.classification.failureKind,
+		retryAfterHeader: input.response.headers.get('retry-after'),
+		state: input.state,
+		signal: input.signal,
+		now: input.retry.now,
+		random: input.retry.random,
+	});
+	if (!decision.shouldRetry || decision.delayMs == null) return { kind: 'stop' };
+
+	const attempt = decision.attempt ?? input.state.attemptsUsed + 1;
+	console.warn(
+		`[Gateway Proxy] retrying upstream attempt retry=${attempt} ${input.logContext} status=${input.response.status} kind=${input.classification.failureKind ?? '-'} delayMs=${decision.delayMs}`
+	);
+	try {
+		await waitRetryDelay(decision.delayMs, { signal: input.signal, sleep: input.retry.sleep });
+	} catch {
+		// 客户端断开：放弃剩余重试，直接返回最后一次上游错误。
+		return { kind: 'abandon' };
+	}
+	// 每次重试发起前按「读 = max(供应商键剩余, 模型键剩余)」复查本次路由的熔断状态。
+	const remainingMs = getProviderCircuitRemainingMs(
+		input.route.providerId,
+		Date.now(),
+		input.route.providerModelName
+	);
+	if (remainingMs > 0) {
+		console.warn(
+			`[Gateway Proxy] provider cooling down before retry, abandoning retries retry=${attempt} ${input.logContext} remainingMs=${remainingMs}`
+		);
+		return { kind: 'abandon' };
+	}
+	return { kind: 'retry', attempt, delayMs: decision.delayMs };
 }
 
 type FailoverCircuitNote = 'none' | 'closed' | `open:${number}`;
@@ -422,12 +529,22 @@ export async function failoverDispatch(
 		stickyMutationPromise: stickyMutationPromise(stickySession),
 	});
 
-	for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
+	// 退避重试状态：整次请求维度、跨候选累计（次数 + 已耗预算）。
+	const retryOptions = options?.retry ?? null;
+	const retryNow = retryOptions?.now ?? Date.now;
+	const retryStartedAt = retryNow();
+	let retryAttemptsUsed = 0;
+
+	candidateLoop: for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
 		const route = attempts[attemptIndex]!;
 		const isStickyAttempt =
 			Boolean(stickyRoute) && route.targetId === stickyRoute!.targetId && attemptIndex === 0;
 
-		const circuitRemainingMs = getProviderCircuitRemainingMs(route.providerId);
+		const circuitRemainingMs = getProviderCircuitRemainingMs(
+			route.providerId,
+			Date.now(),
+			route.providerModelName
+		);
 		if (circuitRemainingMs > 0) {
 			console.warn(
 				`[Gateway Proxy] provider cooling down mid-request, skipping candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} remainingMs=${circuitRemainingMs}`
@@ -435,100 +552,176 @@ export async function failoverDispatch(
 			continue;
 		}
 
-		const timingAttempt = timing?.startAttempt(route);
-		lastTimingAttempt = timingAttempt;
 		const hasNextAttempt = attemptIndex < attempts.length - 1;
 		const nextRoute = hasNextAttempt ? attempts[attemptIndex + 1]! : null;
 		const canFailover = attempts
 			.slice(attemptIndex + 1)
-			.some((candidate) => getProviderCircuitRemainingMs(candidate.providerId) <= 0);
-		console.log(
-			`[Gateway Proxy] calling provider candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} model=${route.providerModelName} priority=${route.routePriority}${isStickyAttempt ? ' sticky=1' : ''}`
-		);
+			.some(
+				(candidate) =>
+					getProviderCircuitRemainingMs(candidate.providerId, Date.now(), candidate.providerModelName) <= 0
+			);
 
-		let response: Response;
-		let usagePromise: Promise<UsageFromStream>;
+		let timingAttempt = timing?.startAttempt(route);
+		lastTimingAttempt = timingAttempt;
+
+		let response!: Response;
+		let usagePromise!: Promise<UsageFromStream>;
 		let upstreamRequestId: string | null = null;
 		let capturePromise: Promise<StreamCapture> | undefined;
 		let dispatchMeta: ProxyDispatchMeta | undefined;
-		try {
-			const dispatched = await dispatch(route, requestSignal, timing, timingAttempt, {
-				canFailover,
-			});
-			response = dispatched.response;
-			usagePromise = dispatched.usagePromise;
-			upstreamRequestId = dispatched.upstreamRequestId;
-			capturePromise = dispatched.capturePromise;
-			dispatchMeta = dispatched.meta;
-		} catch (err) {
-			const errMessage = err instanceof Error ? err.message : String(err);
-			const headersTimedOut = isUpstreamHeadersTimeoutMessage(errMessage);
-			const fetchFailureKind = headersTimedOut ? 'timeout' : 'fetch';
-			timing?.markAttemptFailure(timingAttempt, { error: errMessage, failureKind: fetchFailureKind });
-			if (hasNextAttempt) timing?.markAttemptFailover(timingAttempt);
-			const fetchClassification = classifyUpstreamFetchFailure();
-			let stickyCleared = false;
-			if (
-				stickySession &&
-				isStickyAttempt &&
-				shouldInvalidateStickyBinding(fetchClassification)
-			) {
-				await clearStickyBindingSync(repos, stickySession);
-				stickyAttemptCleared = true;
-				stickyCleared = true;
+		let classification!: UpstreamFailureClassification;
+		let isModelNotEnabled = false;
+		let isGatewayOriginated = false;
+		let retryIndex = 0;
+		let abandonedRetries = false;
+
+		// 单候选内的退避重试循环：先重试，耗尽 / 放弃后才落到下面的熔断与 failover 处理。
+		for (;;) {
+			console.log(
+				`[Gateway Proxy] calling provider candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} model=${route.providerModelName} priority=${route.routePriority}${isStickyAttempt ? ' sticky=1' : ''}${retryIndex > 0 ? ` retry=${retryIndex}` : ''}`
+			);
+
+			try {
+				const dispatched = await dispatch(route, requestSignal, timing, timingAttempt, {
+					canFailover,
+				});
+				response = dispatched.response;
+				usagePromise = dispatched.usagePromise;
+				upstreamRequestId = dispatched.upstreamRequestId;
+				capturePromise = dispatched.capturePromise;
+				dispatchMeta = dispatched.meta;
+			} catch (err) {
+				const errMessage = err instanceof Error ? err.message : String(err);
+				const headersTimedOut = isUpstreamHeadersTimeoutMessage(errMessage);
+				const fetchFailureKind = headersTimedOut ? 'timeout' : 'fetch';
+				timing?.markAttemptFailure(timingAttempt, { error: errMessage, failureKind: fetchFailureKind });
+				if (hasNextAttempt) timing?.markAttemptFailover(timingAttempt);
+				const fetchClassification = classifyUpstreamFetchFailure();
+				let stickyCleared = false;
+				if (
+					stickySession &&
+					isStickyAttempt &&
+					shouldInvalidateStickyBinding(fetchClassification)
+				) {
+					await clearStickyBindingSync(repos, stickySession);
+					stickyAttemptCleared = true;
+					stickyCleared = true;
+				}
+				logFailoverDecision({
+					headline: nextRoute
+						? 'fetch failed, trying next candidate'
+						: 'fetch failed, no remaining candidate',
+					candidateIndex: attemptIndex,
+					candidateCount: attempts.length,
+					route,
+					next: nextRoute,
+					status: 'fetch',
+					kind: fetchFailureKind,
+					reason: errMessage || 'fetch failed',
+					sticky: isStickyAttempt,
+					stickyCleared,
+					circuit: 'none',
+				});
+				// 与 route_resolution_failed 一致：把 fetch 层原文带给客户端（DNS/TLS/abort 等，不含凭据）
+				lastResponse = gatewayErrorResponse({
+					status: headersTimedOut ? 504 : 502,
+					code: GatewayErrorCode.upstreamRequestFailed,
+					message: errMessage.trim()
+						? `Upstream request failed: ${errMessage.trim()}`
+						: 'Upstream request failed',
+				});
+				lastRoute = route;
+				continue candidateLoop;
 			}
-			logFailoverDecision({
-				headline: nextRoute
-					? 'fetch failed, trying next candidate'
-					: 'fetch failed, no remaining candidate',
-				candidateIndex: attemptIndex,
-				candidateCount: attempts.length,
-				route,
-				next: nextRoute,
-				status: 'fetch',
-				kind: fetchFailureKind,
-				reason: errMessage || 'fetch failed',
-				sticky: isStickyAttempt,
-				stickyCleared,
-				circuit: 'none',
-			});
-			// 与 route_resolution_failed 一致：把 fetch 层原文带给客户端（DNS/TLS/abort 等，不含凭据）
-			lastResponse = gatewayErrorResponse({
-				status: headersTimedOut ? 504 : 502,
-				code: GatewayErrorCode.upstreamRequestFailed,
-				message: errMessage.trim()
-					? `Upstream request failed: ${errMessage.trim()}`
-					: 'Upstream request failed',
-			});
+
+			lastResponse = response;
 			lastRoute = route;
-			continue;
-		}
 
-		lastResponse = response;
-		lastRoute = route;
+			if (isSuccessfulDispatchResponse(response)) {
+				timing?.markFinalAttempt(timingAttempt);
+				markProviderSuccess(route.providerId, Date.now(), route.providerModelName);
+				if (stickySession) {
+					if (isStickyAttempt && stickySession.bindingToken) {
+						scheduleStickyTouchIfNeeded(repos, stickySession);
+					} else if (stickySession.lookup !== 'invalid_circuit') {
+						// invalid_circuit: keep the existing binding until the provider cools down;
+						// tryBind would lose to CAS on a still-fresh row.
+						scheduleStickyBind(repos, stickySession, route, {
+							rebound:
+								stickyAttemptCleared ||
+								stickySession.lookup === 'hit' ||
+								stickySession.lookup === 'invalid_target',
+						});
+					}
+				}
+				return finish({
+					response,
+					usagePromise,
+					upstreamRequestId,
+					capturePromise,
+					chosenRoute: route,
+					circuitEvents,
+					suppressErrorAlert: false,
+					meta: dispatchMeta,
+				});
+			}
 
-		if (isSuccessfulDispatchResponse(response)) {
-			timing?.markFinalAttempt(timingAttempt);
-			markProviderSuccess(route.providerId);
-			if (stickySession) {
-				if (isStickyAttempt && stickySession.bindingToken) {
-					scheduleStickyTouchIfNeeded(repos, stickySession);
-				} else if (stickySession.lookup !== 'invalid_circuit') {
-					// invalid_circuit: keep the existing binding until the provider cools down;
-					// tryBind would lose to CAS on a still-fresh row.
-					scheduleStickyBind(repos, stickySession, route, {
-						rebound:
-							stickyAttemptCleared ||
-							stickySession.lookup === 'hit' ||
-							stickySession.lookup === 'invalid_target',
+			classification = shouldFailImmediatelyForImageAbort(dispatchMeta)
+				? { action: 'fail_immediately' }
+				: classifyUpstreamHttpFailure(response.status);
+			// OV3-4：driver 标记的模型级失败在此覆写 —— 不触发凭证切换告警、只写模型键
+			isModelNotEnabled = dispatchMeta?.failureScope === 'model';
+			if (isModelNotEnabled) {
+				classification.alertOnKeySwitch = false;
+				classification.failureScope = 'model';
+			}
+			// OV3-1：网关自造失败不写任何熔断键、不计入供应商键 5xx 失败计数、不 push circuitEvents
+			isGatewayOriginated = dispatchMeta?.gatewayOriginated === true;
+
+			// 退避重试：仅在传入了 `retry` 时启用。重试与熔断的先后顺序集中在
+			// `resolveRetryAfterFailure` —— 先重试，耗尽 / 放弃后才落到下面的熔断写入。
+			if (retryOptions) {
+				const outcome = await resolveRetryAfterFailure({
+					retry: retryOptions,
+					response,
+					classification,
+					isGatewayOriginated,
+					state: {
+						attemptsUsed: retryAttemptsUsed,
+						elapsedMs: Math.max(0, retryNow() - retryStartedAt),
+					},
+					signal: requestSignal,
+					route,
+					logContext: `candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} model=${route.providerModelName}`,
+				});
+				if (outcome.kind === 'abandon') {
+					abandonedRetries = true;
+					break;
+				}
+				if (outcome.kind === 'retry') {
+					timing?.markAttemptFailure(timingAttempt, {
+						status: response.status,
+						failureKind: classification.failureKind ?? null,
 					});
+					retryAttemptsUsed = outcome.attempt;
+					// 已确认会发起新的上游调用：上一次失败响应不会再成为最终响应，可安全 cancel（OV3-3）。
+					await discardFailedResponseBody(response);
+					timingAttempt = timing?.startAttempt(route);
+					lastTimingAttempt = timingAttempt;
+					retryIndex = outcome.attempt;
+					continue;
 				}
 			}
+
+			break;
+		}
+
+		if (abandonedRetries) {
+			timing?.markFinalAttempt(timingAttempt);
 			return finish({
 				response,
-				usagePromise,
+				usagePromise: Promise.resolve(EMPTY_USAGE),
 				upstreamRequestId,
-				capturePromise,
 				chosenRoute: route,
 				circuitEvents,
 				suppressErrorAlert: false,
@@ -536,9 +729,6 @@ export async function failoverDispatch(
 			});
 		}
 
-		const classification: UpstreamFailureClassification = shouldFailImmediatelyForImageAbort(dispatchMeta)
-			? { action: 'fail_immediately' }
-			: classifyUpstreamHttpFailure(response.status);
 		let stickyCleared = false;
 
 		if (
@@ -567,13 +757,16 @@ export async function failoverDispatch(
 		}
 
 		let circuit: FailoverCircuitNote = 'none';
-		if (classification.failureKind) {
+		if (classification.failureKind && !isGatewayOriginated) {
+			const writesModelKey = classification.failureScope === 'model';
 			const circuitResult = markProviderFailure(
 				route.providerId,
 				classification.failureKind,
 				classification.failureKind === 'rate_limit'
 					? parseRetryAfterMs(response.headers.get('retry-after'))
-					: null
+					: null,
+				Date.now(),
+				writesModelKey ? route.providerModelName : undefined
 			);
 			circuit = circuitResult.openedOrExtended ? `open:${circuitResult.cooldownMs}` : 'closed';
 			if (circuitResult.openedOrExtended) {
@@ -584,6 +777,8 @@ export async function failoverDispatch(
 					keyFingerprint:
 						route.providerKeyFingerprint ?? fingerprintProviderApiKey(route.providerApiKey),
 					failureKind: circuitResult.failureKind,
+					...(writesModelKey ? { modelKey: route.providerModelName } : {}),
+					...(isModelNotEnabled ? { reason: 'model_not_enabled' as const } : {}),
 					openUntil: circuitResult.openUntil,
 					cooldownMs: circuitResult.cooldownMs,
 					openedOrExtended: true,
@@ -601,13 +796,17 @@ export async function failoverDispatch(
 		if (hasNextAttempt) timing?.markAttemptFailover(timingAttempt);
 		const authOrQuota = classification.alertOnKeySwitch === true;
 		logFailoverDecision({
-			headline: authOrQuota
+			headline: isModelNotEnabled
 				? nextRoute
-					? 'provider auth or quota issue, trying next provider'
-					: 'provider auth or quota issue, no remaining candidate'
-				: nextRoute
-					? 'provider non-OK, trying next candidate'
-					: 'provider non-OK, no remaining candidate',
+					? 'model not enabled, trying next candidate'
+					: 'model not enabled, no remaining candidate'
+				: authOrQuota
+					? nextRoute
+						? 'provider auth or quota issue, trying next provider'
+						: 'provider auth or quota issue, no remaining candidate'
+					: nextRoute
+						? 'provider non-OK, trying next candidate'
+						: 'provider non-OK, no remaining candidate',
 			candidateIndex: attemptIndex,
 			candidateCount: attempts.length,
 			route,

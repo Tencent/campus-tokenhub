@@ -34,6 +34,7 @@ import { proxyAppVersion } from '../../app-version';
 import type { McpCaller } from '../../middleware/mcp-auth';
 import { GatewayErrorCode } from '../gateway-error-codes';
 import { canAffordToolCost, chargeToolUsage, type ChargeToolUsageParams } from '../tool-usage-charge';
+import { budgetExceededMessageForKey } from '../budget-exceeded-message';
 
 const LOG_BODY_LIMIT = 8000;
 
@@ -200,7 +201,10 @@ export async function handleMcpAggregateRequest(
 				input.caller.walletSpent
 			)
 		) {
-			return textResult('Budget exceeded', GatewayErrorCode.budgetExceeded);
+			return textResult(
+				budgetExceededMessageForKey(input.caller, { requiredCost: preflight.totals.charged }),
+				GatewayErrorCode.budgetExceeded
+			);
 		}
 
 		const started = Date.now();

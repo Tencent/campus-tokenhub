@@ -97,7 +97,8 @@ const PROTOCOL_TABS: Array<{
 		| "dashscopeOptional"
 		| "minimaxOptional"
 		| "volcengineOptional"
-		| "elevenlabsOptional";
+		| "elevenlabsOptional"
+		| "tencentOptional";
 }> = [
 	{ key: "openai", labelKey: "openaiOptional" },
 	{ key: "anthropic", labelKey: "anthropicOptional" },
@@ -106,6 +107,7 @@ const PROTOCOL_TABS: Array<{
 	{ key: "minimax", labelKey: "minimaxOptional" },
 	{ key: "volcengine", labelKey: "volcengineOptional" },
 	{ key: "elevenlabs", labelKey: "elevenlabsOptional" },
+	{ key: "tencent", labelKey: "tencentOptional" },
 ];
 
 /** Arrow/Home/End navigation for both levels of tabs. */
@@ -150,6 +152,7 @@ function EndpointUrlField({
 	value,
 	placeholder,
 	websocket,
+	explicitOnly,
 	suggestedUrl,
 	onChange,
 }: {
@@ -160,6 +163,8 @@ function EndpointUrlField({
 	value: string;
 	placeholder: string;
 	websocket?: boolean;
+	/** 端点必须显式配置完整模板：隐藏派生路径、不提供 Base URL 建议。 */
+	explicitOnly?: boolean;
 	suggestedUrl?: string | null;
 	onChange: (value: string) => void;
 }) {
@@ -186,8 +191,9 @@ function EndpointUrlField({
 						filled ? "bg-gray-50 text-gray-800" : "bg-gray-100 text-gray-600"
 					}`}
 				>
-					{websocket ? "WSS " : ""}
-					{path}
+					{explicitOnly
+						? t("explicitEndpointRequired")
+						: `${websocket ? "WSS " : ""}${path}`}
 				</code>
 			</div>
 			<input
@@ -205,7 +211,7 @@ function EndpointUrlField({
 				spellCheck={false}
 				placeholder={placeholder}
 			/>
-			{!filled && suggestedUrl ? (
+			{!filled && !explicitOnly && suggestedUrl ? (
 				<button
 					type="button"
 					onClick={() => onChange(suggestedUrl)}
@@ -249,6 +255,8 @@ function ProtocolFields({
 			? t("dashscopeHint")
 			: protocol === "elevenlabs"
 			? t("elevenlabsHint")
+			: protocol === "tencent"
+			? t("tencentHint")
 			: null;
 
 	return (
@@ -427,7 +435,15 @@ function ProtocolFields({
 										field === "modelsGenerate"
 									)
 							)
-							.map(({ field, capability, path, description, websocket }) => (
+							.map(
+								({
+									field,
+									capability,
+									path,
+									description,
+									websocket,
+									explicitOnly,
+								}) => (
 								<EndpointUrlField
 									key={field}
 									id={`${panelId}-${field}`}
@@ -435,6 +451,7 @@ function ProtocolFields({
 									path={path}
 									description={t(`endpointCapabilities.${description}`)}
 									value={form[field]}
+									explicitOnly={explicitOnly}
 									suggestedUrl={suggestProtocolEndpointUrl(
 										protocol,
 										form.base,
@@ -446,7 +463,8 @@ function ProtocolFields({
 										updatePartial({ ...form, [field]: value })
 									}
 								/>
-							))}
+							)
+							)}
 					</div>
 				</div>
 			)}

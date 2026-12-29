@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-22.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import type { UpstreamProtocol } from "./upstream-protocol";
 import {
 	GEMINI_EMBED_OPERATION,
@@ -101,6 +106,11 @@ export const REQUEST_OPERATIONS_BY_PROTOCOL = {
 		'audio.speech',
 		'audio.speech.realtime',
 	],
+	/**
+	 * 腾讯云 TokenHub 原生语音：只有 `audio.speech`，且不提供公开透传入口
+	 * （只能作为 `tencent-tts-*` 转换适配器的上游侧）。端点必须显式配置。
+	 */
+	tencent: ['audio.speech'],
 } as const satisfies Record<UpstreamProtocol, readonly string[]>;
 
 export type RequestOperation =

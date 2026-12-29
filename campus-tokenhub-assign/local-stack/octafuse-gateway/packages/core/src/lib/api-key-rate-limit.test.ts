@@ -16,11 +16,16 @@ import {
 	createMemoryApiKeyRateLimitStore,
 	isRateLimitExceeded,
 	isTokenRateLimitExceeded,
+	isEmptyRateLimit,
+	keyAudioConcurrencySubject,
+	keyImageConcurrencySubject,
 	keyRateLimitSubject,
 	keyTokenRateLimitSubject,
 	parseApiKeyRateLimit,
+	rateLimitAudioConcurrencyOf,
 	rateLimitConcurrencyOf,
 	rateLimitEquals,
+	rateLimitImageConcurrencyOf,
 	rateLimitRpmOf,
 	rateLimitRetryAfterSeconds,
 	rateLimitTpmOf,
@@ -28,6 +33,8 @@ import {
 	releaseConcurrencyLayers,
 	resolveIngressHost,
 	serializeApiKeyRateLimit,
+	userAudioConcurrencySubject,
+	userImageConcurrencySubject,
 	userRateLimitSubject,
 	userTokenRateLimitSubject,
 	type RateLimitLayer,
@@ -571,5 +578,91 @@ describe('并发名额（maxConcurrency）', () => {
 		assert.equal(serializeApiKeyRateLimit({ maxConcurrency: 3 }), '{"maxConcurrency":3}');
 		assert.equal(serializeApiKeyRateLimit({ rpm: 1, maxConcurrency: 3 }), '{"rpm":1,"maxConcurrency":3}');
 		assert.equal(serializeApiKeyRateLimit({ maxConcurrency: null } as never), null);
+	});
+});
+
+describe('图片 / 语音独立并发维度（五维限流）', () => {
+	it('解析并序列化五个维度，键序固定为 rpm → tpm → maxConcurrency → imageConcurrency → audioConcurrency', () => {
+		const raw = '{"rpm":1,"tpm":2,"maxConcurrency":3,"imageConcurrency":4,"audioConcurrency":5}';
+		assert.deepEqual(parseApiKeyRateLimit(raw), {
+			rpm: 1,
+			tpm: 2,
+			maxConcurrency: 3,
+			imageConcurrency: 4,
+			audioConcurrency: 5,
+		});
+		assert.equal(
+			serializeApiKeyRateLimit({ audioConcurrency: 5, imageConcurrency: 4, maxConcurrency: 3, tpm: 2, rpm: 1 }),
+			raw
+		);
+		assert.equal(rateLimitImageConcurrencyOf({ imageConcurrency: 4 }), 4);
+		assert.equal(rateLimitImageConcurrencyOf({ rpm: 1 }), null);
+		assert.equal(rateLimitAudioConcurrencyOf({ audioConcurrency: 5 }), 5);
+		assert.equal(rateLimitAudioConcurrencyOf(null), null);
+	});
+
+	it('读取侧丢弃非法的新维度值', () => {
+		assert.equal(parseApiKeyRateLimit({ imageConcurrency: -1 }), null);
+		assert.equal(parseApiKeyRateLimit({ audioConcurrency: 1.5 }), null);
+		assert.deepEqual(parseApiKeyRateLimit({ imageConcurrency: 0 }), { imageConcurrency: 0 });
+	});
+
+	it('写入期拒绝非法的新维度值与未知维度', () => {
+		assert.deepEqual(coerceRateLimitInput({ imageConcurrency: -1 }), {
+			ok: false,
+			message: 'rate_limit.imageConcurrency must be a non-negative integer',
+		});
+		assert.deepEqual(coerceRateLimitInput({ audioConcurrency: 1.5 }), {
+			ok: false,
+			message: 'rate_limit.audioConcurrency must be a non-negative integer',
+		});
+		assert.deepEqual(coerceRateLimitInput({ unknownDimension: 1 }), {
+			ok: false,
+			message: 'rate_limit.unknownDimension is not supported',
+		});
+		assert.deepEqual(coerceRateLimitInput({ imageConcurrency: 2, audioConcurrency: 0 }), {
+			ok: true,
+			value: { imageConcurrency: 2, audioConcurrency: 0 },
+		});
+	});
+
+	it('isEmptyRateLimit 覆盖五个维度', () => {
+		assert.equal(isEmptyRateLimit({}), true);
+		assert.equal(isEmptyRateLimit({ rpm: 0 }), false);
+		assert.equal(isEmptyRateLimit({ tpm: 0 }), false);
+		assert.equal(isEmptyRateLimit({ maxConcurrency: 0 }), false);
+		assert.equal(isEmptyRateLimit({ imageConcurrency: 0 }), false);
+		assert.equal(isEmptyRateLimit({ audioConcurrency: 0 }), false);
+	});
+
+	it('新维度 subject 与 k: / u: 不串', () => {
+		assert.equal(keyImageConcurrencySubject('id-1'), 'ki:id-1');
+		assert.equal(userImageConcurrencySubject('id-1'), 'ui:id-1');
+		assert.equal(keyAudioConcurrencySubject('id-1'), 'ka:id-1');
+		assert.equal(userAudioConcurrencySubject('id-1'), 'ua:id-1');
+		const subjects = new Set([
+			keyRateLimitSubject('id-1'),
+			userRateLimitSubject('id-1'),
+			keyImageConcurrencySubject('id-1'),
+			userImageConcurrencySubject('id-1'),
+			keyAudioConcurrencySubject('id-1'),
+			userAudioConcurrencySubject('id-1'),
+		]);
+		assert.equal(subjects.size, 6);
+	});
+
+	it('各维度在途计数互相独立', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const chat = [{ subject: keyRateLimitSubject('key-d'), maxConcurrency: 1 }];
+		const image = [{ subject: keyImageConcurrencySubject('key-d'), maxConcurrency: 1 }];
+		const audio = [{ subject: keyAudioConcurrencySubject('key-d'), maxConcurrency: 1 }];
+
+		assert.equal((await acquireConcurrencyLayers(chat, store)).exceeded, false);
+		assert.equal((await acquireConcurrencyLayers(chat, store)).exceeded, true);
+		// 对话占满不影响图片 / 语音维度
+		assert.equal((await acquireConcurrencyLayers(image, store)).exceeded, false);
+		assert.equal((await acquireConcurrencyLayers(image, store)).exceeded, true);
+		assert.equal((await acquireConcurrencyLayers(audio, store)).exceeded, false);
+		assert.equal((await acquireConcurrencyLayers(audio, store)).exceeded, true);
 	});
 });

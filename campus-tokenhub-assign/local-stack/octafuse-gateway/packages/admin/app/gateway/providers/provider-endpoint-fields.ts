@@ -25,6 +25,12 @@ export type ProviderEndpointField = {
 	description: string;
 	websocket?: boolean;
 	originRelative?: boolean;
+	/**
+	 * 端点必须显式配置完整 URL 模板：网关不做路径猜测，`base` 不派生该能力
+	 * （腾讯云 TokenHub 语音：`/v1/wand/minimax-tts/sync_tts` 等路径不规整）。
+	 * 此时 `path` 为空，UI 只展示说明、不展示派生路径。
+	 */
+	explicitOnly?: boolean;
 };
 
 export const PROVIDER_ENDPOINT_FIELDS: Record<
@@ -223,6 +229,16 @@ export const PROVIDER_ENDPOINT_FIELDS: Record<
 			path: '/text-to-speech/{voice_id}/stream-input',
 			description: 'realtimeSpeech',
 			websocket: true,
+		},
+	],
+	// 腾讯云 TokenHub：只有文本转语音，且端点路径不规整，必须显式配置完整模板（`base` 不派生）。
+	tencent: [
+		{
+			field: 'audio_speech',
+			capability: 'audio.speech',
+			path: '',
+			description: 'tencentSpeech',
+			explicitOnly: true,
 		},
 	],
 };

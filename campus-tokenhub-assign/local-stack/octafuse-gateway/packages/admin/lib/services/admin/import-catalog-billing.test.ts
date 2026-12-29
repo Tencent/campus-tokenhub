@@ -1,3 +1,8 @@
+/*
+ * Modified by the campus-tokenhub project (Tencent), 2026-12-21.
+ * This file is part of a modified OctaFuse Gateway; see MODIFICATIONS.md.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parsePricingProfile } from '@octafuse/core/db/pricing-profile';
@@ -121,158 +126,9 @@ describe('import catalog pricing preview follows billing currency', () => {
 		assert.equal(listStaticModelPresets().find((p) => p.id === 'hy4-preview')?.retired, '2026-12-07');
 	});
 
-	it('includes gemini-4-argon at the post-intro list price, not the introductory rate', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-4-argon');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-4-argon');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Gemini 4 Argon');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 64000);
-		assert.equal(usd!.pricing_label, '$4 / $20 /M');
-		assert.equal(cny!.pricing_label, '¥28 / ¥140 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'gemini-4-argon');
-		assert.ok(preset);
-		assert.equal(preset!.released, '2026-10-13');
-		assert.deepEqual(preset!.modalities?.input, ['text', 'image', 'audio', 'video', 'file']);
-		assert.deepEqual(preset!.modalities?.output, ['text']);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 4);
-		assert.equal(profile?.tiers[0]?.output_price, 20);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[0]?.cache_write_price, null);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 28);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 140);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 1.4);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, null);
-		assert.equal(listStaticModelPresets().some((p) => p.id === 'gemini-4-barium'), false);
-	});
 
-	it('includes gemini-4-hydrogen at the flat standard list price', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-4-hydrogen');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-4-hydrogen');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.kind, 'llm');
-		assert.equal(cny!.kind, 'llm');
-		assert.equal(usd!.display_name, 'Gemini 4 Hydrogen');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 64000);
-		const preset = listStaticModelPresets().find((p) => p.id === 'gemini-4-hydrogen');
-		assert.ok(preset);
-		assert.equal(preset!.vendor, 'google');
-		assert.equal(preset!.released, '2026-11-12');
-		assert.equal(preset!.retired, undefined);
-		assert.deepEqual(preset!.modalities?.input, ['text', 'image', 'audio', 'video', 'file']);
-		assert.deepEqual(preset!.modalities?.output, ['text']);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 1.5);
-		assert.equal(profile?.tiers[0]?.output_price, 7.5);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.075);
-		assert.equal(profile?.tiers[0]?.cache_write_price, null);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 10.5);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 52.5);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 0.525);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, null);
-		const note = '人民币价为美元刊例价 ×7 的换算占位价，非官方人民币刊例。';
-		for (const text of [preset!.description, preset!.i18n?.en, preset!.i18n?.zh, preset!.i18n?.ja, preset!.i18n?.ko]) {
-			assert.equal(text?.endsWith(note), true);
-			assert.match(text ?? '', /1M/);
-			assert.match(text ?? '', /64K/);
-			assert.match(text ?? '', /xhigh/);
-			assert.doesNotMatch(text ?? '', /1000000|64000|65536|1048576/);
-		}
-	});
 
-	it('includes gemini-4-neon at the flat standard list price', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-4-neon');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-4-neon');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.kind, 'llm');
-		assert.equal(cny!.kind, 'llm');
-		assert.equal(usd!.display_name, 'Gemini 4 Neon');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 64000);
-		assert.equal(usd!.pricing_label, '$3 / $15 /M');
-		assert.equal(cny!.pricing_label, '¥21 / ¥105 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'gemini-4-neon');
-		assert.ok(preset);
-		assert.equal(preset!.vendor, 'google');
-		assert.equal(preset!.released, '2026-11-18');
-		assert.equal(preset!.retired, undefined);
-		assert.deepEqual(preset!.modalities?.input, ['text', 'image', 'audio', 'video', 'file']);
-		assert.deepEqual(preset!.modalities?.output, ['text']);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 3);
-		assert.equal(profile?.tiers[0]?.output_price, 15);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.15);
-		assert.equal(profile?.tiers[0]?.cache_write_price, null);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 21);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 105);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 1.05);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, null);
-		const note = '人民币价为美元刊例价 ×7 的换算占位价，非官方人民币刊例。';
-		for (const text of [preset!.description, preset!.i18n?.en, preset!.i18n?.zh, preset!.i18n?.ja, preset!.i18n?.ko]) {
-			assert.equal(text?.endsWith(note), true);
-			assert.match(text ?? '', /1M/);
-			assert.match(text ?? '', /64K/);
-			assert.match(text ?? '', /xhigh/);
-			assert.doesNotMatch(text ?? '', /1000000|64000|65536|1048576/);
-		}
-		assert.match(preset!.description ?? '', /cannot be turned off/);
-	});
 
-	it('includes gemini-4-carbon at the standard list price, not the introductory rate', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-4-carbon');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-4-carbon');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.kind, 'llm');
-		assert.equal(cny!.kind, 'llm');
-		assert.equal(usd!.display_name, 'Gemini 4 Carbon');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 64000);
-		assert.equal(usd!.pricing_label, '$4 / $20 /M');
-		assert.equal(cny!.pricing_label, '¥28 / ¥140 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'gemini-4-carbon');
-		assert.ok(preset);
-		assert.equal(preset!.vendor, 'google');
-		assert.equal(preset!.released, '2026-11-10');
-		assert.equal(preset!.retired, undefined);
-		assert.deepEqual(preset!.modalities?.input, ['text', 'image', 'audio', 'video', 'file']);
-		assert.deepEqual(preset!.modalities?.output, ['text']);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 4);
-		assert.equal(profile?.tiers[0]?.output_price, 20);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[0]?.cache_write_price, null);
-		assert.notEqual(profile?.tiers[0]?.input_price, 2);
-		assert.notEqual(profile?.tiers[0]?.output_price, 10);
-		assert.notEqual(profile?.tiers[0]?.cache_read_price, 0.1);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 28);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 140);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 1.4);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, null);
-		const note = '人民币价为美元刊例价 ×7 的换算占位价，非官方人民币刊例。';
-		for (const text of [preset!.description, preset!.i18n?.en, preset!.i18n?.zh, preset!.i18n?.ja, preset!.i18n?.ko]) {
-			assert.equal(text?.endsWith(note), true);
-			assert.doesNotMatch(text ?? '', /introductory|入门价|導入価格|도입 가격|2026-11-30|\$2 \/ \$10/);
-			assert.match(text ?? '', /1M/);
-			assert.match(text ?? '', /64K/);
-			assert.doesNotMatch(text ?? '', /1000000|64000|65536|1048576/);
-		}
-		assert.match(preset!.description ?? '', /cannot be turned off/);
-		assert.equal(listStaticModelPresets().some((p) => p.id === 'gemini-omni-1.2-flash'), false);
-	});
 
 	it('includes qwen4-max with official Model Studio list prices and cache prices', () => {
 		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'qwen4-max');
@@ -349,26 +205,7 @@ describe('import catalog pricing preview follows billing currency', () => {
 		}
 	});
 
-	it('includes gemini-3.8-flash with Gemini API Standard list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-3.8-flash');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-3.8-flash');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Gemini 3.8 Flash');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 64000);
-		assert.equal(usd!.pricing_label, '$1.5 / $7.5 /M');
-		assert.equal(cny!.pricing_label, '¥10.5 / ¥52.5 /M');
-	});
 
-	it('keeps gemini-4-argon and gemini-3.8-flash max output at 64000', () => {
-		for (const id of ['gemini-4-argon', 'gemini-3.8-flash'] as const) {
-			const preset = listStaticModelPresets().find((p) => p.id === id);
-			assert.ok(preset, id);
-			assert.equal(preset!.max_tokens, 64000, id);
-			assert.equal(preset!.context_window, 1000000, id);
-		}
-	});
 
 	it('includes Qwen-Audio 3.1 ASR and TTS at official token list prices', () => {
 		const asrUsd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'qwen-audio-3.1-asr-flash');
@@ -402,434 +239,22 @@ describe('import catalog pricing preview follows billing currency', () => {
 		assert.equal(cny!.pricing_label, '¥0.8 / ¥2.7 /M');
 	});
 
-	it('includes claude-sonnet-5-5 at the same $2 / $10 list prices as Sonnet 5', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-sonnet-5-5');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-sonnet-5-5');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Sonnet 5.5');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$2 / $10 /M');
-		assert.equal(cny!.pricing_label, '¥14 / ¥70 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-sonnet-5-5');
-		assert.ok(preset);
-		assert.equal(preset!.released, '2026-09-28');
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 2);
-		assert.equal(profile?.tiers[0]?.output_price, 10);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.1);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 2.5);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 0.7);
-	});
 
-	it('includes claude-haiku-5-5 with two-tier pricing based on prompt length', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-haiku-5-5');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-haiku-5-5');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Haiku 5.5');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$0.1 / $0.5 /M');
-		assert.equal(cny!.pricing_label, '¥0.7 / ¥3.5 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-haiku-5-5');
-		assert.ok(preset);
-		assert.equal(preset!.released, '2026-10-07');
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 2);
-		assert.equal(profile?.tiers[0]?.upto, 100000);
-		assert.equal(profile?.tiers[0]?.input_price, 0.1);
-		assert.equal(profile?.tiers[0]?.output_price, 0.5);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.01);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 0.125);
-		assert.equal(profile?.tiers[1]?.upto, null);
-		assert.equal(profile?.tiers[1]?.input_price, 0.5);
-		assert.equal(profile?.tiers[1]?.output_price, 2.5);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 0.05);
-		assert.equal(profile?.tiers[1]?.cache_write_price, 0.625);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers[0]?.upto, 100000);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 0.7);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 3.5);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 0.07);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, 0.875);
-		assert.equal(cnyProfile?.tiers[1]?.input_price, 3.5);
-		assert.equal(cnyProfile?.tiers[1]?.output_price, 17.5);
-		assert.equal(cnyProfile?.tiers[1]?.cache_read_price, 0.35);
-		assert.equal(cnyProfile?.tiers[1]?.cache_write_price, 4.375);
-	});
 
-	it('includes claude-sonnet-5 at the permanent $2 / $10 list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-sonnet-5');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-sonnet-5');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Sonnet 5');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$2 / $10 /M');
-		assert.equal(cny!.pricing_label, '¥14 / ¥70 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-sonnet-5');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.input_price, 2);
-		assert.equal(profile?.tiers[0]?.output_price, 10);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 2.5);
-	});
 
-	it('includes claude-fable-5-2 at the $8 / $40 list price with 5-minute cache writes', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-fable-5-2');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-fable-5-2');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Fable 5.2');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$8 / $40 /M');
-		assert.equal(cny!.pricing_label, '¥56 / ¥280 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-fable-5-2');
-		assert.ok(preset);
-		assert.equal(preset!.vendor, 'anthropic');
-		assert.equal(preset!.released, '2026-11-09');
-		assert.equal(preset!.retired, undefined);
-		assert.deepEqual(preset!.modalities, {
-			input: ['text', 'image', 'file'],
-			output: ['text'],
-		});
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.upto, null);
-		assert.equal(profile?.tiers[0]?.input_price, 8);
-		assert.equal(profile?.tiers[0]?.output_price, 40);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 10);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.equal(cnyProfile?.tiers.length, 1);
-		assert.equal(cnyProfile?.tiers[0]?.upto, null);
-		assert.equal(cnyProfile?.tiers[0]?.input_price, 56);
-		assert.equal(cnyProfile?.tiers[0]?.output_price, 280);
-		assert.equal(cnyProfile?.tiers[0]?.cache_read_price, 1.4);
-		assert.equal(cnyProfile?.tiers[0]?.cache_write_price, 70);
-		const note = '人民币价为美元刊例价 ×7 的换算占位价，非官方人民币刊例。';
-		for (const text of [preset!.description, preset!.i18n?.en, preset!.i18n?.zh, preset!.i18n?.ja, preset!.i18n?.ko]) {
-			assert.equal(text?.endsWith(note), true);
-		}
-		assert.equal(listStaticModelPresets().some((p) => p.id === 'claude-mythos-5-2'), false);
-		assert.equal(listStaticModelPresets().some((p) => p.id === 'claude-fable-5-2-fast'), false);
-	});
 
-	it('includes claude-fable-5-1 with cheaper cache-read list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-fable-5-1');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-fable-5-1');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Fable 5.1');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$10 / $50 /M');
-		assert.equal(cny!.pricing_label, '¥70 / ¥350 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-fable-5-1');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.25);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 12.5);
-	});
 
-	it('includes gpt-5.6 terra and luna at the 2026-07-30 list prices, not the Sol promo', () => {
-		const terraUsd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-5.6-terra');
-		const terraCny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-5.6-terra');
-		const lunaUsd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-5.6-luna');
-		const lunaCny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-5.6-luna');
-		assert.ok(terraUsd);
-		assert.ok(terraCny);
-		assert.ok(lunaUsd);
-		assert.ok(lunaCny);
-		assert.equal(terraUsd!.pricing_label, '$2 / $12 /M');
-		assert.equal(terraCny!.pricing_label, '¥14 / ¥84 /M');
-		assert.equal(lunaUsd!.pricing_label, '$0.2 / $1.2 /M');
-		assert.equal(lunaCny!.pricing_label, '¥1.4 / ¥8.4 /M');
 
-		const terra = listStaticModelPresets().find((p) => p.id === 'gpt-5.6-terra');
-		const luna = listStaticModelPresets().find((p) => p.id === 'gpt-5.6-luna');
-		assert.ok(terra);
-		assert.ok(luna);
-		const terraProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(terra!, 'USD'))!);
-		const lunaProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(luna!, 'USD'))!);
-		assert.equal(terraProfile?.tiers[0]?.upto, 272000);
-		assert.equal(terraProfile?.tiers[0]?.input_price, 2);
-		assert.equal(terraProfile?.tiers[0]?.output_price, 12);
-		assert.equal(terraProfile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(terraProfile?.tiers[0]?.cache_write_price, 2.5);
-		assert.equal(terraProfile?.tiers[1]?.input_price, 4);
-		assert.equal(terraProfile?.tiers[1]?.output_price, 18);
-		assert.equal(lunaProfile?.tiers[0]?.input_price, 0.2);
-		assert.equal(lunaProfile?.tiers[0]?.output_price, 1.2);
-		assert.equal(lunaProfile?.tiers[0]?.cache_read_price, 0.02);
-		assert.equal(lunaProfile?.tiers[0]?.cache_write_price, 0.25);
-		assert.equal(lunaProfile?.tiers[1]?.input_price, 0.4);
-		assert.equal(lunaProfile?.tiers[1]?.output_price, 1.8);
 
-		for (const id of ['gpt-5.6', 'gpt-5.6-sol']) {
-			const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === id);
-			assert.ok(usd, id);
-			assert.equal(usd!.pricing_label, '$5 / $30 /M', `${id} stays on list price, not the Sol promo`);
-		}
-	});
 
-	it('includes gpt-6 sol and luna at Standard list prices, including the 272K tier', () => {
-		const solUsd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6-sol');
-		const solCny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6-sol');
-		const lunaUsd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6-luna');
-		const lunaCny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6-luna');
-		assert.ok(solUsd);
-		assert.ok(solCny);
-		assert.ok(lunaUsd);
-		assert.ok(lunaCny);
-		assert.equal(solUsd!.display_name, 'GPT-6 Sol');
-		assert.equal(lunaUsd!.display_name, 'GPT-6 Luna');
-		assert.equal(solUsd!.context_window, 1050000);
-		assert.equal(solUsd!.max_tokens, 128000);
-		assert.equal(solUsd!.pricing_label, '$2 / $10 /M');
-		assert.equal(solCny!.pricing_label, '¥14 / ¥70 /M');
-		assert.equal(lunaUsd!.pricing_label, '$0.1 / $0.5 /M');
-		assert.equal(lunaCny!.pricing_label, '¥0.7 / ¥3.5 /M');
 
-		const sol = listStaticModelPresets().find((p) => p.id === 'gpt-6-sol');
-		const luna = listStaticModelPresets().find((p) => p.id === 'gpt-6-luna');
-		assert.ok(sol);
-		assert.ok(luna);
-		const solProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(sol!, 'USD'))!);
-		const lunaProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(luna!, 'USD'))!);
-		assert.equal(solProfile?.tiers[0]?.upto, 272000);
-		assert.equal(solProfile?.tiers[0]?.input_price, 2);
-		assert.equal(solProfile?.tiers[0]?.output_price, 10);
-		assert.equal(solProfile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(solProfile?.tiers[0]?.cache_write_price, 2.5);
-		assert.equal(solProfile?.tiers[1]?.input_price, 4);
-		assert.equal(solProfile?.tiers[1]?.output_price, 15);
-		assert.equal(solProfile?.tiers[1]?.cache_read_price, 0.4);
-		assert.equal(solProfile?.tiers[1]?.cache_write_price, 5);
-		assert.equal(lunaProfile?.tiers[0]?.input_price, 0.1);
-		assert.equal(lunaProfile?.tiers[0]?.output_price, 0.5);
-		assert.equal(lunaProfile?.tiers[0]?.cache_read_price, 0.01);
-		assert.equal(lunaProfile?.tiers[0]?.cache_write_price, 0.125);
-		assert.equal(lunaProfile?.tiers[1]?.input_price, 0.2);
-		assert.equal(lunaProfile?.tiers[1]?.output_price, 0.75);
-		assert.equal(lunaProfile?.tiers[1]?.cache_read_price, 0.02);
-		assert.equal(lunaProfile?.tiers[1]?.cache_write_price, 0.25);
-	});
 
-	it('includes gpt-6.1-sol at Standard list prices with 5% cached input', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6.1-sol');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6.1-sol');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'GPT-6.1 Sol');
-		assert.equal(usd!.context_window, 1050000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$2 / $10 /M');
-		assert.equal(cny!.pricing_label, '¥14 / ¥70 /M');
 
-		const preset = listStaticModelPresets().find((p) => p.id === 'gpt-6.1-sol');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 272000);
-		assert.equal(profile?.tiers[0]?.input_price, 2);
-		assert.equal(profile?.tiers[0]?.output_price, 10);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.1);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 2.5);
-		assert.equal(profile?.tiers[1]?.input_price, 4);
-		assert.equal(profile?.tiers[1]?.output_price, 15);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[1]?.cache_write_price, 5);
-	});
 
-	it('includes gpt-6.1-terra at Standard list prices with 5% cached input', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6.1-terra');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6.1-terra');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'GPT-6.1 Terra');
-		assert.equal(usd!.context_window, 1050000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$1 / $5 /M');
-		assert.equal(cny!.pricing_label, '¥7 / ¥35 /M');
 
-		const preset = listStaticModelPresets().find((p) => p.id === 'gpt-6.1-terra');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 272000);
-		assert.equal(profile?.tiers[0]?.input_price, 1);
-		assert.equal(profile?.tiers[0]?.output_price, 5);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.05);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 1.25);
-		assert.equal(profile?.tiers[1]?.input_price, 2);
-		assert.equal(profile?.tiers[1]?.output_price, 7.5);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 0.1);
-		assert.equal(profile?.tiers[1]?.cache_write_price, 2.5);
-	});
 
-	it('includes gpt-6.2-astra at the $8 / $40 list price with 5% cached input', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6.2-astra');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6.2-astra');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'GPT-6.2 Astra');
-		assert.equal(usd!.context_window, 1050000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$8 / $40 /M');
-		assert.equal(cny!.pricing_label, '¥56 / ¥280 /M');
 
-		const preset = listStaticModelPresets().find((p) => p.id === 'gpt-6.2-astra');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 272000);
-		assert.equal(profile?.tiers[0]?.input_price, 8);
-		assert.equal(profile?.tiers[0]?.output_price, 40);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.4);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 10);
-		assert.equal(profile?.tiers[1]?.input_price, 16);
-		assert.equal(profile?.tiers[1]?.output_price, 60);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 0.8);
-		assert.equal(profile?.tiers[1]?.cache_write_price, 20);
-	});
 
-	it('includes gpt-6.2-sol at the $2 / $10 list price with 5% cached input', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6.2-sol');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6.2-sol');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'GPT-6.2 Sol');
-		assert.equal(usd!.context_window, 1050000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$2 / $10 /M');
-		assert.equal(cny!.pricing_label, '¥14 / ¥70 /M');
-
-		const preset = listStaticModelPresets().find((p) => p.id === 'gpt-6.2-sol');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 272000);
-		assert.equal(profile?.tiers[0]?.input_price, 2);
-		assert.equal(profile?.tiers[0]?.output_price, 10);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.1);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 2.5);
-		assert.equal(profile?.tiers[1]?.input_price, 4);
-		assert.equal(profile?.tiers[1]?.output_price, 15);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[1]?.cache_write_price, 5);
-	});
-
-	it('includes claude-opus-5-5 at the $4 / $20 list price with 5-minute cache writes', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'claude-opus-5-5');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'claude-opus-5-5');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Claude Opus 5.5');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$4 / $20 /M');
-		assert.equal(cny!.pricing_label, '¥28 / ¥140 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'claude-opus-5-5');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers.length, 1);
-		assert.equal(profile?.tiers[0]?.input_price, 4);
-		assert.equal(profile?.tiers[0]?.output_price, 20);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[0]?.cache_write_price, 5);
-	});
-
-	it('includes grok-4.7 at the same 200K list prices as grok-4.6', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'grok-4.7');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'grok-4.7');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Grok 4.7');
-		assert.equal(usd!.context_window, 500000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$2 / $6 /M');
-		assert.equal(cny!.pricing_label, '¥14 / ¥42 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'grok-4.7');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 200000);
-		assert.equal(profile?.tiers[0]?.input_price, 2);
-		assert.equal(profile?.tiers[0]?.output_price, 6);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.5);
-		assert.equal(profile?.tiers[0]?.cache_write_price, null);
-		assert.equal(profile?.tiers[1]?.input_price, 4);
-		assert.equal(profile?.tiers[1]?.output_price, 12);
-		assert.equal(profile?.tiers[1]?.cache_read_price, 1);
-	});
-
-	it('includes grok-build-0.1 with 256K context and 200K tiered USD pricing', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'grok-build-0.1');
-		assert.ok(usd);
-		assert.equal(usd!.display_name, 'Grok Build 0.1');
-		assert.equal(usd!.context_window, 256000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$1 / $2 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'grok-build-0.1');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 200000);
-		assert.equal(profile?.tiers[0]?.input_price, 1);
-		assert.equal(profile?.tiers[0]?.output_price, 2);
-		assert.equal(profile?.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(profile?.tiers[1]?.input_price, 2);
-		assert.equal(profile?.tiers[1]?.output_price, 4);
-	});
-
-	it('includes grok-4.20-0309-reasoning with 1M context at $1.25 / $2.50 list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'grok-4.20-0309-reasoning');
-		assert.ok(usd);
-		assert.equal(usd!.display_name, 'Grok 4.20 Reasoning');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$1.25 / $2.5 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'grok-4.20-0309-reasoning');
-		assert.ok(preset);
-		assert.equal(preset!.released, '2026-03-09');
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 200000);
-		assert.equal(profile?.tiers[0]?.input_price, 1.25);
-		assert.equal(profile?.tiers[0]?.output_price, 2.5);
-		assert.equal(profile?.tiers[1]?.input_price, 2.5);
-		assert.equal(profile?.tiers[1]?.output_price, 5);
-	});
-
-	it('includes grok-4.20-0309-non-reasoning at the same prices as reasoning variant', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'grok-4.20-0309-non-reasoning');
-		assert.ok(usd);
-		assert.equal(usd!.display_name, 'Grok 4.20 Non-Reasoning');
-		assert.equal(usd!.context_window, 1000000);
-		assert.equal(usd!.pricing_label, '$1.25 / $2.5 /M');
-	});
-
-	it('includes gpt-6-astra with Standard short-context list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-6-astra');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-6-astra');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'GPT-6 Astra');
-		assert.equal(usd!.context_window, 1050000);
-		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_label, '$10 / $50 /M');
-		assert.equal(cny!.pricing_label, '¥70 / ¥350 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'gpt-6-astra');
-		assert.ok(preset);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile?.tiers[0]?.upto, 272000);
-		assert.equal(profile?.tiers[0]?.input_price, 10);
-		assert.equal(profile?.tiers[0]?.output_price, 50);
-		assert.equal(profile?.tiers[1]?.upto, null);
-		assert.equal(profile?.tiers[1]?.input_price, 20);
-		assert.equal(profile?.tiers[1]?.output_price, 75);
-	});
 
 	it('includes MiMo-V2.6 realtime list prices, not the batch half-price', () => {
 		const expected = [
@@ -1092,38 +517,6 @@ describe('import catalog pricing preview follows billing currency', () => {
 		assert.equal(cnyPricing.image?.default, 0.1);
 	});
 
-	it('includes gemini-nano-banana-2.1 with Gemini API Standard list prices (CNY is USD × 7)', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gemini-nano-banana-2.1');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gemini-nano-banana-2.1');
-		assert.ok(usd);
-		assert.ok(cny);
-		assert.equal(usd!.display_name, 'Gemini Nano Banana 2.1');
-		assert.equal(usd!.kind, 'image');
-		assert.equal(usd!.context_window, null);
-		assert.equal(usd!.max_tokens, null);
-		assert.equal(usd!.pricing_label, '$1.5 / $1.5 / $30 /M');
-		assert.equal(cny!.pricing_label, '¥10.5 / ¥10.5 / ¥210 /M');
-		const preset = listStaticModelPresets().find((p) => p.id === 'gemini-nano-banana-2.1');
-		assert.ok(preset);
-		assert.equal(preset!.released, '2026-10-06');
-		assert.deepEqual(preset!.modalities?.input, ['text', 'image']);
-		assert.deepEqual(preset!.modalities?.output, ['image']);
-		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.ok(profile);
-		assert.equal(profile!.tiers.length, 1);
-		assert.equal(profile!.tiers[0]?.input_price, 1.5);
-		assert.equal(profile!.tiers[0]?.output_price, 7.5);
-		assert.equal(profile!.tiers[0]?.cache_read_price, null);
-		assert.equal(profile!.tiers[0]?.cache_write_price, null);
-		assert.equal(profile!.tiers[0]?.image_input_price, 1.5);
-		assert.equal(profile!.tiers[0]?.image_output_price, 30);
-		const cnyProfile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'CNY'))!);
-		assert.ok(cnyProfile);
-		assert.equal(cnyProfile!.tiers[0]?.input_price, 10.5);
-		assert.equal(cnyProfile!.tiers[0]?.output_price, 52.5);
-		assert.equal(cnyProfile!.tiers[0]?.image_input_price, 10.5);
-		assert.equal(cnyProfile!.tiers[0]?.image_output_price, 210);
-	});
 });
 
 describe('import catalog localized model metadata', () => {
@@ -1186,27 +579,20 @@ describe('static preset import writes catalog schedule', () => {
 });
 
 describe('import catalog embedding presets', () => {
-	it('lists embedding models with kind=embedding and input-token-only list prices', () => {
-		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'text-embedding-3-small');
-		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'text-embedding-3-small');
+	it('lists Alibaba Cloud embeddings with kind=embedding and input-token-only list prices', () => {
+		const usd = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'text-embedding-v4');
+		const cny = listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'text-embedding-v4');
 		assert.ok(usd);
 		assert.ok(cny);
 		assert.equal(usd!.kind, 'embedding');
 		assert.equal(usd!.max_tokens, null);
-		const preset = listStaticModelPresets().find((p) => p.id === 'text-embedding-3-small');
+		const preset = listStaticModelPresets().find((p) => p.id === 'text-embedding-v4');
 		assert.ok(preset);
 		assert.deepEqual(preset!.modalities?.output, ['embedding']);
 		const profile = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset!, 'USD'))!);
-		assert.equal(profile!.tiers[0]?.input_price, 0.02);
+		assert.equal(profile!.tiers[0]?.input_price, 0.07);
 		assert.equal(profile!.tiers[0]?.output_price, 0);
 		assert.equal(profile!.tiers[0]?.cache_read_price, null);
-	});
-
-	it('includes Google and Alibaba Cloud embedding presets', () => {
-		const ids = new Set(listStaticModelPresetCatalogForAdmin('USD').filter((r) => r.kind === 'embedding').map((r) => r.id));
-		for (const id of ['text-embedding-3-large', 'gemini-embedding-2', 'text-embedding-v4', 'qwen3.7-text-embedding']) {
-			assert.ok(ids.has(id), id);
-		}
 	});
 });
 
@@ -1221,12 +607,6 @@ describe('static model presets always carry both USD and CNY pricing', () => {
 		assert.deepEqual(missing, []);
 	});
 
-	it('fills xAI Grok Build / Grok 4.20 CNY as USD × 7', () => {
-		const cny = listStaticModelPresetCatalogForAdmin('CNY');
-		assert.equal(cny.find((r) => r.id === 'grok-build-0.1')!.pricing_label, '¥7 / ¥14 /M');
-		assert.equal(cny.find((r) => r.id === 'grok-4.20-0309-reasoning')!.pricing_label, '¥8.75 / ¥17.5 /M');
-		assert.equal(cny.find((r) => r.id === 'grok-4.20-0309-non-reasoning')!.pricing_label, '¥8.75 / ¥17.5 /M');
-	});
 });
 
 const TOKEN_TIER_KEYS = ['cache_read_price', 'cache_write_price', 'input_price', 'output_price', 'upto'];
@@ -1543,139 +923,18 @@ describe('Doubao Seed catalog list prices', () => {
 });
 
 describe('2026-11-03 model catalog巡检 additions', () => {
-	it('adds gpt-5.5-pro at the official $30/$180 short and $60/$270 long tiers, no cached input', () => {
-		const preset = doubaoPreset('gpt-5.5-pro');
-		assert.equal(preset.display_name, 'GPT-5.5 Pro');
-		assert.equal(preset.context_window, 1050000);
-		assert.equal(preset.max_tokens, 128000);
-		assert.equal(preset.released, '2026-04-23');
-		assert.deepEqual(preset.modalities?.input, ['text', 'image']);
-		assert.deepEqual(preset.modalities?.output, ['text']);
-		assert.equal(listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-5.5-pro')!.pricing_label, '$30 / $180 /M');
-		assert.equal(listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-5.5-pro')!.pricing_label, '¥210 / ¥1260 /M');
-		const usd = doubaoTiers('gpt-5.5-pro', 'USD');
-		assert.deepEqual(
-			usd.map((tier) => [tier.upto, tier.input_price, tier.output_price, tier.cache_read_price]),
-			[
-				[272000, 30, 180, null],
-				[null, 60, 270, null],
-			]
-		);
-	});
 
-	it('adds gpt-5.4-pro at the same Pro tier structure', () => {
-		const preset = doubaoPreset('gpt-5.4-pro');
-		assert.equal(preset.display_name, 'GPT-5.4 Pro');
-		assert.equal(preset.context_window, 1050000);
-		assert.equal(preset.max_tokens, 128000);
-		assert.equal(preset.released, '2026-03-05');
-		const usd = doubaoTiers('gpt-5.4-pro', 'USD');
-		assert.deepEqual(
-			usd.map((tier) => [tier.upto, tier.input_price, tier.output_price]),
-			[
-				[272000, 30, 180],
-				[null, 60, 270],
-			]
-		);
-	});
 
-	it('adds gpt-5.2-pro at the $21 / $168 single-tier list price', () => {
-		const preset = doubaoPreset('gpt-5.2-pro');
-		assert.equal(preset.display_name, 'GPT-5.2 Pro');
-		assert.equal(preset.context_window, 400000);
-		assert.equal(preset.max_tokens, 128000);
-		assert.equal(preset.released, '2025-12-11');
-		assert.equal(listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === 'gpt-5.2-pro')!.pricing_label, '$21 / $168 /M');
-		assert.equal(listStaticModelPresetCatalogForAdmin('CNY').find((r) => r.id === 'gpt-5.2-pro')!.pricing_label, '¥147 / ¥1176 /M');
-	});
 
-	it('marks gpt-image-2 retired on the official shutdown date', () => {
-		const preset = doubaoPreset('gpt-image-2');
-		assert.equal(preset.released, '2026-04-01');
-		assert.equal(preset.retired, '2027-02-10');
-	});
 
-	it('adds gpt-image-1.5 with $10 text output and $32 image output', () => {
-		const preset = doubaoPreset('gpt-image-1.5');
-		assert.equal(preset.display_name, 'GPT Image 1.5');
-		assert.equal(preset.released, '2025-12-16');
-		assert.equal(preset.retired, '2026-12-01');
-		assert.deepEqual(preset.modalities?.input, ['text', 'image']);
-		assert.deepEqual(preset.modalities?.output, ['image']);
-		const usd = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'USD'))!)!;
-		assert.equal(usd.tiers[0]?.input_price, 5);
-		assert.equal(usd.tiers[0]?.output_price, 10);
-		assert.equal(usd.tiers[0]?.cache_read_price, 1.25);
-		assert.equal(usd.tiers[0]?.image_input_price, 8);
-		assert.equal(usd.tiers[0]?.image_input_cache_price, 2);
-		assert.equal(usd.tiers[0]?.image_output_price, 32);
-	});
 
-	it('adds gpt-image-1-mini with unbilled text output and $8 image output', () => {
-		const preset = doubaoPreset('gpt-image-1-mini');
-		assert.equal(preset.display_name, 'GPT Image 1 Mini');
-		assert.deepEqual(preset.modalities?.output, ['image']);
-		const usd = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'USD'))!)!;
-		assert.equal(usd.tiers[0]?.input_price, 2);
-		assert.equal(usd.tiers[0]?.output_price, 0);
-		assert.equal(usd.tiers[0]?.cache_read_price, 0.2);
-		assert.equal(usd.tiers[0]?.image_input_price, 2.5);
-		assert.equal(usd.tiers[0]?.image_input_cache_price, 0.25);
-		assert.equal(usd.tiers[0]?.image_output_price, 8);
-		assert.equal(preset.retired, '2026-12-01');
-	});
 
 	it('marks qwen3.5-plus retired on the official end-of-service date', () => {
 		assert.equal(doubaoPreset('qwen3.5-plus').retired, '2027-01-19');
 	});
 
-	it('adds the GPT transcription replacements metered per second', () => {
-		for (const [id, displayName, perSecond, cnyPerSecond] of [
-			['gpt-transcribe', 'GPT Transcribe', 0.000075, 0.000525],
-			['gpt-live-transcribe', 'GPT Live Transcribe', 0.000283, 0.001981],
-			['gpt-realtime-whisper', 'GPT Realtime Whisper', 0.00028, 0.00196],
-		] as const) {
-			const row = listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === id);
-			assert.ok(row, id);
-			assert.equal(row!.kind, 'asr');
-			assert.equal(row!.display_name, displayName);
-			const preset = doubaoPreset(id);
-			assert.deepEqual(preset.modalities?.input, ['audio', 'text']);
-			assert.deepEqual(preset.modalities?.output, ['text']);
-			const usd = pickPresetPricingRawForBillingCurrency(preset, 'USD') as unknown as { audio?: { price_per_second?: number } };
-			const cny = pickPresetPricingRawForBillingCurrency(preset, 'CNY') as unknown as { audio?: { price_per_second?: number } };
-			assert.equal(usd.audio?.price_per_second, perSecond);
-			assert.equal(cny.audio?.price_per_second, cnyPerSecond);
-		}
-		assert.equal(doubaoPreset('gpt-realtime-whisper').context_window, 16000);
-		assert.equal(doubaoPreset('gpt-realtime-whisper').max_tokens, 2000);
-	});
 
-	it('adds the Google Nano Banana Lite / Pro image models', () => {
-		for (const [id, displayName, usdIn, usdOut, usdImg, cnyIn, cnyOut, cnyImg, released] of [
-			['gemini-3.1-flash-lite-image', 'Gemini 3.1 Flash Lite Image', 0.25, 1.5, 30, 1.75, 10.5, 210, '2026-06-30'],
-			['gemini-3-pro-image', 'Gemini 3 Pro Image', 2, 12, 120, 14, 84, 840, '2026-05-28'],
-		] as const) {
-			const preset = doubaoPreset(id);
-			assert.equal(preset.display_name, displayName);
-			assert.equal(preset.released, released);
-			assert.deepEqual(preset.modalities?.output, ['image']);
-			const usd = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'USD'))!)!;
-			const cny = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'CNY'))!)!;
-			assert.equal(usd.tiers[0]?.input_price, usdIn);
-			assert.equal(usd.tiers[0]?.output_price, usdOut);
-			assert.equal(usd.tiers[0]?.image_output_price, usdImg);
-			assert.equal(cny.tiers[0]?.input_price, cnyIn);
-			assert.equal(cny.tiers[0]?.output_price, cnyOut);
-			assert.equal(cny.tiers[0]?.image_output_price, cnyImg);
-		}
-	});
 
-	it('records the official Gemini GA release dates', () => {
-		assert.equal(doubaoPreset('gemini-3.1-flash-lite').released, '2026-05-07');
-		assert.equal(doubaoPreset('gemini-3.1-flash-image').released, '2026-05-28');
-		assert.equal(doubaoPreset('gemini-3-pro-image-preview').released, '2025-11-20');
-	});
 
 	it('adds zhipu GLM-5.3-FlashX-Legal and GLM-OCR at official CNY list prices', () => {
 		const legal = doubaoPreset('glm-5.3-flashx-legal');
@@ -1775,19 +1034,6 @@ describe('2026-11-03 model catalog巡检 additions', () => {
 		assert.equal(cny!.max_tokens, 128000);
 	});
 
-	it('marks gemini-2.5-pro and gemini-2.5-flash retired on 2026-12-01 and leaves flash-lite undated', () => {
-		assert.equal(doubaoPreset('gemini-2.5-pro').retired, '2026-12-01');
-		assert.equal(doubaoPreset('gemini-2.5-flash').retired, '2026-12-01');
-		assert.equal(doubaoPreset('gemini-2.5-flash-lite').retired, undefined);
-		assert.equal(doubaoPreset('gemini-4-argon').max_tokens, 64000);
-		assert.equal(doubaoPreset('gemini-3.8-flash').max_tokens, 64000);
-		assert.equal(doubaoPreset('gemini-4-argon').context_window, 1000000);
-		assert.equal(doubaoPreset('gemini-3.8-flash').context_window, 1000000);
-		assert.equal(doubaoTiers('gemini-4-argon', 'USD')[0]?.input_price, 4);
-		assert.equal(doubaoTiers('gemini-4-argon', 'USD')[0]?.output_price, 20);
-		assert.equal(doubaoTiers('gemini-3.8-flash', 'USD')[0]?.input_price, 1.5);
-		assert.equal(doubaoTiers('gemini-3.8-flash', 'USD')[0]?.output_price, 7.5);
-	});
 
 	it('adds the StepFun Step 5 Preview / 3.5 Flash / 1o Turbo Vision presets', () => {
 		for (const [id, ctx, max, usdIn, usdOut, usdCache, cnyIn, cnyOut, cnyCache, input] of [
@@ -1866,55 +1112,9 @@ describe('2026-11-03 model catalog巡检 additions', () => {
 		assert.deepEqual(doubaoPreset('deepseek-v4.1-flash').modalities?.input, ['text', 'image']);
 	});
 
-	it('records the Grok 4.5 release date and the Imagine Quality 1.5K tier', () => {
-		assert.equal(doubaoPreset('grok-4.5').released, '2026-07-16');
-		const usd = doubaoPreset('grok-imagine-image-quality').pricing as unknown as { usd?: { image?: { by_size?: Record<string, number> } } };
-		const cny = doubaoPreset('grok-imagine-image-quality').pricing as unknown as { cny?: { image?: { by_size?: Record<string, number> } } };
-		assert.equal(usd.usd?.image?.by_size?.['1.5k'], 0.06);
-		assert.equal(cny.cny?.image?.by_size?.['1.5k'], 0.42);
-	});
 
-	it('keeps the OpenAI embedding max-input at the official 8191', () => {
-		for (const id of ['text-embedding-3-small', 'text-embedding-3-large', 'text-embedding-ada-002']) {
-			assert.equal(doubaoPreset(id).context_window, 8191, id);
-		}
-	});
 });
 
-describe('GPT Image 2.6 catalog list prices', () => {
-	it('adds flare and sunburst at the GPT Image 2.5 token prices with a USD × 7 CNY placeholder', () => {
-		for (const [id, displayName] of [
-			['gpt-image-2.6-flare', 'GPT Image 2.6 Flare'],
-			['gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst'],
-		] as const) {
-			const preset = doubaoPreset(id);
-			assert.equal(preset.display_name, displayName);
-			assert.equal(preset.released, '2026-11-04');
-			assert.equal(preset.retired, undefined);
-			assert.match(preset.description ?? '', /Images API generations and edits endpoints/);
-			assert.doesNotMatch(preset.description ?? '', /Responses API image generation tool/);
-			assert.deepEqual(preset.modalities?.input, ['text', 'image']);
-			assert.deepEqual(preset.modalities?.output, ['image']);
-			assert.equal(listStaticModelPresetCatalogForAdmin('USD').find((r) => r.id === id)!.kind, 'image');
-			const usd = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'USD'))!)!;
-			const cny = parsePricingProfile(coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, 'CNY'))!)!;
-			assert.equal(usd.image_billing_mode, 'token');
-			assert.equal(cny.image_billing_mode, 'token');
-			assert.equal(usd.tiers[0]?.input_price, 5);
-			assert.equal(usd.tiers[0]?.cache_read_price, 1.25);
-			assert.equal(usd.tiers[0]?.output_price, 0);
-			assert.equal(usd.tiers[0]?.image_input_price, 8);
-			assert.equal(usd.tiers[0]?.image_input_cache_price, 2);
-			assert.equal(usd.tiers[0]?.image_output_price, 30);
-			assert.equal(cny.tiers[0]?.input_price, 35);
-			assert.equal(cny.tiers[0]?.cache_read_price, 8.75);
-			assert.equal(cny.tiers[0]?.output_price, 0);
-			assert.equal(cny.tiers[0]?.image_input_price, 56);
-			assert.equal(cny.tiers[0]?.image_input_cache_price, 14);
-			assert.equal(cny.tiers[0]?.image_output_price, 210);
-		}
-	});
-});
 
 describe('MiniMax H3 Image catalog list prices', () => {
 	it('stores official token rates, including domestic CNY that is not USD × 7', () => {

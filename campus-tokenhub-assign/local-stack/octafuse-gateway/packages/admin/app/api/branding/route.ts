@@ -32,12 +32,12 @@ export async function GET(): Promise<Response> {
 			schoolName: branding.schoolName,
 			logoUrl: branding.logo ? `/api/branding/logo?v=${branding.logo.version}` : null,
 		};
-		return Response.json(payload, { headers: { 'cache-control': 'no-store' } });
+		return Response.json(payload, { headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
 	} catch {
 		// 连库失败也要给页面一个可用的答案：沿用产品名与内置图标
 		return Response.json(
 			{ schoolName: null, logoUrl: null } satisfies PortalBrandingPayload,
-			{ status: 200, headers: { 'cache-control': 'no-store' } },
+			{ status: 200, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
 		);
 	}
 }

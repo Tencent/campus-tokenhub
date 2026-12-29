@@ -298,7 +298,12 @@ function formatCircuitEventLine(event: GatewayCircuitAlertEvent): string {
 	if (event.kind === 'provider') {
 		const name = (event.providerName ?? '').trim() || '(未记录)';
 		const fingerprint = (event.keyFingerprint ?? '').trim() || '(未记录)';
-		return `provider providerId=${event.providerId} name=${name} fingerprint=${fingerprint} reason=${formatCircuitFailureKind(event.failureKind)}，持续 ${duration}，恢复时间 ${recoverAt}`;
+		const model = (event.modelKey ?? '').trim();
+		const modelPart = model ? ` model=${model}` : '';
+		// R2-6：「模型未开通」按 reason 单独渲染，MUST NOT 继续推送「供应商鉴权或额度异常」文案
+		const reasonLabel =
+			event.reason === 'model_not_enabled' ? '模型未开通' : formatCircuitFailureKind(event.failureKind);
+		return `provider providerId=${event.providerId} name=${name} fingerprint=${fingerprint}${modelPart} reason=${reasonLabel}，持续 ${duration}，恢复时间 ${recoverAt}`;
 	}
 	const reasonLabel =
 		event.reason === 'sensitive_content'

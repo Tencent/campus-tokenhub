@@ -82,6 +82,23 @@ DashScope 语音合成的上游 `input` 是对象，OpenAI 的 `input` 是文本
 
 原生透传路由（`/minimax/*`、`/dashscope/*`、`/volcengine/*`、`/elevenlabs/v1/*`）、实时 WebSocket 和异步任务入口不走这套合并。文本 Chat / Messages / Responses 本来就转发整个请求体。火山方舟生图透传由 `volcengine-json-passthrough` 驱动，只替换 `model`。OpenAI 入口的 `volcengine-image` 由 `volcengine-openai-driver` 转换后再发到同一个方舟端点。Gemini 图片模型与文本模型共用 `/v1beta/models/{model}:{action}`，由 `gemini-image-passthrough` 原样转发 generateContent 请求体。OpenAI 入口的 `gemini-image` 由 `gemini-openai-image-driver` 转成 generateContent，额外字段按 Gemini 原生结构合并，`contents` 与 `generationConfig.candidateCount` 合并后恢复。见 [Gemini 原生生图](./gemini-image.md)。
 
+## 腾讯云 TokenHub 语音（`tencent` 协议）
+
+`tencent` 只有上游侧能力 `audio.speech`，没有公开透传入口：客户端始终从 OpenAI `POST /v1/audio/speech` 进入，由两个转换适配器接到 TokenHub 原生语音。
+
+| 适配器 ID | 上游模型 | 差异 |
+|-----------|----------|------|
+| `tencent-tts-minimax` | TokenHub 的 MiniMax 语音合成模型 | 不支持 `instructions` 与 `aac` 输出，速度范围与 OpenAI 不同 |
+| `tencent-tts-tenlai` | TokenHub 的 Tenlai 语音合成模型 | 只支持 `mp3` / `pcm`，不支持 `instructions`、OpenAI 速度范围与 `aac` / `flac` |
+
+共同点：
+
+- 请求面 `openai` + `audio.speech`，上游面 `tencent` + `audio.speech`，模态 `audio` / `tts`，`exchange: 'unary'`，按字符计费（`billing: 'per_character'`）。
+- 端点一律显式配置在 `providers.endpoints.tencent.endpoints["audio.speech"]`，网关不做路径猜测；该协议下 `base` 不派生任何能力。
+- 驱动是 `packages/proxy/src/services/egress/tencent-tts-driver.ts`。失败不产出任何音频字节；网关自造错误标记 `meta.gatewayOriginated = true`（不重试、不写熔断、不走上游错误体透传）；上游非 2xx 错误体透传前脱敏 URL query 与疑似密钥。
+- 上游「模型未开通」类错误码（当前识别 `401007`）按**模型级**失败处理，只写模型键、不触发凭证告警，见 [请求生命周期](./proxy-request-lifecycle.md) 的模型级熔断一节。
+- 上游响应字段（音频是内联还是 URL、usage 字段名）与错误码清单待实测后回填，本页暂不描述。
+
 ## Embeddings
 
 向量模型的适配器类型为 `embedding`，目前只有 `passthrough`：OpenAI `POST /v1/embeddings`（operation `embeddings`）与 Gemini `:embedContent` / `:batchEmbedContents`（operation `models.embed`）只替换 `model`，不转换请求体。驱动分别是 `openai-embeddings-driver` 与 `gemini-embed-driver`，复用文本入口的 `runProxyPipeline` 与 `defaultDescribeOutcome` 记账，用量只取输入 token；上游无 usage 时不计费。模型是否为向量由 `output_modalities` 含 `embedding` 派生，与图片互斥。

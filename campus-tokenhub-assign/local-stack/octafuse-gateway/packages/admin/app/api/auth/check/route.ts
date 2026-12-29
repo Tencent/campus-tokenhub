@@ -25,13 +25,13 @@ export async function GET() {
 			repositories: storage.repositories,
 			client: storage.client,
 		});
-		return Response.json(state);
+		return Response.json(state, { headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
 	} catch (error) {
 		// 连库失败也要保持 200：否则健康检查会把容器判成 unhealthy
 		console.error('Auth check error:', error);
 		return Response.json(
 			{ authenticated: false, mode: 'password' as const, reason: 'sso_not_configured' as const },
-			{ status: 200 },
+			{ status: 200, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
 		);
 	}
 }

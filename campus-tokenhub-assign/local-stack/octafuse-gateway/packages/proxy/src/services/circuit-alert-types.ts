@@ -9,6 +9,10 @@ export type ProviderCircuitAlertEvent = {
 	providerName?: string | null;
 	keyFingerprint?: string | null;
 	failureKind: ProviderFailureKind;
+	/** 写入模型键时为 `route.providerModelName`；供应商键事件不带此字段 */
+	modelKey?: string;
+	/** `model_not_enabled` = 「模型未开通」类失败（只写模型键，不触发凭证切换告警） */
+	reason?: 'model_not_enabled';
 	openUntil: number;
 	cooldownMs: number;
 	/** 本次失败调用是否打开或延长了熔断窗口 */

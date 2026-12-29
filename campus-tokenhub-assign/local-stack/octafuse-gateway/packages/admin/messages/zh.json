@@ -542,6 +542,7 @@
 		"minimax": "MiniMax",
 		"volcengine": "火山方舟",
 		"elevenlabs": "ElevenLabs",
+		"tencent": "腾讯云 TokenHub",
 		"protocolUnknown": "协议：{protocol}",
 		"endpointCopyTitle": "{label} — {url}（点击复制）"
 	},
@@ -704,6 +705,7 @@
 			"dashscopeOptional": "DashScope",
 			"minimaxOptional": "MiniMax",
 			"volcengineOptional": "火山方舟",
+			"tencentOptional": "腾讯云 TokenHub",
 			"elevenlabsOptional": "ElevenLabs",
 			"baseUrl": "Base URL",
 			"openaiPlaceholder": "https://api.openai.com/v1",
@@ -718,6 +720,8 @@
 			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
+			"tencentPlaceholder": "https://api.tencentcloudapi.com（仅作记录，语音端点需单独配置）",
+			"tencentHint": "TokenHub 语音端点路径不规整，必须在「部分能力」里显式填写 audio.speech 的完整 URL；Base URL 不派生任何能力。",
 			"elevenlabsHint": "WebSocket 沿用 Base URL 的路径前缀，协议自动转为 ws(s)。",
 			"dashscopePlaceholder": "https://dashscope.aliyuncs.com/api/v1",
 			"dashscopeHint": "WebSocket 使用同一主机的 /api-ws/v1/... 路径，协议自动转为 ws(s)。",
@@ -787,6 +791,7 @@
 				"autoCapabilityHint": "根据匹配到的请求能力选择上游端点；原始能力标识为 *。"
 			},
 			"baseUrlHint": "Base URL + 标准路径，支持全部能力。",
+			"explicitEndpointRequired": "必须显式配置完整 URL",
 			"endpointUrlPlaceholder": "完整端点 URL",
 			"endpointCapabilities": {
 				"chat": "对话补全，支持流式输出。",
@@ -815,6 +820,7 @@
 				"scribeTranscription": "Scribe 音频文件转写。",
 				"voiceSpeech": "文本转语音，voice_id 指定音色。",
 				"realtimeTranscription": "实时语音识别（WebSocket）。",
+				"tencentSpeech": "TokenHub 原生语音合成端点（MiniMax / Tenlai 路径不同），必须填写完整 URL 模板。",
 				"realtimeSpeech": "实时文本转语音（WebSocket）。",
 				"geminiStream": "流式内容生成",
 				"imageGenerationTasks": "查询异步图片生成任务的状态与结果。"
@@ -850,6 +856,7 @@
 				"scribeTranscription": "Scribe 转写",
 				"voiceSpeech": "语音合成",
 				"realtimeTranscription": "实时识别",
+				"tencentSpeech": "TokenHub 文本转语音",
 				"realtimeSpeech": "实时语音合成",
 				"geminiStream": "流式生成",
 				"imageGenerationTasks": "生图任务查询"
@@ -1835,6 +1842,28 @@
 						"按张计费：任务返回的图片张数 × 目录里的按张单价。",
 						"任务查询地址来自供应商端点的「生图任务查询」模板，默认 /images/generations/tasks/{task_id}；腾讯云 Wand 路径不规整，需要在端点里覆盖。"
 					]
+				},
+				"tencent-tts-minimax": {
+					"purpose": "OpenAI SDK 调 POST /v1/audio/speech，网关转成腾讯云 TokenHub 原生同步语音合成，上游返回内联 hex 音频。供应商模型名填 minimax-speech-02-hd、minimax-speech-2.8-turbo 等。",
+					"mapping": [
+						"端点必须显式配置：供应商端点里填 tencent 协议 audio.speech 的完整 URL 模板，Base URL 不派生任何能力。",
+						"voice 映射到 voice_setting.voice_id，speed 映射到 voice_setting.speed；上游语速范围与 OpenAI 不同，0.5–2 以外的取值会被丢弃。",
+						"response_format 映射到 audio_setting.format；不支持 aac。",
+						"instructions 上游不支持，会被丢弃。",
+						"上游同步返回内联 hex 音频，网关解码后按二进制返回；text、output_format、audio_setting.format、stream 与 stream_options 由网关控制，客户端不可覆盖。",
+						"按字符计费：优先用上游 usage.chars / extra_info.usage_characters，缺失时按输入长度估算。"
+					]
+				},
+				"tencent-tts-tenlai": {
+					"purpose": "OpenAI SDK 调 POST /v1/audio/speech，网关转成腾讯云 TokenHub Tenlai 语音合成；上游返回音频 URL，由网关拉取后以二进制返回。供应商模型名填 tenlai-tts-v1.0。",
+					"mapping": [
+						"端点必须显式配置：供应商端点里填 tencent 协议 audio.speech 的完整 URL 模板，Base URL 不派生任何能力。",
+						"voice 映射到 voice_id，speed 映射到 speed；response_format 映射到 output_format，仅支持 mp3 与 pcm，其余格式网关直接返回 400，不做静默降级。",
+						"单次文本上限 100 字，超限网关返回 400 且不请求上游。",
+						"上游返回音频 URL：网关按 https 拉取（最多 3 跳，拒绝回环 / 私网 / 链路本地 / 云元数据地址，content-type 必须是音频）后以二进制返回；拉取失败不返回部分音频。",
+						"instructions、aac 与 flac 输出、OpenAI 语速范围上游不支持，会被丢弃。",
+						"按字符计费：优先用上游 usage.chars / extra_info.usage_characters，缺失时按输入长度估算。"
+					]
 				}
 			},
 			"guide": {
@@ -2719,7 +2748,9 @@
 			"created": "创建时间",
 			"updated": "更新时间",
 			"group": "分组",
-			"rateLimitConcurrencyValue": "{maxConcurrency} 并发"
+			"rateLimitConcurrencyValue": "{maxConcurrency} 并发",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} 图片并发",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} 语音并发"
 		},
 		"fields": {
 			"email": "Email",
@@ -2743,6 +2774,8 @@
 			"rateLimitRpm": "限流（RPM）",
 			"rateLimitTpm": "限流（TPM）",
 			"rateLimitMaxConcurrency": "限流（最大并发）",
+			"rateLimitImageConcurrency": "限流（图片并发）",
+			"rateLimitAudioConcurrency": "限流（语音并发）",
 			"username": "登录账号",
 			"initialPassword": "密码",
 			"departmentPath": "部门路径（如 计算机学院/软件工程系）"
@@ -2750,7 +2783,9 @@
 		"placeholders": {
 			"rateLimitRpm": "留空表示不限",
 			"rateLimitTpm": "留空表示不限",
-			"rateLimitMaxConcurrency": "留空表示不限"
+			"rateLimitMaxConcurrency": "留空表示不限",
+			"rateLimitImageConcurrency": "留空表示不限",
+			"rateLimitAudioConcurrency": "留空表示不限"
 		},
 		"help": {
 			"createUser": "填写邮箱即可创建用户，额度、元数据和外部身份可按需设置。",
@@ -2770,7 +2805,13 @@
 			"rateLimitTpmInvalid": "限流必须是非负整数，或留空表示不限。",
 			"chargedCostFactors": "用户专属倍率与路由实际计费倍率按全局模式合成（相乘或取较小值），不影响成本金额。匹配顺序为具体路由组、*、模型级数字。未配置时沿用路由计费；0 表示不收费。适用于 LLM、图像和音频，不含 Agent Tools。",
 			"rateLimitMaxConcurrency": "该用户所有 Key 合计的同时在途请求上限（进入即占用名额，响应结束释放）。留空表示不限；0 拒绝所有请求。",
-			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。"
+			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。",
+			"rateLimitImageConcurrency": "该用户所有 Key 合计的图片请求同时在途上限（/v1/images/generations 与 /v1/images/edits）。留空表示不限；0 拒绝所有图片请求。与最大并发互不叠加。",
+			"rateLimitAudioConcurrency": "该用户所有 Key 合计的语音请求同时在途上限（/v1/audio/speech 与 /v1/audio/transcriptions）。留空表示不限；0 拒绝所有语音请求。与最大并发互不叠加。",
+			"rateLimitImageConcurrencyInvalid": "图片并发必须是非负整数，或留空表示不限。",
+			"rateLimitAudioConcurrencyInvalid": "语音并发必须是非负整数，或留空表示不限。",
+			"rateLimitImageConcurrencyFallback": "图片并发未填：网关按最大并发 {maxConcurrency} 回落（不是不限）。",
+			"rateLimitAudioConcurrencyFallback": "语音并发未填：网关按最大并发 {maxConcurrency} 回落（不是不限）。"
 		},
 		"chargedCostFactors": {
 			"none": "未设置 Charged cost factors。",
@@ -3186,7 +3227,10 @@
 			"apiKeyMetadata": "元数据",
 			"created": "创建时间",
 			"links": "关联",
-			"rateLimitConcurrencyValue": "{maxConcurrency} 并发"
+			"rateLimitConcurrencyValue": "{maxConcurrency} 并发",
+			"rateLimitImageConcurrencyValue": "{imageConcurrency} 图片并发",
+			"rateLimitAudioConcurrencyValue": "{audioConcurrency} 语音并发",
+			"rateLimitConcurrencyFallback": "图片 / 语音并发未单独配置，按 {maxConcurrency} 并发回落"
 		},
 		"create": {
 			"attachLegend": "如何关联 Key",
@@ -3220,7 +3264,9 @@
 			"lastUsedNever": "从未",
 			"rateLimitRpm": "限流（RPM）",
 			"rateLimitTpm": "限流（TPM）",
-			"rateLimitMaxConcurrency": "限流（最大并发）"
+			"rateLimitMaxConcurrency": "限流（最大并发）",
+			"rateLimitImageConcurrency": "限流（图片并发）",
+			"rateLimitAudioConcurrency": "限流（语音并发）"
 		},
 		"placeholders": {
 			"userId": "例如 Users 页面中的 UUID",
@@ -3232,7 +3278,9 @@
 			"optionalLabel": "可选标签",
 			"rateLimitRpm": "留空表示不限",
 			"rateLimitTpm": "留空表示不限",
-			"rateLimitMaxConcurrency": "留空表示不限"
+			"rateLimitMaxConcurrency": "留空表示不限",
+			"rateLimitImageConcurrency": "留空表示不限",
+			"rateLimitAudioConcurrency": "留空表示不限"
 		},
 		"help": {
 			"userEmail": "用于匹配或创建。外部身份对已存在时，不会覆盖已存储 Email。",
@@ -3243,7 +3291,13 @@
 			"rateLimitRpmInvalid": "限流必须是非负整数，或留空表示不限。",
 			"rateLimitTpmInvalid": "限流必须是非负整数，或留空表示不限。",
 			"rateLimitMaxConcurrency": "该 Key 的同时在途请求上限（进入即占用名额，响应结束释放）。留空表示不限；0 拒绝所有请求。流式响应会在流结束前释放名额，实际并发可能被低估。",
-			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。"
+			"rateLimitMaxConcurrencyInvalid": "最大并发必须是非负整数，或留空表示不限。",
+			"rateLimitImageConcurrency": "该 Key 的图片请求同时在途上限（/v1/images/generations 与 /v1/images/edits）。留空表示不限；0 拒绝所有图片请求。与最大并发互不叠加。",
+			"rateLimitAudioConcurrency": "该 Key 的语音请求同时在途上限（/v1/audio/speech 与 /v1/audio/transcriptions）。留空表示不限；0 拒绝所有语音请求。与最大并发互不叠加。",
+			"rateLimitImageConcurrencyInvalid": "图片并发必须是非负整数，或留空表示不限。",
+			"rateLimitAudioConcurrencyInvalid": "语音并发必须是非负整数，或留空表示不限。",
+			"rateLimitImageConcurrencyFallback": "图片并发未填：网关按最大并发 {maxConcurrency} 回落（不是不限）。",
+			"rateLimitAudioConcurrencyFallback": "语音并发未填：网关按最大并发 {maxConcurrency} 回落（不是不限）。"
 		},
 		"links": {
 			"requestLogsForKey": "查看此 Key 的请求日志 →",
@@ -3291,7 +3345,9 @@
 			"metadata": "元数据必须是有效的 JSON",
 			"rpm": "限流必须是非负整数，或留空表示不限",
 			"tpm": "限流必须是非负整数，或留空表示不限。",
-			"maxConcurrency": "最大并发必须是非负整数，或留空表示不限"
+			"maxConcurrency": "最大并发必须是非负整数，或留空表示不限",
+			"imageConcurrency": "图片并发必须是非负整数，或留空表示不限",
+			"audioConcurrency": "语音并发必须是非负整数，或留空表示不限"
 		}
 	},
 	"requestLogs": {

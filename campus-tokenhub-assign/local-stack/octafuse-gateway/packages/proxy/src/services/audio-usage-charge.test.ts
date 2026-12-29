@@ -66,6 +66,40 @@ describe('TTS per-character billing', () => {
 		assert.match(costs.pricingAuditJson, /missing_upstream_character_usage/);
 	});
 
+	it('charges by characters and audits estimated when charactersSource is estimated', async () => {
+		const costs = await estimateAudioSpeechCosts(mockRepos(), {
+			modelPricingProfileJson: PROFILE,
+			characters: 5,
+			charactersSource: 'estimated',
+		});
+		assert.equal(costs.billingKind, 'audio_per_character');
+		assert.equal(costs.characters, 5);
+		assert.equal(costs.billableCharacters, 5);
+		assert.ok(costs.chargedCost > 0);
+		assert.match(costs.pricingAuditJson, /"usage_source":"estimated"/);
+	});
+
+	it('prefers charactersSource over the legacy durationSource signal', async () => {
+		const costs = await estimateAudioSpeechCosts(mockRepos(), {
+			modelPricingProfileJson: PROFILE,
+			characters: 5,
+			charactersSource: 'upstream',
+			durationSource: 'estimated',
+		});
+		assert.match(costs.pricingAuditJson, /"usage_source":"upstream"/);
+	});
+
+	it('keeps zero cost and the missing-usage audit when no source is declared and characters is null', async () => {
+		const costs = await estimateAudioSpeechCosts(mockRepos(), {
+			modelPricingProfileJson: PROFILE,
+			characters: null,
+		});
+		assert.equal(costs.meteredCost, 0);
+		assert.equal(costs.standardCost, 0);
+		assert.equal(costs.chargedCost, 0);
+		assert.match(costs.pricingAuditJson, /missing_upstream_character_usage/);
+	});
+
 	it('applies user charged cost factor after route charged cost', async () => {
 		const route = await estimateAudioSpeechCosts(mockRepos(), {
 			modelPricingProfileJson: PROFILE,

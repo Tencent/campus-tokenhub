@@ -141,3 +141,65 @@ describe('buildRouteAttemptPlan', () => {
 		);
 	});
 });
+
+describe('buildRouteAttemptPlan — 模型键过滤', () => {
+	it('skips only the circuit-open provider+model pair', () => {
+		const t0 = 1_000_000;
+		markProviderFailure('p1', 'rate_limit', 8_000, t0, 'model-x');
+		const routes = [
+			makeRoute('p1', { providerModelName: 'model-x' }),
+			makeRoute('p1', { providerModelName: 'model-y' }),
+			makeRoute('p2', { providerModelName: 'model-x' }),
+		];
+		const plan = buildRouteAttemptPlan(
+			routes,
+			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
+			'weight_priority',
+			t0
+		);
+		assert.deepEqual(
+			plan.attempts.map((r) => `${r.providerId}/${r.providerModelName}`),
+			['p1/model-y', 'p2/model-x']
+		);
+		assert.equal(plan.skippedByCircuit, 1);
+		assert.equal(plan.earliestRetryAfterMs, 8_000);
+	});
+
+	it('still skips every route of a provider whose provider key is open', () => {
+		const t0 = 1_000_000;
+		markProviderFailure('p1', 'auth', null, t0);
+		const routes = [
+			makeRoute('p1', { providerModelName: 'model-x' }),
+			makeRoute('p1', { providerModelName: 'model-y' }),
+			makeRoute('p2', { providerModelName: 'model-x' }),
+		];
+		const plan = buildRouteAttemptPlan(
+			routes,
+			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
+			'weight_priority',
+			t0
+		);
+		assert.deepEqual(
+			plan.attempts.map((r) => r.providerId),
+			['p2']
+		);
+		assert.equal(plan.skippedByCircuit, 2);
+	});
+
+	it('regression: provider-scope failures without modelKey keep the previous behavior', () => {
+		const t0 = 1_000_000;
+		markProviderFailure('p1', 'rate_limit', 5_000, t0);
+		const plan = buildRouteAttemptPlan(
+			[makeRoute('p1'), makeRoute('p2')],
+			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
+			'weight_priority',
+			t0
+		);
+		assert.deepEqual(
+			plan.attempts.map((r) => r.providerId),
+			['p2']
+		);
+		assert.equal(plan.skippedByCircuit, 1);
+		assert.equal(plan.earliestRetryAfterMs, 5_000);
+	});
+});

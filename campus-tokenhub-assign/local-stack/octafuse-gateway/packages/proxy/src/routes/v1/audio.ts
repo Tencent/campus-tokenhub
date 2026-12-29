@@ -19,6 +19,7 @@ import {
 	type UsageFromStream,
 } from '../../services/proxy';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
+import { takeOverResponseBodyForConcurrency } from '../../services/concurrency-release';
 import {
 	AUDIO_SPEECH_KNOWN_KEYS,
 	AUDIO_TRANSCRIPTION_KNOWN_KEYS,
@@ -27,6 +28,7 @@ import {
 	pickFormExtraFields,
 } from '@octafuse/core/upstream-extra-fields';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
+import { budgetExceededMessageForKey } from '../../services/budget-exceeded-message';
 import {
 	canAffordAudioCost,
 	estimateAudioBudgetPrecheck,
@@ -336,7 +338,7 @@ audioRoutes.post('/transcriptions', async (c) => {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey),
 		});
 	}
 
@@ -359,7 +361,7 @@ audioRoutes.post('/transcriptions', async (c) => {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
 		});
 	}
 
@@ -565,7 +567,7 @@ audioRoutes.post('/speech', async (c) => {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey),
 		});
 	}
 	const estimate = await estimateAudioSpeechBudgetPrecheck(
@@ -584,7 +586,7 @@ audioRoutes.post('/speech', async (c) => {
 		return gatewayErrorJson(c, {
 			status: 403,
 			code: GatewayErrorCode.budgetExceeded,
-			message: 'Budget exceeded',
+			message: budgetExceededMessageForKey(apiKey, { requiredCost: estimate.chargedCost }),
 		});
 	}
 
@@ -638,6 +640,7 @@ audioRoutes.post('/speech', async (c) => {
 		modelNameForLog,
 		requestBodyForLog,
 		modelPricingProfileJson: model.pricing_profile ?? null,
+		inputCharacters: Array.from(speech.input).length,
 		start,
 		timing,
 	});
@@ -653,6 +656,8 @@ async function finalizeSpeechResponse(params: {
 	modelNameForLog: string;
 	requestBodyForLog: string | null;
 	modelPricingProfileJson: string | null;
+	/** 输入字符数（按码点计）；仅在 driver 声明 `estimated` 时用于字符兜底。 */
+	inputCharacters: number;
 	start: number;
 	timing: RequestTimingCollector;
 }): Promise<Response> {
@@ -666,11 +671,15 @@ async function finalizeSpeechResponse(params: {
 		modelNameForLog,
 		requestBodyForLog,
 		modelPricingProfileJson,
+		inputCharacters,
 		start,
 		timing,
 	} = params;
 	const { chosenRoute, upstreamRequestId, circuitEvents, suppressErrorAlert } = proxyResult;
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response: materializedResponse, errorBodyText } = await materializeNonOkResponse(
+		proxyResult.response
+	);
+	let response = materializedResponse;
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
@@ -723,6 +732,13 @@ async function finalizeSpeechResponse(params: {
 				const status: 'success' | 'error' =
 					response.ok && !usage.cancelled && !usage.stream_error ? 'success' : 'error';
 				const errorMessage = speechErrorMessage(usage);
+				// 字符来源由 driver 显式声明：只有声明 `estimated` 且上游没给字符时才按输入字符兜底；
+				// 既有 driver 不声明该字段，行为与口径保持不变。
+				const charactersSource = proxyResult.meta?.audioCharactersSource;
+				const upstreamCharacters = usage.audio_characters ?? null;
+				const characters = !response.ok
+					? null
+					: upstreamCharacters ?? (charactersSource === 'estimated' ? inputCharacters : null);
 				return recordAudioUsage({
 					repos,
 					apiKeyId: apiKey.keyId,
@@ -759,7 +775,8 @@ async function finalizeSpeechResponse(params: {
 						routePriceOverrideJson: chosenRoute.priceOverrideRaw,
 						durationSeconds: 0,
 						requestStartedAtMs: start,
-						characters: response.ok ? (usage.audio_characters ?? null) : null,
+						characters,
+						charactersSource: response.ok ? charactersSource : undefined,
 						tokenUsage: response.ok ? tokenUsage : null,
 					},
 					providerKeyId: chosenRoute.providerKeyId ?? null,
@@ -777,6 +794,13 @@ async function finalizeSpeechResponse(params: {
 				);
 			})
 	);
+	// 语音名额由本路由接管：正文结束 / 客户端 cancel / 流 error 才释放。
+	// 先成功包装正文、再同步标记已接管；未接管（非 2xx / 无正文 / 包装抛异常）时由中间件 finally 兜底。
+	const concurrencyReleaser = c.get('concurrencyReleaser');
+	if (concurrencyReleaser) {
+		const taken = await takeOverResponseBodyForConcurrency(response, concurrencyReleaser);
+		if (taken) response = taken;
+	}
 	return response;
 }
 

@@ -64,6 +64,7 @@ import {
 import { dispatchOpenAiImageGenerations } from './openai-images-driver';
 import { dispatchVolcengineOpenAiImage } from './volcengine-openai-driver';
 import { dispatchTokenhubKlingImage } from './tokenhub-kling-image-driver';
+import { dispatchTencentMinimaxTts, dispatchTencentTenlaiTts } from './tencent-tts-driver';
 
 type Timing = {
 	signal?: AbortSignal;
@@ -90,6 +91,9 @@ const AUDIO_SPEECH_ADAPTERS = [
 	'dashscope-tts-minimax',
 	'minimax-tts',
 	'elevenlabs-tts',
+	// 腾讯云 TokenHub 原生语音：MiniMax 形态（内联 hex）与 Tenlai 形态（音频 URL 拉取）
+	'tencent-tts-minimax',
+	'tencent-tts-tenlai',
 ] as const satisfies readonly RouteAdapter[];
 
 const IMAGE_GENERATION_ADAPTERS = [
@@ -159,6 +163,8 @@ const SPEECH_DISPATCH = {
 	'dashscope-tts-minimax': dispatchDashScopeMiniMaxTts,
 	'minimax-tts': dispatchMiniMaxOpenAiSpeech,
 	'elevenlabs-tts': dispatchElevenLabsOpenAiSpeech,
+	'tencent-tts-minimax': dispatchTencentMinimaxTts,
+	'tencent-tts-tenlai': dispatchTencentTenlaiTts,
 } as const;
 
 export function dispatchAudioSpeech(
