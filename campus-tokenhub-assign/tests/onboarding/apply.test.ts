@@ -103,6 +103,17 @@ describe('applyOnboarding', () => {
     expect(store.providers).toHaveLength(1);
     expect(store.models).toHaveLength(1);
 
+    const createdModel = store.models[0] as { metadata?: string };
+    expect(JSON.parse(createdModel.metadata ?? '{}')).toEqual({
+      reasoning_levels: {
+        enabled: true,
+        levels: [
+          { tier: 'no_think', api_value: 'no_think', default: false },
+          { tier: 'high', api_value: 'high', default: true },
+        ],
+      },
+    });
+
     const providerBody = store.providers[0] as { api_key: string; endpoints: unknown };
     expect(providerBody.api_key).toBe('sk-school-1234567890');
     expect(providerBody.endpoints).toEqual({ openai: { base: 'https://tokenhub.example.com/v1' } });

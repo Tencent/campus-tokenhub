@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 function limit(partial: Partial<DefaultRateLimit>): DefaultRateLimit {
-  return { rpm: null, tpm: null, ...partial };
+  return { rpm: null, tpm: null, imageConcurrency: null, audioConcurrency: null, ...partial };
 }
 
 describe('toGatewayRateLimit', () => {
@@ -54,6 +54,25 @@ describe('toGatewayRateLimit', () => {
       rpm: 60,
       tpm: 200000,
     });
+  });
+
+  it('只配图片 / 语音并发时也要发 rate_limit（不能因为 rpm / tpm 为空就整单返回 null）', () => {
+    expect(toGatewayRateLimit(limit({ imageConcurrency: 2 }))).toEqual({ imageConcurrency: 2 });
+    expect(toGatewayRateLimit(limit({ audioConcurrency: 3 }))).toEqual({ audioConcurrency: 3 });
+  });
+
+  it('图片 / 语音并发的 0 是有效值（拒绝该类全部请求），不被当成未配置', () => {
+    expect(toGatewayRateLimit(limit({ imageConcurrency: 0 }))).toEqual({ imageConcurrency: 0 });
+    expect(toGatewayRateLimit(limit({ audioConcurrency: 0 }))).toEqual({ audioConcurrency: 0 });
+    expect(
+      toGatewayRateLimit(limit({ imageConcurrency: 0, audioConcurrency: 0 }))
+    ).toEqual({ imageConcurrency: 0, audioConcurrency: 0 });
+  });
+
+  it('四维同时配置时全部带上，键名与网关一致', () => {
+    expect(
+      toGatewayRateLimit(limit({ rpm: 60, tpm: 200000, imageConcurrency: 2, audioConcurrency: 4 }))
+    ).toEqual({ rpm: 60, tpm: 200000, imageConcurrency: 2, audioConcurrency: 4 });
   });
 });
 

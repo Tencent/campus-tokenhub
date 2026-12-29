@@ -68,6 +68,18 @@ export type EmbeddingModelInput = RouteInput & {
   recommended?: boolean;
 };
 
+export type TtsModelInput = RouteInput & {
+  id: string;
+  name: string;
+  vendor: string;
+  /** 网关适配器 id（`tencent-tts-minimax` / `tencent-tts-tenlai`） */
+  adapter: string;
+  /** 元 / 字符 */
+  pricePerCharacter: number;
+  recommended?: boolean;
+  needsPostpaid?: boolean;
+};
+
 function priceOverride(schedule: ScheduleWindow | undefined) {
   const windows = schedule?.length ? schedule : null;
   return {
@@ -161,5 +173,44 @@ export function embeddingModel(input: EmbeddingModelInput): OnboardingPresetMode
     recommended: input.recommended ?? true,
     needsPostpaid: false,
     route: route(input, 'embeddings'),
+  };
+}
+
+/**
+ * TokenHub 语音合成条目。
+ *
+ * 路由固定指向 `tencent` 协议的 `audio.speech`，并必须挂显式适配器：
+ * 网关对未知 adapter 只判「不兼容」，拼错的表现是「导入成功但没有可用路由」。
+ * `needsPostpaid` 由调用方按门户本地静态清单传入，不写网关。
+ */
+export function ttsModel(input: TtsModelInput): OnboardingPresetModel {
+  return {
+    id: input.id,
+    displayName: input.name,
+    vendor: input.vendor,
+    contextWindow: null,
+    maxTokens: null,
+    inputModalities: ['text'],
+    outputModalities: ['audio'],
+    pricingProfile: {
+      audio_billing_mode: 'per_character',
+      audio: { price_per_character: input.pricePerCharacter },
+    },
+    ...routePolicy(input),
+    recommended: input.recommended ?? true,
+    needsPostpaid: input.needsPostpaid ?? false,
+    route: {
+      providerModelName: input.providerModelName ?? input.id,
+      status: 'active',
+      priority: 0,
+      weight: input.weight ?? 1,
+      adapter: input.adapter,
+      // 对外请求面必须是 OpenAI 兼容的 `/v1/audio/speech`；网关缺省会回落到 tencent，被判不兼容
+      requestProtocol: 'openai',
+      requestOperation: 'audio.speech',
+      upstreamProtocol: 'tencent',
+      upstreamOperation: 'audio.speech',
+      priceOverride: priceOverride(input.schedule),
+    },
   };
 }

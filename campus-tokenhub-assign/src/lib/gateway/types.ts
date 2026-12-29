@@ -129,6 +129,9 @@ export type CatalogModel = {
     schedule?: { start: string; end: string; factor: number; days?: number[]; label?: string | null }[] | null;
     image_billing_mode?: string | null;
     image?: { default?: number | null } | null;
+    /** 语音合成按字符计价（`per_character`）；单价单位是「元/字符」 */
+    audio_billing_mode?: string | null;
+    audio?: { price_per_character?: number | null } | null;
   } | null;
   discounts: Record<string, CatalogDiscount> | null;
 };

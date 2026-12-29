@@ -109,6 +109,13 @@ export type StoredAppConfig = {
   /** 开户默认限流（写入网关 `users.rate_limit`）；NULL = 不限 */
   defaultRateLimitRpm: number | null;
   defaultRateLimitTpm: number | null;
+  /**
+   * 开户默认图片并发（写入网关 `users.rate_limit.imageConcurrency`）。
+   * NULL = 未配置，回落默认 2；`0` 是有效值（拒绝全部图片请求），不能当成未配置。
+   */
+  defaultRateLimitImageConcurrency: number | null;
+  /** 开户默认语音并发（写入网关 `users.rate_limit.audioConcurrency`）；语义同上 */
+  defaultRateLimitAudioConcurrency: number | null;
   /** 登录数据统计总开关：NULL / false = 关闭（缺省关闭），true 才采集与展示 */
   activityEnabled: boolean | null;
   /** 模式开关与默认模式：NULL 时回落默认 true / true / assign */
@@ -246,6 +253,19 @@ export const APP_FIELDS: Record<AppField, FieldDescriptor> = {
   defaultRateLimitTpm: {
     column: 'default_rate_limit_tpm', section: 'app', auditName: 'portal.default_rate_limit_tpm',
     type: 'number', label: '开户默认 TPM',
+    min: 0, integer: true,
+  },
+  // 图片 / 语音并发：NULL = 未配置（回落默认 2）；0 是有效值（拒绝该类全部请求）
+  defaultRateLimitImageConcurrency: {
+    column: 'default_rate_limit_image_concurrency', section: 'app',
+    auditName: 'portal.default_rate_limit_image_concurrency',
+    type: 'number', label: '开户默认图片并发',
+    min: 0, integer: true,
+  },
+  defaultRateLimitAudioConcurrency: {
+    column: 'default_rate_limit_audio_concurrency', section: 'app',
+    auditName: 'portal.default_rate_limit_audio_concurrency',
+    type: 'number', label: '开户默认语音并发',
     min: 0, integer: true,
   },
   activityEnabled: {
@@ -550,6 +570,7 @@ export const SETTINGS_GROUP_FIELDS: Record<SettingsGroup, readonly ConfigField[]
   quota: [
     'defaultBudgetMax', 'defaultBudgetPeriod',
     'defaultRateLimitRpm', 'defaultRateLimitTpm',
+    'defaultRateLimitImageConcurrency', 'defaultRateLimitAudioConcurrency',
   ],
   member: ['tencentSecretId', 'tencentSecretKey', 'tencentPermissionIds'],
   auth: LOGIN_FIELD_NAMES,

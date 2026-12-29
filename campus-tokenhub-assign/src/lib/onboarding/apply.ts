@@ -11,7 +11,7 @@ import type { GatewayClient } from '@/lib/gateway/client';
 import { getGatewayClient } from '@/lib/gateway/client';
 import { ApiError } from '@/lib/api/guard';
 import { resetCatalogCache } from '@/lib/gateway/catalog';
-import { buildPlan, findRouteForWire, loadSnapshot, type GatewaySnapshot } from './plan';
+import { buildPlan, findRouteForWire, loadSnapshot, mergeProviderEndpoints, type GatewaySnapshot } from './plan';
 import { revealProviderApiKey } from './gateway-state';
 import { CURRENT_PRESET } from './preset';
 import { buildExtraPresetModel } from './extra-model';
@@ -21,6 +21,10 @@ import {
   resolveRouteWires,
   type OnboardingRouteWire,
 } from './types';
+import {
+  buildReasoningLevelsMetadataJson,
+  mergeReasoningLevelsMetadata,
+} from './reasoning-levels';
 import type {
   ApplyResult,
   ApplyStep,
@@ -56,6 +60,7 @@ function routePolicyField(model: OnboardingPresetModel): Record<string, unknown>
 }
 
 function modelCreateBody(model: OnboardingPresetModel): Record<string, unknown> {
+  const metadata = buildReasoningLevelsMetadataJson(model.id);
   return {
     id: model.id,
     display_name: model.displayName,
@@ -66,11 +71,13 @@ function modelCreateBody(model: OnboardingPresetModel): Record<string, unknown> 
     input_modalities: model.inputModalities,
     output_modalities: model.outputModalities,
     ...routePolicyField(model),
+    ...(metadata ? { metadata } : {}),
     tags: [],
   };
 }
 
-function modelUpdateBody(model: OnboardingPresetModel): Record<string, unknown> {
+function modelUpdateBody(model: OnboardingPresetModel, existingMetadata?: unknown): Record<string, unknown> {
+  const metadata = mergeReasoningLevelsMetadata(existingMetadata, model.id);
   return {
     display_name: model.displayName,
     vendor: model.vendor,
@@ -80,20 +87,23 @@ function modelUpdateBody(model: OnboardingPresetModel): Record<string, unknown> 
     input_modalities: model.inputModalities,
     output_modalities: model.outputModalities,
     ...routePolicyField(model),
+    ...(metadata !== undefined ? { metadata } : {}),
   };
 }
 
 /**
- * 只对齐能力口径与路由策略的 PATCH：未勾「强制覆盖」时用这个。
+ * 只对齐能力口径、路由策略与思考级别默认配置的 PATCH：未勾「强制覆盖」时用这个。
  *
- * 计划里因模态漂移 / 同款模型加权策略产生的 update 只应改这两项，
- * 绝不能顺带覆盖管理员调过的价格与上下文。
+ * 计划里因模态漂移 / 同款模型加权策略 / 缺少思考级别配置产生的 update 只应改这些项，
+ * 绝不能顺带覆盖管理员调过的价格与上下文；metadata 只补 reasoning_levels 键，其它键原样保留。
  */
-function modelAlignmentBody(model: OnboardingPresetModel): Record<string, unknown> {
+function modelAlignmentBody(model: OnboardingPresetModel, existingMetadata?: unknown): Record<string, unknown> {
+  const metadata = mergeReasoningLevelsMetadata(existingMetadata, model.id);
   return {
     input_modalities: model.inputModalities,
     output_modalities: model.outputModalities,
     ...routePolicyField(model),
+    ...(metadata !== undefined ? { metadata } : {}),
   };
 }
 
@@ -104,6 +114,8 @@ function routeCreateBody(
 ): Record<string, unknown> {
   // 协议决定上游拓扑：messages 走 anthropic、转换型 adapter 必须指向对应上游协议，
   // 否则路由会被 isRouteAdapterCompatible 判为不可用。
+  // 转换型 adapter 还必须显式声明对外请求面：网关缺省把 request_protocol 回落到 upstream_protocol，
+  // `tencent-tts-*` 声明的是 openai.audio.speech → tencent.audio.speech，缺省会被判不兼容。
   return {
     model_id: model.id,
     provider_id: preset.provider.id,
@@ -114,6 +126,8 @@ function routeCreateBody(
     upstream_protocol: wire.upstreamProtocol,
     upstream_operation: wire.upstreamOperation,
     ...(model.route.adapter ? { adapter: model.route.adapter } : {}),
+    ...(model.route.requestProtocol ? { request_protocol: model.route.requestProtocol } : {}),
+    ...(model.route.requestOperation ? { request_operation: model.route.requestOperation } : {}),
     price_override: model.route.priceOverride,
   };
 }
@@ -173,6 +187,11 @@ async function applyPlan(
 
   // 1) provider
   const providerId = preset.provider.id;
+  // 保留网关管理台里显式配置的 tencent 语音端点：preset 不含它，整份覆盖会把它抹掉
+  const providerEndpoints = mergeProviderEndpoints(
+    preset.provider.endpoints,
+    input.snapshot.provider?.endpoints
+  );
   if (plan.provider.action === 'create') {
     await runStep(
       steps,
@@ -186,7 +205,7 @@ async function applyPlan(
             name: preset.provider.name,
             kind: preset.provider.kind,
             api_key: input.apiKey,
-            endpoints: preset.provider.endpoints,
+            endpoints: providerEndpoints,
             status: 'active',
           },
         });
@@ -202,7 +221,7 @@ async function applyPlan(
           method: 'PATCH',
           body: {
             name: preset.provider.name,
-            endpoints: preset.provider.endpoints,
+            endpoints: providerEndpoints,
             ...(input.apiKey ? { api_key: input.apiKey } : {}),
           },
         });
@@ -225,11 +244,14 @@ async function applyPlan(
         if (item.action === 'create') {
           await client.admin('/api/admin/models', { method: 'POST', body: modelCreateBody(model) });
         } else {
+          const existing = input.snapshot.models.get(model.id);
           await client.admin(`/api/admin/models/${encodeURIComponent(model.id)}`, {
             method: 'PATCH',
-            // 未勾「强制覆盖」时计划里的 update 只来自模态漂移 / 路由策略对齐，
-            // 只改这两项，不碰管理员调过的定价与上下文
-            body: input.forceOverwrite ? modelUpdateBody(model) : modelAlignmentBody(model),
+            // 未勾「强制覆盖」时计划里的 update 只来自模态漂移 / 路由策略 / 思考级别对齐，
+            // 只改这些项，不碰管理员调过的定价与上下文；metadata 仅补 reasoning_levels 键
+            body: input.forceOverwrite
+              ? modelUpdateBody(model, existing?.metadata)
+              : modelAlignmentBody(model, existing?.metadata),
           });
         }
       }

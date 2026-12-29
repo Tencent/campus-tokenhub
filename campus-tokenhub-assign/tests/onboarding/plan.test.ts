@@ -80,6 +80,7 @@ function seededSnapshot(): GatewaySnapshot {
           pricing_profile: '{}',
           input_modalities: '["text"]',
           output_modalities: '["text"]',
+          metadata: JSON.stringify({ reasoning_levels: { enabled: true, levels: [] } }),
         },
       ],
     ]),
@@ -206,6 +207,35 @@ describe('buildPlan', () => {
     expect(plan.models[0].reasons.join('；')).toContain('模态');
     // 路由与配置不受模态对齐影响
     expect(plan.routes[0].action).toBe('skip');
+  });
+
+  it('已有模型缺少思考级别配置时补全（不改定价与其它 metadata）', () => {
+    const snapshot = seededSnapshot();
+    const existing = snapshot.models.get('hy4')!;
+    snapshot.models.set('hy4', { ...existing, metadata: JSON.stringify({ custom: true }) });
+    const plan = buildPlan({
+      preset,
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot,
+    });
+
+    expect(plan.models[0].action).toBe('update');
+    expect(plan.models[0].reasons.join('；')).toContain('思考级别');
+    expect(plan.routes[0].action).toBe('skip');
+  });
+
+  it('已有模型自带思考级别配置时不自动覆盖', () => {
+    const plan = buildPlan({
+      preset,
+      selectedModelIds: ['hy4'],
+      hasApiKey: false,
+      forceOverwrite: false,
+      snapshot: seededSnapshot(),
+    });
+
+    expect(plan.models[0].action).toBe('skip');
   });
 
   it('复用已保存的 Key：provider 跳过并说明复用', () => {

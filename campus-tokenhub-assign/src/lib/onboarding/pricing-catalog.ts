@@ -10,6 +10,7 @@ import type { OnboardingPricingProfile } from './types';
 import {
   MODEL_CATALOG_SOURCE,
   MODEL_CATALOG_VERSION,
+  SUPPORTED_TTS_MODEL_IDS,
   getCatalogEntry,
   isCatalogImportable,
   type ModelCatalogEntry,
@@ -28,7 +29,14 @@ export type CatalogTier = {
   cacheRead?: number;
 };
 
-/** 能落到网关的目录价视图（token 或按张）。 */
+/** 元 / 万字符 → 元 / 字符：换算只写这一处。 */
+const CHARACTERS_PER_TEN_THOUSAND = 10_000;
+
+export function toPricePerCharacter(perTenThousand: number): number {
+  return perTenThousand / CHARACTERS_PER_TEN_THOUSAND;
+}
+
+/** 能落到网关的目录价视图（token、按张或按字符）。 */
 export type CatalogPrice = {
   /** 元 / 百万 tokens */
   input?: number;
@@ -39,6 +47,10 @@ export type CatalogPrice = {
   schedule?: NonNullable<OnboardingPricingProfile['schedule']>;
   /** 元 / 张（图片生成） */
   image?: number;
+  /** 元 / 万字符（语音合成，目录口径） */
+  characterPerTenThousand?: number;
+  /** 元 / 字符（语音合成，网关 `audio.price_per_character` 口径） */
+  pricePerCharacter?: number;
   note?: string;
 };
 
@@ -46,16 +58,27 @@ export type ResolvedExtraPrice = {
   inputPrice: number;
   outputPrice: number;
   imagePrice: number | null;
+  /** 元 / 字符；非按字符计费为 null */
+  characterPrice: number | null;
   cacheRead: number | null;
   /** 完整计费配置：目录价保留阶梯与峰谷，手填价只落单档 */
   pricingProfile: OnboardingPricingProfile;
 };
 
-/** 目录里的 token / 按张价；视频等网关表达不了的计费方式返回 null。 */
+/** 目录里的 token / 按张 / 按字符价；视频等网关表达不了的计费方式返回 null。 */
 export function getCatalogPrice(id: string): CatalogPrice | null {
   const entry = getCatalogEntry(id);
   if (!entry) return null;
   const pricing = entry.pricing;
+  // 本期支持的 TTS：按字符计价（目录口径是元 / 万字符，网关要元 / 字符）。
+  if (SUPPORTED_TTS_MODEL_IDS.has(entry.id)) {
+    if (pricing.mode !== 'per_call' || pricing.unit !== '万字符') return null;
+    return {
+      characterPerTenThousand: pricing.min,
+      pricePerCharacter: toPricePerCharacter(pricing.min),
+      ...(pricing.note ? { note: pricing.note } : {}),
+    };
+  }
   if (pricing.mode === 'per_image') {
     return { image: pricing.price, ...(pricing.note ? { note: pricing.note } : {}) };
   }
@@ -105,8 +128,14 @@ function catalogTiers(price: CatalogPrice): OnboardingPricingProfile['tiers'] {
   ];
 }
 
-/** 目录价 → 网关 pricing_profile（按张优先，其次 token 阶梯）。 */
+/** 目录价 → 网关 pricing_profile（按字符、按张优先，其次 token 阶梯）。 */
 export function catalogPricingProfile(price: CatalogPrice): OnboardingPricingProfile {
+  if (price.pricePerCharacter !== undefined) {
+    return {
+      audio_billing_mode: 'per_character',
+      audio: { price_per_character: price.pricePerCharacter },
+    };
+  }
   if (price.image !== undefined) {
     return { image_billing_mode: 'per_image', image: { default: price.image } };
   }
@@ -145,6 +174,7 @@ function fromCatalog(entry: ModelCatalogEntry): ResolvedExtraPrice | null {
     inputPrice: price?.input ?? 0,
     outputPrice: price?.output ?? 0,
     imagePrice: price?.image ?? null,
+    characterPrice: price?.pricePerCharacter ?? null,
     cacheRead: price?.cacheRead ?? null,
     pricingProfile,
   };
@@ -166,11 +196,18 @@ export function resolveExtraPrice(
   const typedOutput = Number(outputPrice);
   const typedImage = Number(imagePrice);
 
+  // TTS 只有按字符一种网关计费方式：目录字符价优先，忽略手填的 token / 按张价。
+  const ttsEntry = getCatalogEntry(id);
+  if (ttsEntry && SUPPORTED_TTS_MODEL_IDS.has(ttsEntry.id)) {
+    return fromCatalog(ttsEntry);
+  }
+
   if (Number.isFinite(typedImage) && typedImage > 0) {
     return {
       inputPrice: 0,
       outputPrice: 0,
       imagePrice: typedImage,
+      characterPrice: null,
       cacheRead: null,
       pricingProfile: { image_billing_mode: 'per_image', image: { default: typedImage } },
     };
@@ -189,6 +226,7 @@ export function resolveExtraPrice(
       inputPrice: typedInput,
       outputPrice: output,
       imagePrice: null,
+      characterPrice: null,
       cacheRead: null,
       pricingProfile: singleTierProfile(typedInput, output, null),
     };

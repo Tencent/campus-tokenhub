@@ -3,14 +3,16 @@
  *
  * 参数与价格都来自 `model-catalog.ts`（腾讯云官方文档快照）：上下文、最大输出、模态不再留空，
  * 计费方式能落到网关的直接用目录价（含阶梯与峰谷），落不了的由 `validate.ts` 拒绝。
- * 图片模型走按张计价，向量模型挂 embeddings 路由，其余按 chat 处理——不能一律当对话模型写，
- * 否则图片/向量模型调用会打到错误的上游接口。
+ * 图片模型走按张计价，向量模型挂 embeddings 路由，本期支持的 TTS 走 `tencent` 协议
+ * `audio.speech` + 显式适配器，其余按 chat 处理——不能一律当对话模型写，
+ * 否则图片/向量/语音模型调用会打到错误的上游接口。
  */
 
 import type { ExtraModelInput, OnboardingPresetModel } from './types';
-import { getCatalogEntry } from './model-catalog';
+import { catalogNeedsPostpaid, getCatalogEntry, ttsAdapterForModelId } from './model-catalog';
 import { resolveExtraPrice } from './pricing-catalog';
 import { inferCategoryFromId, inferVendorFromId } from './model-category';
+import { ttsModel } from './providers/build';
 
 export function buildExtraPresetModel(input: ExtraModelInput): OnboardingPresetModel {
   const entry = getCatalogEntry(input.id);
@@ -19,6 +21,25 @@ export function buildExtraPresetModel(input: ExtraModelInput): OnboardingPresetM
 
   if (!resolved) {
     throw new Error(`模型 ${input.id} 没有可用于网关的官方价`);
+  }
+
+  // 语音合成：路由协议、operation 与适配器都由 `ttsModel()` 统一构造，
+  // 适配器 id 来自 `model-catalog.ts` 的唯一映射（与网关 core 注册表逐字一致）。
+  const ttsAdapter = ttsAdapterForModelId(input.id);
+  if (ttsAdapter) {
+    if (resolved.characterPrice === null) {
+      throw new Error(`模型 ${input.id} 没有可用的按字符目录价`);
+    }
+    return ttsModel({
+      id: input.id,
+      name: entry?.name ?? input.id,
+      vendor: entry?.vendor ?? inferVendorFromId(input.id),
+      adapter: ttsAdapter,
+      pricePerCharacter: resolved.characterPrice,
+      recommended: false,
+      // 只读门户本地静态清单，不写网关
+      needsPostpaid: catalogNeedsPostpaid(input.id),
+    });
   }
 
   const isImage = entry ? entry.category === 'image' : resolved.imagePrice !== null;

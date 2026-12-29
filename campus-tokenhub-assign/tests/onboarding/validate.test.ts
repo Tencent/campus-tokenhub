@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeApiKey, normalizeExtraModels, normalizeModelIds } from '@/lib/onboarding/validate';
+import {
+  assertExtraPriceWithinLimit,
+  assertTtsEndpointsConfigured,
+  normalizeApiKey,
+  normalizeExtraModels,
+  normalizeModelIds,
+} from '@/lib/onboarding/validate';
 import { ApiError } from '@/lib/api/guard';
+import { fakeClient, wrap } from '../helpers/fake-client';
 
 describe('normalizeApiKey', () => {
   it('接受常规 Key 并去掉首尾空白', () => {
@@ -64,5 +71,121 @@ describe('normalizeExtraModels', () => {
 
   it('完全不在腾讯云目录里的模型直接拒绝', () => {
     expect(() => normalizeExtraModels([{ id: 'qwen3-max' }])).toThrow(/不在腾讯云模型目录/);
+  });
+
+  it('本期支持的 TTS 可以导入', () => {
+    expect(normalizeExtraModels([{ id: 'minimax-speech-02-hd' }, { id: 'tenlai-tts-v1.0' }])).toEqual([
+      { id: 'minimax-speech-02-hd', inputPrice: 0, outputPrice: 0 },
+      { id: 'tenlai-tts-v1.0', inputPrice: 0, outputPrice: 0 },
+    ]);
+  });
+
+  it('不支持的语音模型报具体原因，不给笼统的「网关暂无语音接口」', () => {
+    expect(() => normalizeExtraModels([{ id: 'indextts-2' }])).toThrow(/本期不支持 IndexTTS-2/);
+    expect(() => normalizeExtraModels([{ id: 'hy-asr-3.0' }])).toThrow(/语音识别接口/);
+    expect(() => normalizeExtraModels([{ id: 'wand-dubbing-clone-v1' }])).toThrow(/配音接口/);
+    expect(() => normalizeExtraModels([{ id: 'minimax-voice-clone' }])).toThrow(/音色复刻/);
+  });
+});
+
+describe('assertExtraPriceWithinLimit', () => {
+  const base = { inputPrice: 0, outputPrice: 0, imagePrice: null, characterPrice: null };
+
+  it('字符价同样受上限约束', () => {
+    expect(() =>
+      assertExtraPriceWithinLimit('tenlai-tts-v1.0', { ...base, characterPrice: 2_000_000 })
+    ).toThrow(ApiError);
+    expect(() =>
+      assertExtraPriceWithinLimit('tenlai-tts-v1.0', { ...base, characterPrice: 0.00025 })
+    ).not.toThrow();
+  });
+
+  it('token 价与按张价的上限行为不变', () => {
+    expect(() => assertExtraPriceWithinLimit('glm-6', { ...base, inputPrice: 2_000_000 })).toThrow(ApiError);
+    expect(() => assertExtraPriceWithinLimit('kling-image-o1', { ...base, imagePrice: 2_000_000 })).toThrow(
+      ApiError
+    );
+    expect(() => assertExtraPriceWithinLimit('glm-6', { ...base, inputPrice: 8, outputPrice: 28 })).not.toThrow();
+  });
+});
+
+describe('assertTtsEndpointsConfigured（R2-13）', () => {
+  const TTS = [{ id: 'minimax-speech-02-hd', inputPrice: 0, outputPrice: 0 }];
+
+  function clientWithProviders(providers: unknown[]) {
+    return fakeClient((call) => {
+      if (call.path === '/api/admin/providers') return wrap(providers);
+      throw new Error(`未预期的请求：${call.path}`);
+    });
+  }
+
+  it('没有 TTS 模型时不读网关', async () => {
+    const client = clientWithProviders([]);
+    await expect(
+      assertTtsEndpointsConfigured([{ id: 'glm-6', inputPrice: 2, outputPrice: 8 }], 'tencent-tokenhub', client)
+    ).resolves.toBeUndefined();
+    expect(client.calls).toHaveLength(0);
+  });
+
+  it('目标供应商没有 tencent 协议时阻断并指向网关管理台', async () => {
+    const client = clientWithProviders([
+      { id: 'tencent-tokenhub', name: 'Tencent TokenHub', endpoints: { openai: { base: 'https://x/v1' } } },
+    ]);
+    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
+      /网关管理台/
+    );
+    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
+      /audio\.speech/
+    );
+  });
+
+  it('只配了 tencent.base、没有 audio.speech 模板时同样阻断', async () => {
+    const client = clientWithProviders([
+      { id: 'tencent-tokenhub', name: 'Tencent TokenHub', endpoints: { tencent: { base: 'https://x' } } },
+    ]);
+    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
+      /audio\.speech/
+    );
+  });
+
+  it('配了显式 audio.speech 模板时放行（对象与 JSON 字符串两种形态）', async () => {
+    const endpoints = {
+      tencent: { endpoints: { 'audio.speech': 'https://tokenhub.example.com/v1/tts' } },
+    };
+    await expect(
+      assertTtsEndpointsConfigured(
+        TTS,
+        'tencent-tokenhub',
+        clientWithProviders([{ id: 'tencent-tokenhub', name: 'T', endpoints }])
+      )
+    ).resolves.toBeUndefined();
+
+    await expect(
+      assertTtsEndpointsConfigured(
+        TTS,
+        'tencent-tokenhub',
+        clientWithProviders([{ id: 'tencent-tokenhub', name: 'T', endpoints: JSON.stringify(endpoints) }])
+      )
+    ).resolves.toBeUndefined();
+  });
+
+  it('audio.speech 是空串时仍然阻断', async () => {
+    const client = clientWithProviders([
+      {
+        id: 'tencent-tokenhub',
+        name: 'T',
+        endpoints: { tencent: { endpoints: { 'audio.speech': '   ' } } },
+      },
+    ]);
+    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
+      /audio\.speech/
+    );
+  });
+
+  it('网关里还没有这个供应商时阻断（门户会按 preset 建，preset 没有 tencent 端点）', async () => {
+    const client = clientWithProviders([]);
+    await expect(assertTtsEndpointsConfigured(TTS, 'tencent-tokenhub', client)).rejects.toThrow(
+      /网关管理台/
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ApiError, jsonError, jsonNoStore, requireSession } from '@/lib/api/guard';
-import { canAccessSetup, getSetupAccess } from '@/lib/onboarding/access';
+import { canAccessSetup, getSetupAccess, isSetupAdmin } from '@/lib/onboarding/access';
 import { defaultSelectedIds, getProvider, parseProviderKey } from '@/lib/onboarding/providers';
 import { getOnboardingState } from '@/lib/onboarding/state';
 
@@ -22,16 +22,17 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (!providerKey) throw new ApiError(400, '不支持的供应商', 'invalid_provider');
     const provider = getProvider(providerKey);
 
-    const [access, state] = await Promise.all([
+    const [access, state, isAdmin] = await Promise.all([
       getSetupAccess(session),
       getOnboardingState(undefined, provider.preset),
+      isSetupAdmin(session),
     ]);
 
     return jsonNoStore({
       ...state,
       provider: providerKey,
-      // Key 指纹只给初始化负责人看，其他身份没必要知道学校密钥的尾号
-      existingKeyHint: access.isOwner ? state.existingKeyHint : null,
+      // Key 指纹只给管理员看：能初始化的人才会用到它，其他身份没必要知道学校密钥的尾号
+      existingKeyHint: isAdmin ? state.existingKeyHint : null,
       isOwner: access.isOwner,
       claimed: access.claimed,
       owner: access.owner,

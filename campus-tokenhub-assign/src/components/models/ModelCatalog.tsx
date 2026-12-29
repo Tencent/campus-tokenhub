@@ -28,7 +28,16 @@ export type ModelCardData = {
   contextText: string;
   maxText: string;
   /** 价格已换算成「算力值」 */
-  price: { kind: 'image'; perImage: string } | { kind: 'token'; input: string; output: string };
+  price:
+    | { kind: 'image'; perImage: string }
+    | { kind: 'token'; input: string; output: string }
+    /** 语音合成按字符计价；`per10kChars` 是「算力值 / 万字符」 */
+    | { kind: 'character'; per10kChars: string };
+  /**
+   * 该模型需在上游开通后付费（门户本地静态清单，**不读网关字段**）。
+   * 摘除清单里的 id 后这里自然变 false，提示随之消失。
+   */
+  needsPostpaid: boolean;
   scheduleHint: string | null;
   providerNote: string | null;
   /** 一句话简介，取自网关模型备注 */
@@ -100,7 +109,13 @@ function VendorMark({ vendor, modelId, modelName }: { vendor: string; modelId: s
 
 function priceText(model: ModelCardData): string {
   if (model.price.kind === 'image') return `${model.price.perImage} 算力值 / 张`;
+  if (model.price.kind === 'character') return `${model.price.per10kChars} 算力值 / 万字符`;
   return `输入 ${model.price.input} · 输出 ${model.price.output} 算力值 / 百万 tokens`;
+}
+
+/** 需在上游开通后付费：未开通时调用必然 402，提前说明避免白试 */
+function PostpaidHint() {
+  return <p className="mt-0.5 text-[11px] leading-4 text-ink-500">需在上游开通后付费</p>;
 }
 
 function CapabilityTags({ items }: { items: string[] }) {
@@ -207,6 +222,7 @@ function ModelCard({
           {model.releasedAt && <p className="mt-0.5 text-[11px] leading-4 text-ink-500">上架 {model.releasedAt}</p>}
           {model.scheduleHint && <p className="mt-0.5 text-[11px] leading-4 text-ink-500">{model.scheduleHint}</p>}
           {model.providerNote && <p className="mt-0.5 text-[11px] leading-4 text-success">{model.providerNote}</p>}
+          {model.needsPostpaid && <PostpaidHint />}
         </div>
         <span
           className={`flex shrink-0 items-center gap-1 text-xs leading-5 ${
@@ -299,11 +315,10 @@ function ModelRow({
         {model.contextText} / {model.maxText}
       </p>
 
-      <p
-        className={`pointer-events-none relative z-[1] ${LIST_COL.price} text-right text-xs leading-5 text-ink-900`}
-      >
-        {priceText(model)}
-      </p>
+      <div className={`pointer-events-none relative z-[1] ${LIST_COL.price} text-right text-xs leading-5 text-ink-900`}>
+        <p className="truncate">{priceText(model)}</p>
+        {model.needsPostpaid && <PostpaidHint />}
+      </div>
 
       <span
         className={`pointer-events-none relative z-[1] ${LIST_COL.action} flex items-center justify-end gap-1 text-right text-xs ${

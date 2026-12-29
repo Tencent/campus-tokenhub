@@ -7,11 +7,12 @@
  * 保存成功后 `router.refresh()` 让服务端重新算一遍，避免前端自己拼状态。
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { appPath } from '@/lib/paths';
 import type { SettingsPayload } from '@/lib/config/settings-view';
 import { validateField } from '@/lib/config/validate-field';
+import { unlimitedApplyConfirmText } from '@/lib/gateway/unlimited-confirm';
 import {
   CONFIG_FIELD_NAMES,
   FIELDS,
@@ -124,6 +125,12 @@ export function SettingsShell({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [overwriteExistingUsers, setOverwriteExistingUsers] = useState(false);
+  /** 「当前为不限」的存量用户计数（进入额度与限流 tab 时按需拉取） */
+  const [unlimited, setUnlimited] = useState<{ scanned: number; unlimited: number } | null>(null);
+  const [unlimitedLoading, setUnlimitedLoading] = useState(false);
+  const [unlimitedError, setUnlimitedError] = useState<string | null>(null);
+  /** 只认最后一次请求的结果：切 tab / 重复点击时旧响应不覆盖新结果 */
+  const unlimitedToken = useRef(0);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ConfigField, string>>>({});
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -250,7 +257,44 @@ export function SettingsShell({
     }
   }
 
-  async function save(): Promise<void> {
+  /**
+   * 拉一次「N 个用户当前为不限」。
+   *
+   * 扫描要翻完所有用户页，代价与用户量成正比，所以只在进入「额度与限流」tab
+   * 与写完网关之后触发，不塞进 SSR 载荷。
+   */
+  async function loadUnlimited(): Promise<void> {
+    const token = unlimitedToken.current + 1;
+    unlimitedToken.current = token;
+    setUnlimitedLoading(true);
+    setUnlimitedError(null);
+    try {
+      const response = await fetch(appPath('/api/portal/settings/unlimited-concurrency'), {
+        headers: { accept: 'application/json' },
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        scanned?: number;
+        unlimited?: number;
+        error?: string;
+      };
+      if (unlimitedToken.current !== token) return;
+      if (!response.ok || typeof body.unlimited !== 'number') {
+        setUnlimited(null);
+        setUnlimitedError(body.error ?? '读取存量用户并发状态失败');
+        return;
+      }
+      setUnlimited({ scanned: body.scanned ?? 0, unlimited: body.unlimited });
+    } catch {
+      if (unlimitedToken.current !== token) return;
+      setUnlimited(null);
+      setUnlimitedError('读取存量用户并发状态失败');
+    } finally {
+      if (unlimitedToken.current === token) setUnlimitedLoading(false);
+    }
+  }
+
+  async function save(options: { applyToUnlimited?: boolean } = {}): Promise<void> {
+    const applyToUnlimited = options.applyToUnlimited === true;
     setSaving(true);
     setMessage(null);
     try {
@@ -281,13 +325,28 @@ export function SettingsShell({
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         // 勾了「同时刷新已开户用户」就一并写网关：不需要再点第二个按钮
-        body: JSON.stringify({ values, clear: [...clear], overwriteExistingUsers }),
+        body: JSON.stringify({
+          values,
+          clear: [...clear],
+          overwriteExistingUsers,
+          // 显式动作：把默认并发应用到「当前为不限」的用户（调用前已二次确认）
+          ...(applyToUnlimited ? { applyToUnlimited: true } : {}),
+        }),
       });
 
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
         login_closed?: boolean;
-        defaults?: { updated?: number; overwritten?: number; failed?: number };
+        defaults?: {
+          scanned?: number;
+          updated?: number;
+          overwritten?: number;
+          skipped?: number;
+          failed?: number;
+          unlimited?: number;
+          gatewayRejected?: number;
+          failureReasons?: string[];
+        };
         defaults_error?: string;
       };
       if (!response.ok) {
@@ -320,8 +379,20 @@ export function SettingsShell({
       if (body.defaults) {
         const parts = [`已保存，并刷新 ${body.defaults.updated ?? 0} 个存量用户的额度与限流`];
         if (body.defaults.overwritten) parts.push(`其中覆盖 ${body.defaults.overwritten} 个已有配置`);
+        if (body.defaults.skipped) parts.push(`跳过 ${body.defaults.skipped} 个`);
         if (body.defaults.failed) parts.push(`失败 ${body.defaults.failed} 个`);
-        setMessage({ kind: 'ok', text: parts.join('，') });
+        if (body.defaults.gatewayRejected) {
+          // 门户先发、网关未发：未知维度会被整单拒绝，必须点明是版本不匹配
+          parts.push(
+            `其中 ${body.defaults.gatewayRejected} 个被网关整单拒绝（网关版本不匹配，请先发布网关）`
+          );
+        }
+        setMessage({
+          kind: body.defaults.gatewayRejected ? 'error' : 'ok',
+          text: parts.join('，'),
+        });
+        // 计数可能已经变了（这次写入了并发），重新拉一次
+        void loadUnlimited();
       } else {
         setMessage({ kind: 'ok', text: '已保存，新配置立即生效（多副本部署最迟 30 秒）' });
       }
@@ -331,6 +402,22 @@ export function SettingsShell({
     } finally {
       setSaving(false);
     }
+  }
+
+  /** 显式动作：把默认并发应用到「当前为不限」的用户（收紧并发，必须二次确认） */
+  function applyConcurrencyToUnlimited(): void {
+    if (!unlimited || unlimited.unlimited === 0) return;
+    const image = Number(draft['defaultRateLimitImageConcurrency'] ?? '');
+    const audio = Number(draft['defaultRateLimitAudioConcurrency'] ?? '');
+    const confirmed = window.confirm(
+      unlimitedApplyConfirmText({
+        unlimited: unlimited.unlimited,
+        imageConcurrency: Number.isFinite(image) ? image : null,
+        audioConcurrency: Number.isFinite(audio) ? audio : null,
+      })
+    );
+    if (!confirmed) return;
+    void save({ applyToUnlimited: true });
   }
 
   return (
@@ -360,6 +447,8 @@ export function SettingsShell({
                 // 上一个 tab 的保存结果/探测结果不该跟着跑到下一个 tab
                 setMessage(null);
                 setProbe(null);
+                // 「N 个用户当前为不限」要扫网关，按需拉取：只在进入该 tab 时触发
+                if (item.key === 'quota') void loadUnlimited();
               }}
               aria-current={activeTab === item.key ? 'page' : undefined}
               className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
@@ -548,6 +637,34 @@ export function SettingsShell({
               </div>
             </FieldRow>
             <FieldRow
+              label="开户默认图片并发"
+              hint="新用户开户时写入的图片并发上限（该用户所有 Key 合计，与对话并发互不叠加）。留空回落默认 2；0 表示拒绝全部图片请求。已配「最大并发」的用户不会被自动回填，避免并发强度从不限静默收紧"
+            >
+              <div className="max-w-[220px]">
+                <NumberInput
+                  value={draft['defaultRateLimitImageConcurrency'] ?? ''}
+                  onChange={(next) => set('defaultRateLimitImageConcurrency', next)}
+                  min={0}
+                  step={1}
+                  suffix="路"
+                />
+              </div>
+            </FieldRow>
+            <FieldRow
+              label="开户默认语音并发"
+              hint="新用户开户时写入的语音并发上限（语音合成 / 语音转写，与对话、图片并发互不叠加）。留空回落默认 2；0 表示拒绝全部语音请求"
+            >
+              <div className="max-w-[220px]">
+                <NumberInput
+                  value={draft['defaultRateLimitAudioConcurrency'] ?? ''}
+                  onChange={(next) => set('defaultRateLimitAudioConcurrency', next)}
+                  min={0}
+                  step={1}
+                  suffix="路"
+                />
+              </div>
+            </FieldRow>
+            <FieldRow
               label="应用到存量用户"
               hint="勾选这一项后，点「保存」会把上面的默认额度、额度周期、默认 RPM / TPM 一起刷新到全部存量用户；不勾选时保存只改默认值，不动已开户用户"
             >
@@ -559,6 +676,40 @@ export function SettingsShell({
                   setMessage(null);
                 }}
               />
+            </FieldRow>
+            <FieldRow
+              label="存量用户的图片 / 语音并发"
+              hint="未配置「最大并发」的存量用户，图片与语音并发现状是「不限」；自动回填会把并发强度静默收紧，所以默认不动它们，需要显式确认后才写入"
+            >
+              <div className="space-y-2">
+                <p className="text-sm text-ink-700">
+                  {unlimitedLoading
+                    ? '正在统计…'
+                    : unlimitedError
+                      ? unlimitedError
+                      : unlimited
+                        ? `${unlimited.unlimited} 个用户当前为不限（共扫描 ${unlimited.scanned} 个用户）`
+                        : '尚未统计'}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={applyConcurrencyToUnlimited}
+                    disabled={
+                      saving || unlimitedLoading || !unlimited || unlimited.unlimited === 0
+                    }
+                    className="rounded-full border border-line px-3.5 py-1.5 text-xs text-ink-700 transition hover:border-ink-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    把默认并发应用到这些用户
+                  </button>
+                  <span className="text-xs text-ink-400">
+                    点击后会二次确认，并写明「将从不限变为 N」
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-ink-500">
+                  密钥侧不回填：门户没有密钥限流的读写通道，已配「最大并发」的密钥如需图片 / 语音独立并发，请在网关管理台的密钥表单里补两维；未补时由网关按「最大并发」回落，并发强度不会下降。
+                </p>
+              </div>
             </FieldRow>
           </div>
         ) : null}
@@ -683,7 +834,7 @@ export function SettingsShell({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={save}
+              onClick={() => void save()}
               disabled={saving || !hasChanges}
               title={!hasChanges ? '没有改动' : undefined}
               className="rounded-full bg-ink-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-ink-700 disabled:cursor-not-allowed disabled:bg-ink-300"

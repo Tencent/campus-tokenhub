@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '@/lib/config';
 import { applyOverlay } from '@/lib/config/overlay';
-import { readDefaultBudget, readDefaultRateLimit } from '@/lib/config/quota';
+import {
+  readDefaultBudget,
+  readDefaultRateLimit,
+  toGatewayRateLimit,
+  type DefaultRateLimit,
+} from '@/lib/config/quota';
 import { storedConfig } from '../helpers/config';
 
 /**
@@ -40,8 +45,13 @@ describe('开户默认额度', () => {
 });
 
 describe('开户默认限流', () => {
-  it('两维都未配置时回落 base 默认 rpm 50 / tpm 2000000', () => {
-    expect(readDefaultRateLimit(configWith())).toEqual({ rpm: 50, tpm: 2_000_000 });
+  it('未配置运行期值时回落 base 默认 rpm 50 / tpm 2000000 / 两维并发 2', () => {
+    expect(readDefaultRateLimit(configWith())).toEqual({
+      rpm: 50,
+      tpm: 2_000_000,
+      imageConcurrency: 2,
+      audioConcurrency: 2,
+    });
   });
 
   it('运行期值分别覆盖两个维度', () => {
@@ -49,12 +59,77 @@ describe('开户默认限流', () => {
       configWith({ defaultRateLimitRpm: 60, defaultRateLimitTpm: 200000 })
     );
 
-    expect(limit).toEqual({ rpm: 60, tpm: 200000 });
+    expect(limit).toEqual({
+      rpm: 60,
+      tpm: 200000,
+      imageConcurrency: 2,
+      audioConcurrency: 2,
+    });
   });
 
   it('0 是有效值（拒绝全部），不会被当成未配置', () => {
     const limit = readDefaultRateLimit(configWith({ defaultRateLimitRpm: 0 }));
 
     expect(limit.rpm).toBe(0);
+  });
+
+  it('图片 / 语音并发由运行期配置覆盖', () => {
+    const limit = readDefaultRateLimit(
+      configWith({
+        defaultRateLimitImageConcurrency: 5,
+        defaultRateLimitAudioConcurrency: 1,
+      })
+    );
+
+    expect(limit.imageConcurrency).toBe(5);
+    expect(limit.audioConcurrency).toBe(1);
+  });
+
+  it('图片 / 语音并发的 0 是有效值，不会被 overlay 当成未配置', () => {
+    const limit = readDefaultRateLimit(
+      configWith({
+        defaultRateLimitImageConcurrency: 0,
+        defaultRateLimitAudioConcurrency: 0,
+      })
+    );
+
+    expect(limit.imageConcurrency).toBe(0);
+    expect(limit.audioConcurrency).toBe(0);
+  });
+});
+
+describe('toGatewayRateLimit：折成网关 payload', () => {
+  const empty: DefaultRateLimit = {
+    rpm: null,
+    tpm: null,
+    imageConcurrency: null,
+    audioConcurrency: null,
+  };
+
+  it('四维都未配置时返回 null（不发 rate_limit）', () => {
+    expect(toGatewayRateLimit(empty)).toBeNull();
+  });
+
+  it('带出图片 / 语音两维', () => {
+    expect(toGatewayRateLimit({ ...empty, imageConcurrency: 2, audioConcurrency: 3 })).toEqual({
+      imageConcurrency: 2,
+      audioConcurrency: 3,
+    });
+  });
+
+  it('0 不被吞掉（拒绝该类全部请求）', () => {
+    expect(toGatewayRateLimit({ ...empty, imageConcurrency: 0 })).toEqual({ imageConcurrency: 0 });
+    expect(toGatewayRateLimit({ ...empty, audioConcurrency: 0 })).toEqual({ audioConcurrency: 0 });
+  });
+
+  it('开户默认（两维并发恒有值）一定产出非 null 的 payload', () => {
+    const payload = toGatewayRateLimit(readDefaultRateLimit(configWith()));
+
+    expect(payload).toEqual({
+      rpm: 50,
+      tpm: 2_000_000,
+      imageConcurrency: 2,
+      audioConcurrency: 2,
+    });
   });
 });

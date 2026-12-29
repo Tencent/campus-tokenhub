@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import { requireCurrentSession } from '@/lib/auth/current';
 import { getCatalog, listModelMeta, formatPricing } from '@/lib/gateway/catalog';
 import { describeModelCapabilities, resolveCatalogCategories } from '@/lib/gateway/catalog-category';
-import { resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
-import { formatPointsPrice } from '@/lib/portal/points';
+import { catalogNeedsPostpaid, resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
+import { formatPointsPrice, toYuanPerTenThousandCharacters } from '@/lib/portal/points';
 import { formatTokens as formatTokensLib } from '@/lib/portal/usage-format';
 import { annotateModelsWithVisibility, loadVisibleModelFilter, sortModelsAvailableFirst } from '@/lib/portal/visible-models';
 import type { CatalogModel } from '@/lib/gateway/types';
@@ -57,6 +57,7 @@ function toCardData(
   const pricing = formatPricing(model, at);
   const categories = resolveCatalogCategories(model);
   const primary = categories[0];
+  const characterPrice = pricing.price.characterPrice;
 
   return {
     id: model.id,
@@ -67,14 +68,22 @@ function toCardData(
     capabilities: describeModelCapabilities(model, resolveReasoningSupport(model)),
     contextText: formatTokens(model.context_window),
     maxText: formatTokens(model.max_tokens),
+    // 按字符计价的模型只展示按字符价：再叠一份 token / 按张价会让人以为要按两种口径各付一次
     price:
-      primary === 'image' || primary === 'video'
-        ? { kind: 'image', perImage: pointsLabel(pricing.price.imagePrice) }
-        : {
-            kind: 'token',
-            input: pointsLabel(pricing.price.inputPerMillion),
-            output: pointsLabel(pricing.price.outputPerMillion),
-          },
+      characterPrice !== null
+        ? {
+            kind: 'character',
+            per10kChars: pointsLabel(toYuanPerTenThousandCharacters(characterPrice)),
+          }
+        : primary === 'image' || primary === 'video'
+          ? { kind: 'image', perImage: pointsLabel(pricing.price.imagePrice) }
+          : {
+              kind: 'token',
+              input: pointsLabel(pricing.price.inputPerMillion),
+              output: pointsLabel(pricing.price.outputPerMillion),
+            },
+    // 只读门户本地静态清单，不读网关字段
+    needsPostpaid: catalogNeedsPostpaid(model.id),
     scheduleHint: pricing.scheduleHint,
     providerNote: pricing.providerNote,
     note: meta?.note ?? null,

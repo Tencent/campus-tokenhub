@@ -1,15 +1,38 @@
 /** 初始化接口的入参校验：只校验形状，不判断 Key 真实有效性（交给上游探测）。 */
 
 import { ApiError } from '@/lib/api/guard';
+import type { GatewayClient } from '@/lib/gateway/client';
+import { getGatewayClient } from '@/lib/gateway/client';
 import { CURRENT_PRESET } from './preset';
 import { providerByPresetId } from './providers';
-import { resolveExtraPrice } from './pricing-catalog';
-import { MODEL_CATALOG_VERSION, catalogUnsupportedReason, getCatalogEntry } from './model-catalog';
+import { hasTencentSpeechEndpoint, listProviders } from './gateway-state';
+import { resolveExtraPrice, type ResolvedExtraPrice } from './pricing-catalog';
+import {
+  MODEL_CATALOG_VERSION,
+  catalogUnsupportedReason,
+  getCatalogEntry,
+  ttsAdapterForModelId,
+} from './model-catalog';
 import type { ExtraModelInput, OnboardingPreset } from './types';
 
 const MODEL_ID_PATTERN = /^[A-Za-z0-9._:/-]{1,160}$/;
-/** 单个模型单价上限（元/百万 tokens 或 元/张），挡掉误输入的天文数字 */
+/** 单个模型单价上限（元/百万 tokens、元/张或元/字符），挡掉误输入的天文数字 */
 const MAX_PRICE = 1_000_000;
+
+/** 价格上限校验覆盖 token 价、按张价与按字符价（字符价单位是元/字符，量级更小）。 */
+export function assertExtraPriceWithinLimit(
+  id: string,
+  price: Pick<ResolvedExtraPrice, 'inputPrice' | 'outputPrice' | 'imagePrice' | 'characterPrice'>
+): void {
+  if (
+    price.inputPrice > MAX_PRICE ||
+    price.outputPrice > MAX_PRICE ||
+    (price.imagePrice ?? 0) > MAX_PRICE ||
+    (price.characterPrice ?? 0) > MAX_PRICE
+  ) {
+    throw new ApiError(400, `模型 ${id} 的价格超出合理范围`, 'invalid_extra_models');
+  }
+}
 
 export function normalizeApiKey(raw: unknown): string {
   const key = typeof raw === 'string' ? raw.trim() : '';
@@ -68,13 +91,7 @@ export function normalizeExtraModels(
         : `不在腾讯云模型目录（${MODEL_CATALOG_VERSION}）中，暂不支持导入`;
       throw new ApiError(400, `模型 ${id}：${reason}`, 'invalid_extra_models');
     }
-    if (
-      price.inputPrice > MAX_PRICE ||
-      price.outputPrice > MAX_PRICE ||
-      (price.imagePrice ?? 0) > MAX_PRICE
-    ) {
-      throw new ApiError(400, `模型 ${id} 的价格超出合理范围`, 'invalid_extra_models');
-    }
+    assertExtraPriceWithinLimit(id, price);
 
     seen.add(id);
     result.push({
@@ -102,4 +119,32 @@ export function normalizeModelIds(
     throw new ApiError(400, '请至少选择一个模型', 'invalid_models');
   }
   return ids;
+}
+
+/**
+ * 导入前的 TokenHub 语音端点校验（R2-13）。
+ *
+ * 网关只从 `providers.endpoints` 的 `tencent` 协议解析语音端点，不做路径猜测；
+ * 缺 `tencent.endpoints["audio.speech"]` 时必须在这里阻断，不能让导入成功后再由每次调用抛运行期错误。
+ * 只配了 `tencent.base` 同样阻断；网关里还没有该供应商时也阻断（门户会按 preset 建，preset 没有 tencent 端点）。
+ * 没有 TTS 模型时不读网关。
+ */
+export async function assertTtsEndpointsConfigured(
+  extraModels: readonly ExtraModelInput[],
+  providerId: string,
+  client: GatewayClient = getGatewayClient()
+): Promise<void> {
+  const ttsIds = extraModels.map((model) => model.id).filter((id) => ttsAdapterForModelId(id) !== null);
+  if (ttsIds.length === 0) return;
+
+  const providers = await listProviders(client);
+  const provider = providers.find((row) => row.id === providerId) ?? null;
+
+  if (!hasTencentSpeechEndpoint(provider?.endpoints)) {
+    throw new ApiError(
+      400,
+      `模型 ${ttsIds.join('、')} 需要 TokenHub 语音端点：请先在网关管理台为供应商 ${providerId} 配置 tencent 协议的 audio.speech 端点模板（不能只配 base），再回来导入`,
+      'tts_endpoint_missing'
+    );
+  }
 }

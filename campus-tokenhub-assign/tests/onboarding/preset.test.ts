@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_PRESET, FEATURED_MODEL_IDS, defaultSelectedModelIds } from '@/lib/onboarding/preset';
-import { catalogSupportsReasoning, resolveReasoningSupport } from '@/lib/onboarding/model-catalog';
+import {
+  catalogReasoningSpec,
+  catalogSupportsReasoning,
+  resolveReasoningSupport,
+} from '@/lib/onboarding/model-catalog';
 
 describe('默认勾选的主流模型', () => {
   const defaults = defaultSelectedModelIds();
 
-  it('默认数量明显少于全量，避免一上来全选', () => {
-    expect(defaults.length).toBeGreaterThan(0);
-    expect(defaults.length).toBeLessThan(CURRENT_PRESET.models.length / 2);
+  it('每个厂商默认勾选最新常规款 + 最新 Flash/轻量款，同厂商对话模型最多 2 个', () => {
+    const byId = new Map(CURRENT_PRESET.models.map((model) => [model.id, model]));
+    const vendorCounts = new Map<string, number>();
+    for (const id of defaults) {
+      const model = byId.get(id)!;
+      if (!model.outputModalities?.includes('text')) continue;
+      vendorCounts.set(model.vendor, (vendorCounts.get(model.vendor) ?? 0) + 1);
+    }
+    for (const [vendor, count] of vendorCounts) {
+      expect(count, vendor).toBeLessThanOrEqual(2);
+    }
   });
 
   it('同厂商同类型只保留最新一代，旗舰保留常规 + Flash 两档', () => {
@@ -46,17 +58,34 @@ describe('默认勾选的主流模型', () => {
     }
   });
 
-  it('默认勾选各家常规旗舰，Flash 档留待手动勾选', () => {
+  it('默认勾选各厂商最新常规款与最新 Flash 档（2 个）', () => {
+    // 混元：Hy4 + Hy4 flash
     expect(defaults).toContain('hy4');
-    expect(defaults).toContain('deepseek-v4.1-flash-1214');
-    expect(defaults).not.toContain('deepseek/deepseek-flash');
+    expect(defaults).toContain('hy4-flash');
+    // 智谱：GLM-5.4 + GLM-5.3 Flash
     expect(defaults).toContain('glm-5.4');
+    expect(defaults).toContain('glm-5.3-flash');
+    // MiniMax：M4 + M3.1 Flash
     expect(defaults).toContain('minimax-m4');
-    expect(defaults).toContain('kimi-k3.1-pro');
+    expect(defaults).toContain('minimax-m3.1-flash');
+    // 小米：MiMo V2.6 Pro + Flash
+    expect(defaults).toContain('mimo-v2.6-pro');
+    expect(defaults).toContain('mimo-v2.6-flash');
+    // 图像：Seedream 5.0 Pro + Flash
+    expect(defaults).toContain('seedream-image-v5.0-pro');
     expect(defaults).toContain('seedream-image-v5.0-flash');
+    // 没有 Flash 档的厂商：保留最新旗舰
+    expect(defaults).toContain('deepseek-v4.1-flash-1214');
+    expect(defaults).toContain('kimi-k3.1-pro');
+    expect(defaults).toContain('step-5');
+    // 文本向量主力
     expect(defaults).toContain('kinfra-text-embedding-4b');
-    expect(defaults).not.toContain('glm-5.3-flash');
-    expect(defaults).not.toContain('hy4-flash');
+    // 旧代/重复条目仍不默认勾选
+    expect(defaults).not.toContain('glm-5.3');
+    expect(defaults).not.toContain('minimax-m3');
+    expect(defaults).not.toContain('kling-image-v3');
+    // DeepSeek 默认勾非原厂 1214，原厂直供保留在清单里但不默认勾选
+    expect(defaults).not.toContain('deepseek/deepseek-flash');
   });
 
   it('腾讯云清单收录各家最新模型，参数与 12-14 官方模型列表/价格页一致', () => {
@@ -122,6 +151,53 @@ describe('深度思考能力（官方「能力支持」列）', () => {
 
   it('目录里没有的模型按不支持处理，不瞎猜', () => {
     expect(catalogSupportsReasoning('some-new-model')).toBe(false);
+  });
+});
+
+describe('思考模式与默认思考级别（对齐 WorkBuddy models.json）', () => {
+  it('glm-5.4 与本机 WorkBuddy 配置完全一致：默认低、可选低/高、不可关闭思考', () => {
+    expect(catalogReasoningSpec('glm-5.4')).toEqual({
+      defaultEffort: 'low',
+      supportedEfforts: ['low', 'high'],
+      canDisableThinking: false,
+    });
+  });
+
+  it('DeepSeek V4 系列默认高、可选高/极致、可关闭思考', () => {
+    expect(catalogReasoningSpec('deepseek/deepseek-flash')).toEqual({
+      defaultEffort: 'high',
+      supportedEfforts: ['high', 'max'],
+      canDisableThinking: true,
+    });
+  });
+
+  it('不支持的模型返回 null；返回的是副本，改它不污染目录', () => {
+    expect(catalogReasoningSpec('hy-vision-2.0-instruct')).toBeNull();
+    expect(catalogReasoningSpec('some-new-model')).toBeNull();
+
+    const first = catalogReasoningSpec('glm-5.4');
+    first!.supportedEfforts.push('max');
+    expect(catalogReasoningSpec('glm-5.4')?.supportedEfforts).toEqual(['low', 'high']);
+  });
+
+  it('所有标注支持深度思考的目录模型都有可用配置', () => {
+    const ids = [
+      'glm-5.3',
+      'glm-5.3-flash',
+      'glm-5.4',
+      'deepseek/deepseek-flash',
+      'hy3',
+      'hy4',
+      'kimi-k3.1-pro',
+      'minimax-m4',
+      'mimo-v2.6-pro',
+      'step-5',
+    ];
+    for (const id of ids) {
+      const spec = catalogReasoningSpec(id);
+      expect(spec, id).not.toBeNull();
+      expect(spec!.supportedEfforts, id).toContain(spec!.defaultEffort);
+    }
   });
 });
 

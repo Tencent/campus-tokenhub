@@ -25,11 +25,6 @@ const PUBLIC_PREFIXES = [
   // 学校 Logo：登录页本身公开，图片再要求会话就会在登录页裂图；内容不含用户数据
   '/api/portal/branding',
 ];
-/**
- * 终端里跑的「一条命令接入」接口：curl / iex 不带 Cookie，身份靠请求头里的 Key 自证，
- * 因此在 middleware 层不做会话校验，改为按 IP 限流（见入口处的 wb: 计数）。
- */
-const WORKBUDDY_SCRIPT_PREFIX = '/api/portal/workbuddy/';
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
@@ -309,12 +304,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (legacyRedirect) return legacyRedirect;
 
   const { pathname } = request.nextUrl;
-
-  // 无会话的公开接口，单独限流，避免被当作免费脚本生成器刷
-  if (pathname.startsWith(WORKBUDDY_SCRIPT_PREFIX)) {
-    if (!hit(`wb:${clientIp(request)}`, LIMITS.portalAnon)) return tooMany();
-    return pass(request, pathname);
-  }
 
   if (isPublic(pathname)) {
     // 公开路径里只有这两个认证端点单独计数：免会话 + 无限次 = 爆破面与 IdP 放大面

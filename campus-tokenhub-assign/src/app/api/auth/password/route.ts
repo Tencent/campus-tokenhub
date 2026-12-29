@@ -63,12 +63,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let rawNext = queryNext;
   let rawDest = queryDest;
 
-  // 失败一律回登录页：带上 next / dest 让用户停在原目标上重试
+  // 失败一律回登录页：带上 next / dest 让用户停在原目标上重试。
+  // HIGH-02：两者都来自请求参数，回显进 Location 前必须净化，否则可把外部 URL
+  // 编码进 next（钓鱼 / OIDC code 窃取）。sanitizeNextPath 以 '' 为 fallback：
+  // 非站内相对路径（含 //、/\、控制字符）一律丢弃、不再回显；dest 只认 'admin'。
   const backToLogin = (code: string): NextResponse => {
     const target = portalUrl(request, '/login');
     target.searchParams.set('error', code);
-    if (rawNext) target.searchParams.set('next', rawNext);
-    if (rawDest) target.searchParams.set('dest', rawDest);
+    const safeNext = sanitizeNextPath(rawNext, '');
+    if (safeNext) target.searchParams.set('next', safeNext);
+    if ((rawDest ?? '').trim() === 'admin') target.searchParams.set('dest', 'admin');
     return NextResponse.redirect(target, 303);
   };
 

@@ -305,6 +305,13 @@ export function applyOverlay(base: AppConfig, stored: StoredConfig): AppConfig {
   if (app.defaultBudgetPeriod !== null) defaults.budgetPeriod = app.defaultBudgetPeriod;
   if (app.defaultRateLimitRpm !== null) defaults.rateLimitRpm = app.defaultRateLimitRpm;
   if (app.defaultRateLimitTpm !== null) defaults.rateLimitTpm = app.defaultRateLimitTpm;
+  // 用 `!== null` 而不是真值判断：0 是有效值（拒绝该类全部请求），只有 NULL 才算未配置
+  if (app.defaultRateLimitImageConcurrency !== null) {
+    defaults.rateLimitImageConcurrency = app.defaultRateLimitImageConcurrency;
+  }
+  if (app.defaultRateLimitAudioConcurrency !== null) {
+    defaults.rateLimitAudioConcurrency = app.defaultRateLimitAudioConcurrency;
+  }
   if (app.modeAssignEnabled !== null) modes.assignEnabled = app.modeAssignEnabled;
   if (app.modeMemberEnabled !== null) modes.memberEnabled = app.modeMemberEnabled;
   if (app.modeDefault !== null) modes.defaultMode = app.modeDefault as PortalMode;

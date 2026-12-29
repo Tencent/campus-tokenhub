@@ -217,9 +217,12 @@ start_dev_nginx() {
 # `.next` 里躺着 production build 产物（BUILD_ID / prerender-manifest.json）时，
 # `next dev` 复用它会出现「编译 → 整页 reload → 再编译」的死循环：
 # 现象是页面骨架屏/整页一闪一闪，nginx 日志每秒一套 _next/static 304 + 新的 _next/hmr 101。
-# 这里做两件事：
+# 这里做三件事：
 # 1) 发现是生产产物就先挪走（dev 用不到它，重新 build 即可复现）；
-# 2) DEV_HMR_RESET_CACHE=1 时无条件清空（dev 缓存本身被写坏时的逃生口）。
+# 2) 上次残留在 `.next/dev` 里的 Turbopack 开发缓存也挪走：缓存写坏或与当前源码/依赖不匹配时，
+#    每次请求都会重新编译 middleware / instrumentation，编译完广播整页 reload，浏览器刷新又触发
+#    下一次请求 → 页面无限刷新（dev 缓存只影响首屏编译速度，清掉最稳；确实要保留设 DEV_HMR_KEEP_CACHE=1）；
+# 3) DEV_HMR_RESET_CACHE=1 时无条件彻底清空（兜底逃生口）。
 reset_portal_dev_cache() {
   local next_dir="$ROOT/.next"
   [ -d "$next_dir" ] || return 0
@@ -235,6 +238,14 @@ reset_portal_dev_cache() {
     rm -rf "$backup"
     mv "$next_dir" "$backup"
     ok "门户 .next 里是 production build 产物，已挪到 ${backup}（避免 next dev 复用后无限刷新）"
+    return 0
+  fi
+
+  if [ -d "$next_dir/dev" ] && [ "${DEV_HMR_KEEP_CACHE:-0}" != "1" ]; then
+    local dev_backup="$DEV_DIR/next-dev-cache-stale"
+    rm -rf "$dev_backup"
+    mv "$next_dir" "$dev_backup"
+    ok "已挪走上次残留的 .next/dev 缓存到 ${dev_backup}（避免 Turbopack 复用脏缓存后页面无限刷新）"
   fi
 }
 

@@ -9,6 +9,7 @@ import {
 import {
   MODEL_CATALOG,
   catalogPriceText,
+  catalogSupportsReasoning,
   catalogUnsupportedReason,
   getCatalogEntry,
 } from '@/lib/onboarding/model-catalog';
@@ -49,22 +50,31 @@ describe('静态模型目录', () => {
     expect(catalogUnsupportedReason(music)).toContain('网关暂无音乐生成接口');
   });
 
-  it('价格文案统一成算力值，不出现金额或换算说明', () => {
+  it('价格文案默认用算力值，初始化页可切换为真实人民币价格', () => {
     const token = getCatalogEntry('glm-5.3')!;
     expect(catalogPriceText(token)).toContain('输入 800 算力值/M');
     expect(catalogPriceText(token)).toContain('输出 2,800 算力值/M');
     expect(catalogPriceText(token)).not.toContain('¥');
     expect(catalogPriceText(token)).not.toContain('元');
 
+    // 真实价格口径：不出现算力值
+    const yuan = catalogPriceText(token, 'yuan');
+    expect(yuan).toContain('输入 8 元/百万 tokens');
+    expect(yuan).toContain('输出 28 元/百万 tokens');
+    expect(yuan).toContain('缓存 2 元/百万 tokens');
+    expect(yuan).not.toContain('算力值');
+
     // 单价很小（元）时按 100 算力值 = 1 元放大，不需要小数
     const image = getCatalogEntry('seedream-image-v5.0-flash')!;
     expect(catalogPriceText(image)).toContain('12 算力值/张');
     // 备注里的「0.12 元/张」之类不能出现在展示文案里
     expect(catalogPriceText(image)).not.toContain('元');
+    expect(catalogPriceText(image, 'yuan')).toBe('0.12 元/张');
 
     for (const entry of Object.values(MODEL_CATALOG)) {
       expect(catalogPriceText(entry)).not.toContain('元');
       expect(catalogPriceText(entry)).not.toContain('¥');
+      expect(catalogPriceText(entry, 'yuan')).not.toContain('算力值');
     }
   });
 
@@ -75,6 +85,33 @@ describe('静态模型目录', () => {
       expect(entry.input.length).toBeGreaterThan(0);
       expect(entry.output.length).toBeGreaterThan(0);
     }
+  });
+
+  it('2026-12-21 控制台同步：补齐新模型、规格与上下线状态', () => {
+    expect(getCatalogEntry('deepseek-v4.1-flash-1214')).toMatchObject({
+      category: 'chat',
+      contextWindow: 1024000,
+      maxOutput: 384000,
+      pricing: { mode: 'token', input: 2, output: 8, cacheRead: 0.04 },
+    });
+    expect(catalogSupportsReasoning('deepseek-v4.1-flash-1214')).toBe(true);
+    expect(getCatalogEntry('hy-image-v3.5')).toMatchObject({
+      category: 'image',
+      pricing: { mode: 'per_image', price: 0.15 },
+    });
+    expect(getCatalogEntry('hy-3d-3.6-flash')).toMatchObject({
+      category: '3d',
+      pricing: { mode: 'per_credit' },
+    });
+    expect(getCatalogEntry('hy-video-v1.5')?.id).toBe('hy-video-1.5');
+    expect(getCatalogEntry('deepseek-v4-flash-0731')?.id).toBe('deepseek/deepseek-v4-flash-0731');
+    expect(getCatalogEntry('minimax-m3')).toMatchObject({
+      contextWindow: 1000000,
+      maxInput: 1000000,
+      maxOutput: 1000000,
+    });
+    expect(getCatalogEntry('kimi-k2.7-code')?.status).toBe('pre-offline');
+    expect(getCatalogEntry('deepseek/deepseek-v4-flash-vision-exp')?.status).toBe('offline');
   });
 });
 
@@ -166,5 +203,44 @@ describe('resolveExtraPrice', () => {
 
   it('目录里没有的模型返回 null', () => {
     expect(resolveExtraPrice('qwen3-max')).toBeNull();
+  });
+});
+
+describe('TTS 按字符定价', () => {
+  it('目录价给出元/万字符与换算后的元/字符', () => {
+    expect(getCatalogPrice('tenlai-tts-v1.0')).toMatchObject({
+      characterPerTenThousand: 2.5,
+      pricePerCharacter: 0.00025,
+    });
+    expect(getCatalogPrice('minimax-speech-02-hd')).toMatchObject({
+      characterPerTenThousand: 3.5,
+      pricePerCharacter: 0.00035,
+    });
+  });
+
+  it('catalogPricingProfile 产出 per_character 且不带 tiers', () => {
+    const profile = catalogPricingProfile(getCatalogPrice('tenlai-tts-v1.0')!);
+    expect(profile).toEqual({
+      audio_billing_mode: 'per_character',
+      audio: { price_per_character: 0.00025 },
+    });
+    expect(profile.tiers).toBeUndefined();
+  });
+
+  it('resolveExtraPrice 对 TTS 返回字符价与按字符计费配置', () => {
+    const resolved = resolveExtraPrice('minimax-speech-02-hd')!;
+    expect(resolved.characterPrice).toBe(0.00035);
+    expect(resolved.inputPrice).toBe(0);
+    expect(resolved.outputPrice).toBe(0);
+    expect(resolved.imagePrice).toBeNull();
+    expect(resolved.pricingProfile).toEqual({
+      audio_billing_mode: 'per_character',
+      audio: { price_per_character: 0.00035 },
+    });
+  });
+
+  it('本期不支持的语音模型仍不给网关价', () => {
+    expect(getCatalogPrice('indextts-2')).toBeNull();
+    expect(resolveExtraPrice('indextts-2')).toBeNull();
   });
 });

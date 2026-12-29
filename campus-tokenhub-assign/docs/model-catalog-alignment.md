@@ -1,6 +1,7 @@
 # 模型目录与腾讯云 TokenHub 对齐手册
 
 > 最近一次对齐：2026-11-09（控制台 `DescribeModelList` 实测 + 产品页价格折算）
+> 同步方式（2026-12-21 起）：**不加产品按钮、不落库腾讯云 CAM 凭据**。维护者 / AI 直接通过 Chrome DevTools MCP 操作用户已登录腾讯云控制台的浏览器，抓取 `DescribeModelList` 与模型能力数据后本地比对、写入网关；详见第一节与第四节（另见第十二节字段边界说明）。
 > 适用对象：`campus-tokenhub` 本地 OctaFuse 网关（Proxy `:8790` / Admin `:8789`）里的 `models` + `model_routes`
 
 这份文档解决一件事：**腾讯云调价或上/下线模型后，怎么把网关里的目录重新对齐，以及对齐时哪些字段能信、哪些是坑。**
@@ -24,15 +25,23 @@ body: {"regionId":1,"serviceType":"tokenhub","cmd":"DescribeModelList",
 - 当前 `TotalCount = 126`，即需要 `Offset=0` 和 `Offset=100` 两次
 - 该接口要登录态（Cookie），**只能在你已登录的浏览器里发**，不能拿 API Key 调
 
-### 在浏览器控制台里一把梭（推荐）
+### 直接抓用户已登录的浏览器控制台（2026-12-21 起的同步方式）
 
-打开模型广场页面 → DevTools Console → 粘贴执行：
+1. 用 **Chrome DevTools MCP**（`mcp__chrome-devtools__*`）连接用户自己的 Chrome：先 `list_pages` 找到 `https://console.cloud.tencent.com/tokenhub/models`（没有就新开该页并确认已登录腾讯云控制台）。不要用 IDE 内置浏览器或 Playwright 另起 profile，它们没有用户的登录态。
+2. 在该页面用下面的脚本请求 `DescribeModelList`（或从 Network 面板里任意一条 `capi` 请求复制 `uin` / `ownerUin` / `csrfCode`）。脚本通过 `credentials: 'include'` 复用登录态，不需要 TokenHub API Key，也不需要 SecretId/SecretKey。
 
 ```js
+const csrf = window.__csrfCode
+  || document.cookie.match(/(?:^|;\s*)qcmainCSRFToken=([^;]+)/)?.[1]
+  || new URL([...performance.getEntriesByType('resource')]
+       .map((e) => e.name).find((n) => n.includes('csrfCode=')) ?? 'https://x/')
+       .searchParams.get('csrfCode')
+  || '';
+
 const url = 'https://console.cloud.tencent.com/cgi/capi?cmd=DescribeModelList&action=delegate&serviceType=tokenhub&secure=1&version=3&json=1&dictId=3216&sts=1'
   + '&uin=' + (document.cookie.match(/(?:^|;\s*)uin=o?(\d+)/)?.[1] ?? '')
   + '&ownerUin=' + (document.cookie.match(/ownerUin=O?([0-9A-Za-z]+)/)?.[1] ?? '')
-  + '&csrfCode=' + (window.__csrfCode || '');   // csrfCode 可从 Network 里任意 capi 请求的 URL 复制
+  + '&csrfCode=' + csrf;
 
 const get = async (offset) => {
   const r = await fetch(url, {
@@ -52,19 +61,36 @@ const all = [...(await get(0)), ...(await get(100))];
 console.table(all.map((m) => ({
   id: m.ModelId,
   name: m.DisplayName,
-  type: m.ModelType,          // Text / Vision / Multimodal / Embedding / Speech
   brand: m.Brand,
+  type: m.ModelType,          // Text / Vision / Multimodal / Embedding / Speech
   status: m.Status,           // online / pre-offline / discontinued
+  releaseAt: m.ReleaseAt,
   ctx: m.ModelSpec?.ContextLength,
   maxIn: m.ModelSpec?.MaxInputToken,
   maxOut: m.ModelSpec?.MaxOutputToken,
+  tags: (m.Tags || []).join(' / '),   // 深度思考、Function Calling 等能力标签
   charge: (m.ModelChargingInfo || []).map((c) => `${c.Type}|${c.Name || ''}|` +
-    (c.ChargingItems || []).map((i) => `${i.PriceName}=${i.Price}${i.PriceUnit}`).join(',')).join(' ; '),
+    (c.ChargingItems || []).map((i) => `${i.PriceName}=${i.Price}${i.PriceUnit}${i.PeakPrice ? `(高峰 ${i.PeakPrice})` : ''}`).join(',')).join(' ; '),
 })));
 copy(JSON.stringify(all));
 ```
 
-> `csrfCode` 直接从 Network 面板里任意一条 `capi` 请求的 URL 复制即可（形如 `csrfCode=793510004`）。
+> `Limit` 必须 `< 100`；`TotalCount` 超过 100 时继续用 `Offset=100` 等翻页。`csrfCode` 也可直接从 Network 里任意一条 `capi` 请求的 URL 复制（形如 `csrfCode=793510004`）；`window.__csrfCode` 为空时优先取 cookie 里的 `qcmainCSRFToken`。若在 MCP 注入上下文里 `fetch` 不可用，改在 DevTools Console 执行本脚本，或用 `XMLHttpRequest`（带 `withCredentials = true`）发同一条请求。
+
+### 工具调用 / 深度思考 / 思考模式能力
+
+`DescribeModelList` 的 `ModelSpec`、`ModelChargingInfo` 只覆盖规格与计费；能力项按下面方式获取与映射：
+
+| 需要同步的数据 | 来源 | 落点 / 备注 |
+| --- | --- | --- |
+| 是否支持工具调用 | 控制台能力「Function Calling」/ `Tags`，或管控面 `DescribeModelCapabilityList` 的 `FunctionCall` | 写入模型 `metadata.supportsToolCall` |
+| 是否支持思考 | `Tags` 含「深度思考」，或能力 `DeepThink` | 写入 `metadata.supportsReasoning` |
+| 思考能否关闭 / 是否仅思考模式 | 能力 `ThinkTypeSwitchable` / `ThinkTypeNonSwitchable`（以及模型族特性） | 写入 `metadata.canDisableThinking` / `metadata.onlyReasoning` |
+| 支持的思考级别、默认思考级别 | **TokenHub 接口不返回**，继续维护在 `src/lib/onboarding/model-catalog.ts` 的 `catalogReasoningSpec` | 写入 `metadata.reasoning`，并供 WorkBuddy 配置提示词使用 |
+| 结构化输出 / 缓存 / 联网搜索 / 角色扮演 / API 协议 | 能力 `StructOutput`、`Cache`、`WebSearch`、`RolePlay`、`CompletionsAPI`、`AnthropicAPI`、`ResponsesAPI` | 写入 `metadata.capabilities` |
+| 输入 / 输出模态 | 能力 `InputText/Image/Video/Audio/File`、`Output*` | `input_modalities` / `output_modalities` |
+
+完整的 `DescribeModelCapabilityList`（域名 `tokenhub.tencentcloudapi.com`、`Version=2026-03-22`）走腾讯云 API 3.0 的 TC3 签名，需要账号 SecretId/SecretKey；**本次同步方案不接这个 API 接口**，以已登录控制台页面的「能力支持」展示 / `Tags` 为准，必要时用官方模型列表页（`130051`）核对。若后续要全自动拉能力列表，再单独评估是否引入 TC3 客户端（仓库已有 `src/lib/tencent/signature.ts` 可复用）。
 
 ---
 
@@ -73,7 +99,7 @@ copy(JSON.stringify(all));
 | 控制台字段 | 含义 | 网关落点 |
 | --- | --- | --- |
 | `ModelSpec.ContextLength` | 上下文窗口（`1024K` / `1M` / `44k` 这种字符串） | `models.context_window`（换成数字：1024K→1024000，1M→1000000） |
-| `ModelSpec.MaxInputToken` | 最大输入 | **网关没有这个字段**，只能人工核对，记在本表里 |
+| `ModelSpec.MaxInputToken` | 最大输入 | **网关没有独立列**，可记在 `models.metadata.maxInputTokens` 或本表里 |
 | `ModelSpec.MaxOutputToken` | 最大输出 | `models.max_tokens` |
 | `ModelChargingInfo[].ChargingItems` | 单价，单位 `元/百万tokens` | `models.pricing_profile.tiers` |
 | `ModelChargingInfo[].Type` | `Uniform` 单档 / `Tiered` 阶梯 | `Tiered` 必须落成多档 `tiers` |
@@ -190,30 +216,45 @@ copy(JSON.stringify(all));
 
 ## 四、复核对齐的操作流程
 
-腾讯每次调价/上架后，按这四步走，全程 10 分钟内：
+腾讯每次调价/上架后，按这四步走（同步入口固定为「已登录浏览器控制台」，不加页面按钮）：
 
 ### Step 1. 拉控制台快照
 
-用第一节的 Console 脚本，`copy(JSON.stringify(all))` 拿到 126 条原始数据，存成 `tokenhub-YYYY-MM-DD.json`。
+用 Chrome DevTools MCP 连用户已登录的 Chrome，按第一节脚本从 `console.cloud.tencent.com/tokenhub/models` 抓 `DescribeModelList`（`copy(JSON.stringify(all))`），存成临时快照 `tokenhub-YYYY-MM-DD.json`（临时文件不要入库）；同时记录每个模型的控制台能力项（工具调用 / 深度思考 / 思考是否可关闭 / 输入输出模态）。若 `TotalCount > 100`，按 `Offset` 翻页取全。
 
 ### Step 2. 拉网关现状
 
 ```bash
 curl -s http://127.0.0.1:8790/catalog/models \
-  | python3 -c "import json,sys;[print(m['id'], m['context_window'], m['max_tokens'], json.dumps(m.get('pricing_profile'), ensure_ascii=False)) for m in json.load(sys.stdin)['data']]"
+  | python3 -c "import json,sys;[print(m['id'], m['context_window'], m['max_tokens'], json.dumps(m.get('pricing_profile'), ensure_ascii=False), json.dumps(m.get('metadata'), ensure_ascii=False)) for m in json.load(sys.stdin)['data']]"
 ```
 
 ### Step 3. 逐条比对，只改有差异的字段
 
-- 上下文/最大输出：`PATCH /api/admin/models/:id` 传 `context_window` / `max_tokens`
-- 价格：`PATCH /api/admin/models/:id` 传完整 `pricing_profile`（会整体覆盖，务必带全 `tiers`）
+- 上下文/最大输出：`PATCH /api/admin/models/:id` 传 `context_window` / `max_tokens`（`ContextLength` / `MaxOutputToken` 的 `1024k`、`1M` 字符串要先换算成整数；`MaxInputToken` 可记到 `metadata.maxInputTokens`）
+- 模态：`PATCH /api/admin/models/:id` 传 `input_modalities` / `output_modalities`
+- 能力（工具/思考/思考级别）：`PATCH /api/admin/models/:id` 传 `metadata`（JSON 字符串）。建议结构：
+  ```json
+  {"supportsToolCall":true,"supportsReasoning":true,"canDisableThinking":false,"onlyReasoning":true,
+   "maxInputTokens":1024000,"capabilities":["DeepThink","FunctionCall","StructOutput","Cache"],
+   "reasoning":{"defaultEffort":"low","supportedEfforts":["low","high"],"canDisableThinking":false}}
+  ```
+  其中 `reasoning` 的级别值来自 `catalogReasoningSpec`，不是 `DescribeModelList` 返回值；能力变化后同步改 `src/lib/onboarding/model-catalog.ts` 并导出新 preset。
+- 价格：`PATCH /api/admin/models/:id` 传完整 `pricing_profile`（会整体覆盖，务必带全 `tiers`；仅同步 `.online` 且计费方式可落到网关的模型，图片/视频等占位 token 价跳过或单独按张换算）
+- 高峰价（`ChargingItems[].PeakPrice`）：DeepSeek 系列在模型 `pricing_profile.tiers` 写高峰价、`schedule` 写闲时 0.5 倍，路由侧 `price_override.schedule` 给窗口相同、factor=1 的 `charged`/`metered`；活动折扣走 `provider_factor`
 - 活动折扣：`PATCH /api/admin/routes/:route_id` 传 `price_override`
 
 ```bash
-# 改价格（幂等覆盖）
+# 改规格/价格（幂等覆盖）
 curl -X PATCH http://127.0.0.1:8789/api/admin/models/hy4 \
   -H "Authorization: Bearer sk-dev-admin-key" -H 'Content-Type: application/json' \
-  -d '{"pricing_profile":{"tiers":[{"upto":null,"label":null,"input_price":6,"output_price":18,"cache_read_price":0.3}]}}'
+  -d '{"context_window":1024000,"max_tokens":64000,
+       "pricing_profile":{"tiers":[{"upto":null,"label":null,"input_price":6,"output_price":18,"cache_read_price":0.3}]}}'
+
+# 改能力/思考模式（metadata 传 JSON 字符串）
+curl -X PATCH http://127.0.0.1:8789/api/admin/models/glm-5.4 \
+  -H "Authorization: Bearer sk-dev-admin-key" -H 'Content-Type: application/json' \
+  -d '{"metadata":"{\"supportsToolCall\":true,\"supportsReasoning\":true,\"canDisableThinking\":false,\"onlyReasoning\":true,\"reasoning\":{\"defaultEffort\":\"low\",\"supportedEfforts\":[\"low\",\"high\"],\"canDisableThinking\":false}}"}'
 
 # 改活动倍数（provider_factor）
 curl -X PATCH http://127.0.0.1:8789/api/admin/routes/<route_id> \
@@ -226,9 +267,10 @@ curl -X PATCH http://127.0.0.1:8789/api/admin/routes/<route_id> \
 
 ### Step 4. 等缓存 + 验证
 
-- 网关目录缓存 **45 秒**，门户进程内缓存 **60 秒**
+- 网关目录缓存 **45 秒**，门户进程内缓存 **15 秒**（文档旧处写 60 秒是历史值）
 - 验证：`curl -s http://127.0.0.1:8790/catalog/models | python3 -c "import json,sys;print(len(json.load(sys.stdin)['data']))"`
-- 页面：`http://localhost:3000/models` 应显示 `共 N 个可用模型`，点进详情看「当前价格 / 时段 / 限时折扣」
+- 页面：`http://localhost:3000/models` 应显示 `共 N 个可用模型`，点进详情看「当前价格 / 时段 / 限时折扣」；WorkBuddy 配置中的思考模式字段以 `catalogReasoningSpec` 为准
+- 对齐完成后清理临时快照，并按第五节第 6 条导出新 preset
 
 ---
 
@@ -484,7 +526,7 @@ curl -X POST http://127.0.0.1:8790/v1/images/generations \
 2. `lib/guide/chat-models.ts`：`loadChatModels()` 返回的 `GuideModel` 增加 `supportsReasoning`。
 3. `lib/guide/workbuddy.ts`：`buildWorkBuddyEntry()` 按入参写 `supportsReasoning`（缺省 false）。
 4. 指南页「手动接入」把「思考模式 / 自定义协议」拆成两行，思考模式按当前模型给勾选建议；
-   「一键接入」与 `/api/portal/workbuddy/script` 同步使用该字段。
+   注：该节的「一键接入」写入方式已由第十一节改为配置提示词。
 
 ---
 
@@ -555,3 +597,124 @@ curl -X POST http://127.0.0.1:8790/v1/images/generations \
 - 腾讯云预设不再补登记 `deepseek-v4.1-flash-1017`，`EXTRA_PRESET_MODELS` 机制随之移除。
 
 ---
+
+## 十一、2026-12-21 WorkBuddy 接入改为提示词配置，并写入思考模式与默认思考级别
+
+### 1. 思考模式与默认思考级别对齐本地 WorkBuddy 配置
+
+本机 `~/.workbuddy/models.json` 里 `glm-5.4` 的记录包含：
+
+```json
+{
+  "supportsReasoning": true,
+  "onlyReasoning": true,
+  "reasoning": {
+    "defaultEffort": "low",
+    "supportedEfforts": ["low", "high"],
+    "canDisableThinking": false
+  }
+}
+```
+
+自定义模型的思考级别可选项为 `low / medium / high / xhigh / max`（低 / 中 / 高 / 超高 / 极致）。
+本次在 `src/lib/onboarding/model-catalog.ts` 新增 `catalogReasoningSpec(id)`：
+
+| 模型族 | defaultEffort | supportedEfforts | canDisableThinking | onlyReasoning |
+| --- | --- | --- | --- | --- |
+| `glm-5.4` | `low` | `low`, `high` | `false` | `true` |
+| 其它 GLM（5.2 / 5.3 / 5.3-flash / 5.3-flashx / 5v-turbo） | `medium` | `low`, `medium`, `high` | `true` | — |
+| DeepSeek V4 全系列 | `high` | `high`, `max` | `true` | — |
+| `hy4` / `hy4-flash` / `hy4-preview` | `high` | `high` | `true` | — |
+| `hy3` | `high` | `low`, `high` | `true` | — |
+| Kimi / MiniMax / MiMo / Step、HY-Vision-1.5-Thinking | `medium` | `low`, `medium`, `high` | `true` | — |
+
+- `GuideModel` 新增 `reasoning` 字段，由 `loadChatModels()` 透传；
+  `buildWorkBuddyEntry()` 写入 `onlyReasoning`（`canDisableThinking === false` 时）与 `reasoning`；
+- 指南页「手动接入」新增「思考级别」一行展示默认 / 可选级别与能否关闭思考。
+
+### 2. 去掉执行命令 / 下载脚本方式，改为配置提示词
+
+- 前端「一键接入 WorkBuddy」不再提供「方式一 · 复制命令执行」与「方式二 · 双击运行」，
+  改为生成一段 `buildWorkBuddyPrompt()` 文本，用户复制后发给 WorkBuddy 对话窗口；
+  提示词包含完整模型 JSON（含思考模式配置）、目标路径（macOS/Linux 与 Windows）、
+  写前备份、原结构合并 / 移除门户旧模型规则（早先要求写对象 `{ models, availableModels }`，
+  该写法会误触企业模型白名单导致企业模型丢失，已于 2026-12-28 修正，见第十三节）。
+- 删除 `/api/portal/workbuddy/script` 路由、`lib/guide/zip.ts` 及对应单测；
+  `src/proxy.ts` 移除该路径的匿名放行与限流分支。
+- 指南页 `WorkBuddyCard` 的提示词与手动接入共用同一份模型能力数据（含思考级别）。
+
+---
+
+## 十二、2026-12-21 同步方式定稿：抓已登录浏览器控制台，不加产品按钮
+
+### 为什么不做「初始化页一键同步」按钮
+
+调研结论（2026-12-21）：
+
+- 推理面 `GET /v1/models`（TokenHub API Key）：只返回 `id` / `name` / `created` / `status`，拿不到上下文、价格、工具或思考能力。
+- 控制台 capi `DescribeModelList`：数据最全（`ModelSpec`、`ModelChargingInfo`、`Tags`、`Status`、`ReleaseAt` 等），但需要浏览器登录态（Cookie + `csrfCode`），**只能用已登录的浏览器调**，不能在服务端用 API Key 调。
+- 管控面 API `tokenhub.tencentcloudapi.com`（`DescribeModelList` + `DescribeModelCapabilityList`，Version `2026-03-22`）可服务端调用，但需要腾讯云 CAM SecretId/SecretKey 做 TC3 签名，且**仍不返回支持的思考级别 / 默认思考级别**。
+- 因此不新增页面按钮、不在门户里落库 CAM 凭据；同步改为维护动作：由维护者或 AI 用 Chrome DevTools MCP 直接抓用户已登录的腾讯云控制台（第一节 / 第四节流程）。
+
+### 同步字段与边界
+
+| 字段 | 能否从已登录控制台拿到 | 写入位置 |
+| --- | --- | --- |
+| 上下文窗口、最大输入、最大输出 | 可以（`ModelSpec.ContextLength` / `MaxInputToken` / `MaxOutputToken`，字符串需换算数字） | `models.context_window` / `models.max_tokens`；最大输入进 `metadata.maxInputTokens` |
+| 输入 / 输出模态 | 可以（控制台能力列表或 `Tags`，结合 `ModelType`） | `models.input_modalities` / `models.output_modalities` |
+| 是否支持工具调用 | 可以（控制台能力 `FunctionCall` / `Tags`） | `models.metadata.supportsToolCall` |
+| 是否支持思考 | 可以（控制台能力 `DeepThink` / `Tags` 含「深度思考」） | `models.metadata.supportsReasoning` |
+| 思考是否可关闭 / 是否仅思考模式 | 可以（`ThinkTypeSwitchable` / `ThinkTypeNonSwitchable`，无字段时按模型族配置） | `models.metadata.canDisableThinking` / `onlyReasoning` |
+| 支持的思考级别、默认思考级别 | **接口不返回**，继续维护在 `src/lib/onboarding/model-catalog.ts` 的 `catalogReasoningSpec` | `models.metadata.reasoning`；WorkBuddy 导出也读它 |
+| 输入 / 输出 / 缓存 / 思考价格、阶梯价、高峰价 | 可以（`ModelChargingInfo` 的 `ChargingItems`：`PriceName`、`Price`、`PriceUnit`、`PeakPrice`、`Type`） | `models.pricing_profile.tiers` + 峰谷 `schedule`；图片/视频/3D/语音的占位 token 价不要照抄 |
+| 状态、展示名、厂商、发布/下线时间、别名 | 可以（`Status`、`DisplayName`、`Brand`、`ReleaseAt`、`OfflineAt`、`ExtraModelIds`） | 对应列 / `metadata`；非 online 不启用路由 |
+
+同步完成后仍需：更新 `model-catalog.ts`（静态目录与 `catalogReasoningSpec`）→ 导出新的 `presets/tokenhub-<日期>.json` → 更新 `preset.ts` import → 等缓存刷新验证。以上均为本地维护动作，不需要改产品代码或加页面按钮。
+
+### 2026-12-21 本地静态目录同步结果
+
+本次同步只更新本地代码里的静态文件 `src/lib/onboarding/model-catalog.ts`，不改本地网关数据库。
+
+- 控制台 `DescribeModelList` 全量 171 条（151 online / 5 pre-offline / 15 discontinued），静态目录由 190 条增至 204 条：
+  - 补齐静态目录缺失的模型条目：`deepseek-v4.1-flash-1214`、`hy-image-v3.5`、`hy-3d-3.6-flash`、`hy-3d-texture-3.6-flash`、`hy-3d-uv-3.0`、`miora-3d`、`miora-3d-t1`、`miora-3d-1.2`、`tripo-3d-3.5`、`hy-realtime`、`kling-video-v4.5-preview`、`wand-vega-motion-1.0-lite`、`wand-vega-video-1.0-rtc`、`pixverse-video-v7`；`hy-video-v1.5` / `deepseek-v4-flash-0731` 走既有别名映射。
+  - 规格修正：`kimi-k3`、`glm-5.2`、`deepseek-v4-pro` 上下文改为 1M；`minimax-m3` 上下文 / 最大输入 / 最大输出按控制台改为 1M；`step-5-preview` 上下文 / 最大输入 1000k；`hunyuan-t1-vision-20250916` 最大输出 20k；4 个 `kinfra-*` 向量模型补 `maxInput: 32000`。
+  - 状态对齐：17 条按控制台改为 `pre-offline`（附下线日期）或 `offline`；`hy-mt2-*` 展示名同步为 `Hy-MT3-*`。
+  - 新模型定价补充：`hy-image-v3.5` 按官方价格页 0.15 元/张起（标准图 1K 0.15 / 2K 0.2；透明图 1K 0.225 / 2K 0.3）；其余 3D/视频/实时语音按控制台积分、分辨率参考价与官方文档口径登记；未给价模型（`wand-vega-motion-1.0-lite`、`hy-realtime`）按 `pricing.mode = none` 记录说明。
+  - 价格冲突保留官方价格页口径：`step-5-preview` 控制台接口缓存价给 `0.7`，官方价格页（2026-12-21 更新）为 `0.35`，静态目录保持 `0.35`。
+  - 文字模型 token 价、高峰价、阶梯价与官方价格页逐项核对一致；`deepseek-v4.1-flash-1214` 加入 `REASONING_MODEL_IDS`。
+  - 门户推荐 preset 的 15 个模型参数与价格均与控制台一致，未生成新版 preset。
+
+---
+
+## 十三、2026-12-28 修复 WorkBuddy 一键配置写 `availableModels` 导致企业模型丢失
+
+### 根因
+
+「一键接入 WorkBuddy」生成的配置提示词（`src/lib/guide/workbuddy.ts` 的 `buildWorkBuddyPrompt()`）要求：
+
+- 把 `~/.workbuddy/models.json` 从纯数组改写成对象 `{ models, availableModels }`；
+- 写入 `availableModels: 所有模型 id 列表`，整体写回文件。
+
+WorkBuddy 原本的 `models.json` 是纯数组（用户自定义模型），与 49 个企业模型长期共存。
+改写后多出来的 `availableModels` 字段与 WorkBuddy 产品配置里的「账号可用模型白名单」同名，
+客户端把它当白名单使用，导致企业模型全部被过滤掉（重启无效、设置里也看不出来）。
+影响所有运行旧提示词的企业用户。
+
+### 修复
+
+`buildWorkBuddyPrompt()` 改为：
+
+1. **不写入、不新增、不修改 `availableModels`**（提示词里不再出现该字段名，也不会要求任何白名单/模型列表类字段）。
+2. **不整体替换文件，保持原有顶层结构并在现有内容上合并**：
+   - 现有文件是数组 → 保持数组，按 id 合并进去；
+   - 现有文件是对象 → 保留已有顶层字段原样不动，只合并其 `models` 数组（没有 `models` 数组则停止并告知）；
+   - 文件不存在 → 新建为 JSON 数组；
+   - 同 id 覆盖，新 id 追加；其它来源模型（含企业模型）原样保留；写前备份 `models.json.bak-<时间戳>`。
+
+### 验证与恢复
+
+- 单测 `tests/guide/workbuddy.test.ts` 改为断言提示词**不包含** `availableModels`、
+  不包含对象改写指令，并包含原结构合并 / 保留企业模型 / 数组与对象分支说明。
+- 已经运行过旧提示词的用户：从同目录 `models.json.bak-<时间戳>` 恢复，或在 `models.json` 中删掉
+  `availableModels` 字段（若已被改写成对象，最好恢复为原来的纯数组）；再重新发送新版提示词合并。
+- 改动只涉及提示词生成与测试；需要重新部署门户后，从接入指南复制的新提示词才生效。

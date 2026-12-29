@@ -18,7 +18,7 @@ import { WorkBuddyCard } from './WorkBuddyCard';
 /**
  * 「AI 工具接入」层：五个客户端并列为二级 tab。
  *
- * WorkBuddy 的完整流程（模型勾选、一键脚本、手动配置、截图）由
+ * WorkBuddy 的完整流程（模型勾选、配置提示词、手动配置、截图）由
  * `WorkBuddyCard` 承载；其余四个只给可复制的配置片段 + 三步验证。
  */
 

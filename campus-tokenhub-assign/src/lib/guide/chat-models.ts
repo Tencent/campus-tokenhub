@@ -1,6 +1,6 @@
 import { getCatalog, listChatModels, type ChatModelOption } from '@/lib/gateway/catalog';
 import { resolveCatalogCategories, type CatalogCategoryKey } from '@/lib/gateway/catalog-category';
-import { catalogSupportsReasoning } from '@/lib/onboarding/model-catalog';
+import { catalogReasoningSpec } from '@/lib/onboarding/model-catalog';
 import {
   filterModelsByVisible,
   type VisibleModelFilter,
@@ -32,7 +32,7 @@ const BLOCKED_CATEGORY_REASON: Partial<Record<CatalogCategoryKey, string>> = {
  * 思考能力网关不返回（见 `packages/proxy/src/routes/v1/models.ts`），改用官方模型目录
  * （`model-catalog.ts`）的「深度思考」标注。
  *
- * 页面与「一条命令接入」接口共用这一份，避免两处各写一套、慢慢长歪。
+ * 页面与 WorkBuddy 配置提示词共用这一份，避免两处各写一套、慢慢长歪。
  */
 export async function loadChatModels(
   visibleModels: VisibleModelFilter = null
@@ -74,14 +74,16 @@ export async function loadChatModels(
     const blocked = categories
       .map((category) => BLOCKED_CATEGORY_REASON[category])
       .find((reason): reason is string => Boolean(reason));
+    // 网关不返回思考能力（`/v1/models` 明确交给客户端维护），按官方模型目录的
+    // 「深度思考」标注与各模型思考级别配置判断；目录里没有的模型按不支持处理，不瞎猜。
+    const reasoning = catalogReasoningSpec(option.id);
 
     return {
       id: option.id,
       name: option.name,
       supportsImages: inputModalities.includes('image'),
-      // 网关不返回思考能力（`/v1/models` 明确交给客户端维护），按官方模型目录的
-      // 「深度思考」标注判断；目录里没有的模型按不支持处理，不瞎猜。
-      supportsReasoning: catalogSupportsReasoning(option.id),
+      supportsReasoning: reasoning !== null,
+      reasoning,
       maxInputTokens: meta?.context_window ?? null,
       maxOutputTokens: meta?.max_tokens ?? null,
       workbuddyBlockedReason: blocked ?? null,

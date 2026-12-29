@@ -155,4 +155,41 @@ describe('保存时刷新存量用户', () => {
     expect(state.calls.write).toBe(0);
     expect(applyState.calls).toHaveLength(0);
   });
+
+  it('显式动作 applyToUnlimited 才把默认并发写给「当前为不限」的用户', async () => {
+    const { repo } = memoryConfigRepo();
+    setConfigRepoOverride(repo);
+
+    const response = await PUT(
+      await request({ values: {}, overwriteExistingUsers: false, applyToUnlimited: true })
+    );
+
+    expect(response.status).toBe(200);
+    expect(applyState.calls).toEqual([{ overwrite: false, applyToUnlimited: true }]);
+  });
+
+  it('不传 applyToUnlimited 时不带上该选项（默认保持「不限」）', async () => {
+    const { repo } = memoryConfigRepo();
+    setConfigRepoOverride(repo);
+
+    const response = await PUT(
+      await request({ values: {}, overwriteExistingUsers: true })
+    );
+
+    expect(response.status).toBe(200);
+    expect(applyState.calls).toEqual([{ overwrite: true }]);
+  });
+
+  it('applyToUnlimited 不是布尔值时拒绝，且不落库', async () => {
+    const { repo, state } = memoryConfigRepo();
+    setConfigRepoOverride(repo);
+
+    const response = await PUT(await request({ values: {}, applyToUnlimited: 'yes' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.code).toBe('invalid_apply_to_unlimited');
+    expect(state.calls.write).toBe(0);
+    expect(applyState.calls).toHaveLength(0);
+  });
 });

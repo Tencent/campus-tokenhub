@@ -29,7 +29,7 @@ export function GuideClient({
   proxyBase: string;
   models: GuideModel[];
   capabilityGroups: CapabilityGroup[];
-  /** 门户对外地址（含部署前缀），用于拼「方式一」命令里的脚本下载 URL */
+  /** 门户对外地址（含部署前缀），用于拼 WorkBuddy 配置里的接口地址 */
   portalBaseUrl: string;
 }) {
   const [tier, setTier] = useState<GuideTier>(DEFAULT_TIER);

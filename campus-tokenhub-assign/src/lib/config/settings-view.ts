@@ -116,6 +116,9 @@ async function effectiveValues(): Promise<{
   // null 表示「未配置」，不放进 effective（与其它可空字段一致，UI 显示为空）
   if (cfg.defaults.rateLimitRpm !== null) values.defaultRateLimitRpm = cfg.defaults.rateLimitRpm;
   if (cfg.defaults.rateLimitTpm !== null) values.defaultRateLimitTpm = cfg.defaults.rateLimitTpm;
+  // 图片 / 语音并发在 config 层已经把 NULL 回落成默认 2，这里恒有值，页面必须回显
+  values.defaultRateLimitImageConcurrency = cfg.defaults.rateLimitImageConcurrency;
+  values.defaultRateLimitAudioConcurrency = cfg.defaults.rateLimitAudioConcurrency;
 
   for (const field of LOGIN_FIELD_NAMES) {
     // 密钥只通过 secrets 回显状态，绝不进入 effective（曾在这里泄露过明文）

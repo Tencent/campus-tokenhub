@@ -20,6 +20,7 @@ function guideModel(id: string, blocked: string | null = null): GuideModel {
     name: id,
     supportsImages: false,
     supportsReasoning: false,
+    reasoning: null,
     maxInputTokens: null,
     maxOutputTokens: null,
     workbuddyBlockedReason: blocked,

@@ -7,13 +7,10 @@ import { appPath } from '@/lib/paths';
 import { formatTokens } from '@/lib/portal/usage-format';
 import { chatToolModels } from '@/lib/guide/ai-tools';
 import {
-  buildWorkBuddyDownload,
+  WORKBUDDY_EFFORT_LABELS,
   buildWorkBuddyEntry,
-  buildWorkBuddyFetchCommand,
-  buildWorkBuddyScriptUrl,
+  buildWorkBuddyPrompt,
   type GuideModel,
-  type WorkBuddyModelEntry,
-  type WorkBuddyScriptPlatform,
 } from '@/lib/guide/workbuddy';
 
 /**
@@ -41,30 +38,11 @@ function tokensLabel(value: number): string {
 }
 
 /**
- * 把脚本当文件下载：不落服务端、不留链接，Key 只在这个浏览器的内存里。
- * macOS 下的是 zip（内含 755 的 `.command`）：浏览器没法给下载文件设可执行位，
- * 只有打包后由 Finder 解压才能还原权限，双击才直接可运行。
- */
-function downloadWorkBuddyFile(platform: WorkBuddyScriptPlatform, entries: WorkBuddyModelEntry[]): void {
-  const { fileName, mimeType, bytes } = buildWorkBuddyDownload(platform, entries);
-  const blob = new Blob([bytes], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/**
  * WorkBuddy 接入卡片：全站唯一提供「一键写入」的客户端。
  *
- * 本组件是从原 `GuideClient` 原样迁出的，行为零改动——
- * `tests/guide/workbuddy.test.ts` 的 318 行测试锁死了脚本生成逻辑，
- * 搬家时保持 `buildWorkBuddyEntry` / `buildWorkBuddyFetchCommand` /
- * `buildWorkBuddyDownload` 的调用参数逐字一致。
+ * 写入方式改为生成一段配置提示词：用户复制后发给 WorkBuddy 对话窗口，
+ * 由 WorkBuddy 自己读取并合并 `~/.workbuddy/models.json`（含思考模式与默认思考级别），
+ * 不再需要执行终端命令或下载脚本。
  */
 export function WorkBuddyCard({
   models,
@@ -94,9 +72,8 @@ export function WorkBuddyCard({
   // 手动接入要按「接入信息」里选中的这个模型给出图片输入 / 上下文等参数
   const manualModel = models.find((model) => model.id === effectiveModelId) ?? null;
 
-  // 脚本里要带上勾选的模型 + 真实 Key；缺任意一个都不给下载，避免下下来跑不通
+  // 提示词里要带上勾选的模型 + 真实 Key；缺任意一个都不给复制，避免发出去跑不通
   const workBuddyEntries = useMemo(() => {
-    if (!apiKey) return [];
     return models
       .filter((model) => scriptModelIds.includes(model.id))
       .map((model) =>
@@ -104,33 +81,19 @@ export function WorkBuddyCard({
           modelId: model.id,
           modelName: model.name,
           endpoint: chatEndpoint,
-          apiKey,
+          // 还没拿到 Key 时用占位符展示，复制按钮保持禁用
+          apiKey: apiKey ?? '$PORTAL_KEY',
           supportsImages: model.supportsImages,
           supportsReasoning: model.supportsReasoning,
+          reasoning: model.reasoning,
           maxInputTokens: model.maxInputTokens,
           maxOutputTokens: model.maxOutputTokens,
         })
       );
   }, [apiKey, chatEndpoint, models, scriptModelIds]);
 
-  // 默认全选时不带 models 参数（服务端按「全部可接入模型」处理），命令能短一截
-  const scriptModelParam = useMemo(
-    () => (scriptModelIds.length === selectableIds.length ? [] : scriptModelIds),
-    [scriptModelIds, selectableIds.length]
-  );
-
-  // 方式一：直接从门户拉脚本执行，本地不需要预先下载包
-  const workBuddyCommands = useMemo(() => {
-    const key = apiKey ?? '$PORTAL_KEY';
-    return (['mac', 'windows'] as const).map((platform) => ({
-      platform,
-      command: buildWorkBuddyFetchCommand(
-        platform,
-        buildWorkBuddyScriptUrl(portalBaseUrl, platform, scriptModelParam),
-        key
-      ),
-    }));
-  }, [apiKey, portalBaseUrl, scriptModelParam]);
+  // 整段提示词：包含模型配置（含思考模式 / 默认思考级别）与合并、备份要求
+  const workBuddyPrompt = useMemo(() => buildWorkBuddyPrompt(workBuddyEntries), [workBuddyEntries]);
 
   function toggleScriptModel(id: string): void {
     setScriptModelIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
@@ -194,75 +157,38 @@ export function WorkBuddyCard({
                 列表只保留输出文本的对话模型；向量嵌入、文生图 / 文生视频、语音类模型请改用「能力接口」。
               </p>
               <p className="border-t border-line px-3 py-1.5 text-[11px] leading-relaxed text-ink-500">
-                重新执行会按当前勾选同步：未勾选的门户模型会从 WorkBuddy 移除，其它来源的模型不受影响。
+                重新发送提示词会按当前勾选同步：未勾选的门户模型会从 WorkBuddy 移除，其它来源的模型不受影响。
               </p>
             </>
           )}
         </div>
 
         <div className="mt-4 rounded-control border border-line bg-cream/60 p-3">
-          <div className="text-xs font-medium text-ink-900">方式一 · 复制命令执行</div>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
-            在终端粘贴执行，脚本自动从门户获取，不需要预先下载，也不会触发系统拦截。
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-ink-900">复制提示词给 WorkBuddy</div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
+                在 WorkBuddy 对话窗口里新建对话，粘贴下面整段提示词发送。WorkBuddy 会按说明读取并合并本机的自定义模型配置（含思考模式与默认思考级别），无需执行终端命令，也不会触发系统拦截。
+              </p>
+            </div>
+            <CopyButton
+              value={workBuddyPrompt}
+              label="复制提示词"
+              disabled={!hasKey || workBuddyEntries.length === 0}
+            />
+          </div>
           {hasKey ? null : (
             <p className="mt-1 text-[11px] leading-relaxed text-ink-500">
-              命令里的密钥取自你的 API Key，还没有的话请先
+              提示词里的密钥取自你的 API Key，还没有的话请先
               <Link href="/overview" className="mx-0.5 font-medium text-brand-link hover:underline">
                 去「我的算力」创建
               </Link>
-              ，否则执行会返回 401。
+              ，否则复制后写入的配置会返回 401。
             </p>
           )}
-          <div className="mt-2 space-y-2">
-            {workBuddyCommands.map(({ platform, command }) => (
-              <div key={platform}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-ink-700">
-                    {platform === 'mac' ? 'macOS / Linux' : 'Windows'}
-                  </span>
-                  <CopyButton value={command} label="复制命令" disabled={!hasKey} />
-                </div>
-                <code className="mt-1 block whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-ink-900">
-                  {command}
-                </code>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-2.5 rounded-control border border-line bg-cream/60 p-3">
-          <div className="text-xs font-medium text-ink-900">方式二 · 双击运行</div>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
-            下载脚本到本地后双击执行；首次运行会被系统拦截一次，需按下方说明手动解除。
-          </p>
-          <div className="mt-2 space-y-2">
-            {(['mac', 'windows'] as const).map((platform) => (
-              <div
-                key={platform}
-                className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 first:border-0 first:pt-0"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-medium text-ink-700">
-                    {platform === 'mac' ? 'macOS' : 'Windows'}
-                  </div>
-                  <div className="text-[11px] leading-relaxed text-ink-500">
-                    {platform === 'mac'
-                      ? '下载为 zip，解压后双击 workbuddy-connect.command；被拦截时前往「系统设置 → 隐私与安全性」选择「仍要打开」。'
-                      : '下载后右键「使用 PowerShell 运行」；被拦截时右键文件 → 属性 → 勾选「解除锁定」。'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={workBuddyEntries.length === 0}
-                  onClick={() => workBuddyEntries.length > 0 && downloadWorkBuddyFile(platform, workBuddyEntries)}
-                  className="shrink-0 rounded-full bg-ink-900 px-3 py-1 text-xs font-medium text-white shadow-card transition hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  下载脚本
-                </button>
-              </div>
-            ))}
-          </div>
+          <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-white p-2 font-mono text-[11px] leading-relaxed text-ink-900">
+            {workBuddyPrompt}
+          </pre>
         </div>
 
         <p className="mt-2 text-[11px] leading-relaxed text-ink-500">
@@ -275,17 +201,17 @@ export function WorkBuddyCard({
 
         <ol className="mt-4 space-y-2 text-xs leading-relaxed text-ink-600">
           <li>
-            <span className="font-medium text-ink-900">1. 等待约 1 分钟：</span>
+            <span className="font-medium text-ink-900">1. 复制并发送提示词：</span>
+            在 WorkBuddy 新建对话，把上方提示词完整粘贴发送；它会先备份现有配置，再按当前勾选合并写入。
+          </li>
+          <li>
+            <span className="font-medium text-ink-900">2. 等待约 1 分钟：</span>
             WorkBuddy 会监听配置文件并自动加载，通常不需要重启；若「设置 → 模型」里仍未出现，
             macOS 用 ⌘Q、Windows 连同托盘图标完全退出后重新打开。
           </li>
           <li>
-            <span className="font-medium text-ink-900">2. 执行上方任一方式：</span>
-            方式一在终端粘贴命令；方式二下载后按对应说明双击运行并解除安全拦截。
-          </li>
-          <li>
             <span className="font-medium text-ink-900">3. 在「设置 → 模型」里选中新模型：</span>
-            脚本写入的模型会出现在列表中，发送一条消息，收到回复即表示接入成功。
+            提示词写入的模型会出现在列表中，发送一条消息，收到回复即表示接入成功。
           </li>
         </ol>
       </section>
@@ -293,7 +219,7 @@ export function WorkBuddyCard({
       <section className="rounded-card border border-line bg-white p-6 shadow-card">
         <h2 className="text-sm font-semibold text-ink-900">手动接入 WorkBuddy</h2>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-500">
-          不使用脚本时，可在客户端中自行添加：接口地址与 API Key 取上方「接入信息」，模型名称须与模型 ID 完全一致。
+          不使用提示词时，可在客户端中自行添加：接口地址与 API Key 取上方「接入信息」，模型名称须与模型 ID 完全一致。
         </p>
 
         <ol className="mt-3 space-y-4 text-xs leading-relaxed text-ink-600">
@@ -373,6 +299,20 @@ export function WorkBuddyCard({
                   {manualModel?.supportsReasoning
                     ? '勾选（官方标注该模型支持深度思考）'
                     : '不勾选（官方未标注深度思考）'}
+                </dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-[7.5rem] shrink-0 text-ink-500">思考级别</dt>
+                <dd className="min-w-0 flex-1 text-ink-900">
+                  {manualModel?.reasoning
+                    ? `默认 ${WORKBUDDY_EFFORT_LABELS[manualModel.reasoning.defaultEffort]}；可选 ${manualModel.reasoning.supportedEfforts
+                        .map((effort) => WORKBUDDY_EFFORT_LABELS[effort])
+                        .join(' / ')}；${
+                        manualModel.reasoning.canDisableThinking ? '可关闭思考' : '仅思考模式，不可关闭思考'
+                      }`
+                    : manualModel?.supportsReasoning
+                      ? '按客户端默认'
+                      : '不适用'}
                 </dd>
               </div>
               <div className="flex gap-2">

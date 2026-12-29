@@ -4,7 +4,8 @@ import { requireCurrentSession } from '@/lib/auth/current';
 import { findModel, formatPricing, getCatalog } from '@/lib/gateway/catalog';
 import { resolveModelOperation } from '@/lib/gateway/catalog-category';
 import { getPublicProxyBase } from '@/lib/config';
-import { formatPointsPrice } from '@/lib/portal/points';
+import { catalogNeedsPostpaid } from '@/lib/onboarding/model-catalog';
+import { formatPointsPrice, toYuanPerTenThousandCharacters } from '@/lib/portal/points';
 import { isModelVisible, loadVisibleModelFilter } from '@/lib/portal/visible-models';
 import { ModelSnippets } from '@/components/models/ModelSnippets';
 import { ProxyBaseNotice } from '@/components/portal/ProxyBaseNotice';
@@ -18,7 +19,7 @@ import { renderCurl } from '@/lib/playground/snippets';
 
 export const dynamic = 'force-dynamic';
 
-const SUPPORTED = new Set(['chat', 'images.generations', 'embeddings']);
+const SUPPORTED = new Set(['chat', 'images.generations', 'embeddings', 'audio.speech']);
 
 /** 操作标识面向开发者保留原样，标签用中文，和模型列表保持一致 */
 const OPERATION_LABEL: Record<string, string> = {
@@ -78,6 +79,11 @@ export default async function ModelDetailPage({
   const available = isModelVisible(model.id, visibleFilter);
 
   const pricing = formatPricing(model);
+  // 按字符计价（语音合成）：只展示「算力值 / 万字符」，不再叠 token / 按张价
+  const isCharacterPriced = pricing.price.characterPrice !== null;
+  const perTenThousandChars = toYuanPerTenThousandCharacters(pricing.price.characterPrice);
+  // 只读门户本地静态清单，不读网关字段；清单摘除后提示随之消失
+  const needsPostpaid = catalogNeedsPostpaid(model.id);
   // 网关公开目录对生图 / 向量 / 语音模型也只下发 chat，直接取 inbound[0] 会把它们
   // 全显示成「对话」。resolveModelOperation 优先用真实 surface，否则按模态推导，
   // 与模型集市、接入指南同一套判定。
@@ -156,25 +162,46 @@ export default async function ModelDetailPage({
         <section className="rounded-card border border-line bg-white p-6 shadow-card">
           <h2 className="text-sm font-semibold text-ink-900">当前价格</h2>
           <dl className="mt-2">
+            {/* 按字符计价的模型不再展示 token / 按张价：两套口径同时出现会让人以为要各付一次 */}
             <Row
               label="输入"
-              value={model.pricing_profile?.image ? null : `${formatPointsPrice(pricing.price.inputPerMillion)} 算力值 / 百万 tokens`}
+              value={
+                isCharacterPriced || model.pricing_profile?.image
+                  ? null
+                  : `${formatPointsPrice(pricing.price.inputPerMillion)} 算力值 / 百万 tokens`
+              }
             />
             <Row
               label="输出"
-              value={model.pricing_profile?.image ? null : `${formatPointsPrice(pricing.price.outputPerMillion)} 算力值 / 百万 tokens`}
+              value={
+                isCharacterPriced || model.pricing_profile?.image
+                  ? null
+                  : `${formatPointsPrice(pricing.price.outputPerMillion)} 算力值 / 百万 tokens`
+              }
             />
             <Row
               label="缓存命中"
               value={
-                pricing.price.cacheReadPerMillion === null
+                isCharacterPriced || pricing.price.cacheReadPerMillion === null
                   ? null
                   : `${formatPointsPrice(pricing.price.cacheReadPerMillion)} 算力值 / 百万 tokens`
               }
             />
             <Row
               label="按张计费"
-              value={pricing.price.imagePrice === null ? null : `${formatPointsPrice(pricing.price.imagePrice)} 算力值 / 张`}
+              value={
+                isCharacterPriced || pricing.price.imagePrice === null
+                  ? null
+                  : `${formatPointsPrice(pricing.price.imagePrice)} 算力值 / 张`
+              }
+            />
+            <Row
+              label="按字符计费"
+              value={
+                perTenThousandChars === null
+                  ? null
+                  : `${formatPointsPrice(perTenThousandChars)} 算力值 / 万字符`
+              }
             />
             <Row label="时段" value={pricing.scheduleHint} />
             <Row label="限时折扣" value={pricing.providerNote} />
@@ -182,6 +209,11 @@ export default async function ModelDetailPage({
           <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
             价格已含当前时段倍率。
           </p>
+          {needsPostpaid && (
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-500">
+              需在上游开通后付费：未开通时调用会直接被上游拒绝。
+            </p>
+          )}
         </section>
       </div>
 

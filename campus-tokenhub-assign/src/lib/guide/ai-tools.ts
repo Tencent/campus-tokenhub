@@ -5,7 +5,7 @@
  *
  * | 工具 | 协议 | 配置方式 |
  * |---|---|---|
- * | WorkBuddy | POST /v1/chat/completions | 由 `WorkBuddyCard` 承载（含一键脚本） |
+ * | WorkBuddy | POST /v1/chat/completions | 由 `WorkBuddyCard` 承载（含配置提示词） |
  * | Claude Code | POST /v1/messages | `ANTHROPIC_*` 环境变量 |
  * | Codex | POST /v1/responses | `~/.codex/config.toml` |
  * | OpenClaw | POST /v1/chat/completions | `~/.openclaw/openclaw.json` |
@@ -29,7 +29,7 @@ export type AiToolMeta = {
   protocol: string;
   /** 一句话说明，卡片副标题 */
   hint: string;
-  /** 是否提供一键写入脚本；全站只有 WorkBuddy 为 true */
+  /** 是否提供一键写入；全站只有 WorkBuddy 为 true */
   oneClick: boolean;
   /** 已知限制，没有则留空 */
   limitation: string;
@@ -41,7 +41,7 @@ export const AI_TOOL_LIST: readonly AiToolMeta[] = [
     key: 'workbuddy',
     label: 'WorkBuddy',
     protocol: 'POST /v1/chat/completions',
-    hint: 'OpenAI 兼容的对话协议，支持一键写入自定义模型。',
+    hint: 'OpenAI 兼容的对话协议，支持用提示词写入自定义模型。',
     oneClick: true,
     limitation: '只能使用输出文本的对话模型；向量嵌入、文生图、文生视频、语音类需改用「能力接口」。',
   },

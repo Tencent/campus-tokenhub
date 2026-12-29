@@ -133,7 +133,9 @@ Cookie 路径（`/tokenhub`）、管理台入口、学生端接入地址全都�
   一套 `_next/static` 304 + 新的 `_next/hmr` 101 + 页面 GET）。
 - 页面仍然反复刷新（dev 侧整页 reload 循环）时按顺序查：① 门户目录里有没有别的文件在被持续写；
   ② 清门户的 `.next` —— `DEV_HMR_RESET_CACHE=1 ./scripts/dev-hmr.sh`。`.next` 里是 production
-  build 产物时 `next dev` 复用它会死循环，脚本现在会自动把它挪到 `.tmp-dev/next-prod-build`。
+  build 产物时 `next dev` 复用它会死循环，脚本现在会自动把它挪到 `.tmp-dev/next-prod-build`；
+  上次残留的 `.next/dev` 脏缓存（每次请求都重编译 middleware/instrumentation → 广播整页 reload）
+  也会在启动时自动挪到 `.tmp-dev/next-dev-cache-stale`（想保留设 `DEV_HMR_KEEP_CACHE=1`）。
 - 需要长期挂着时用 `supervise`（建议放 tmux）：每 15 秒检查 3000/8789/8790 是否有本地进程在服务，
   掉线（被别人 kill、或别的会话 `docker compose up` 抢端口）就清场重建；脚本自身退出也会重来。
   停止用 `tmux kill-session -t tokenhub-dev`（Ctrl+C 只会让守护循环重开一轮）。

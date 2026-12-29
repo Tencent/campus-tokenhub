@@ -72,6 +72,19 @@ export function formatPointsPrice(yuan: number | null | undefined): string {
 }
 
 /**
+ * 元/字符 → 元/万字符。
+ *
+ * 网关 `pricing_profile.audio.price_per_character` 存的是「元/字符」，
+ * 而目录价与页面文案的口径是「元/万字符」；先 `toFixed(6)` 抹掉
+ * `0.00035 × 10000` 这类二进制误差，避免展示出 `3.5000000000000004`。
+ * 集市卡片与详情页共用这一处，避免两处换算漂移。
+ */
+export function toYuanPerTenThousandCharacters(perCharacter: number | null | undefined): number | null {
+  if (typeof perCharacter !== 'number' || !Number.isFinite(perCharacter)) return null;
+  return Number((perCharacter * 10_000).toFixed(6));
+}
+
+/**
  * 单价（元）→「0.8 算力值/M」。
  *
  * 无价时只返回破折号，不拼单位，避免出现「— 算力值/M」。
@@ -79,4 +92,21 @@ export function formatPointsPrice(yuan: number | null | undefined): string {
 export function formatPointsUnitPrice(yuan: number | null | undefined, unit: string): string {
   if (typeof yuan !== 'number' || !Number.isFinite(yuan)) return '—';
   return `${formatPointsPrice(yuan)} 算力值/${unit}`;
+}
+
+/** 金额单价（元）→「0.8」（最多保留 4 位小数，兼顾缓存价 / 秒级计费这类小额单价） */
+export function formatYuanPrice(yuan: number | null | undefined): string {
+  if (typeof yuan !== 'number' || !Number.isFinite(yuan)) return '—';
+  if (yuan === 0) return '0';
+  return Number(yuan.toFixed(4)).toLocaleString('zh-CN', { maximumFractionDigits: 4 });
+}
+
+/**
+ * 金额单价（元）→「0.8 元/百万 tokens」/「0.12 元/张」。
+ *
+ * 初始化页展示真实价格时使用（不使用算力值换算）。
+ */
+export function formatYuanUnitPrice(yuan: number | null | undefined, unit: string): string {
+  if (typeof yuan !== 'number' || !Number.isFinite(yuan)) return '—';
+  return `${formatYuanPrice(yuan)} 元/${unit}`;
 }

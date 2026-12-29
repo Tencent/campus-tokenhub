@@ -57,6 +57,43 @@ const hy4: CatalogModel = {
   },
 };
 
+/**
+ * TokenHub TTS：按字符计价（元/字符），带工作日峰谷；路由侧限时 5 折。
+ * 单价取 0.0004 是为了在「×0.5 时段 ×0.5 路由」后仍落在 6 位小数内，
+ * 不被 `scale` 的 toFixed(6) 舍入干扰断言。
+ */
+const tts: CatalogModel = {
+  ...deepseek,
+  id: 'minimax-speech-02-hd',
+  display_name: 'MiniMax Speech 02 HD',
+  input_modalities: ['text'],
+  output_modalities: ['audio'],
+  inbound: [{ protocol: 'openai', operation: 'audio.speech' }],
+  pricing_profile: {
+    audio_billing_mode: 'per_character',
+    audio: { price_per_character: 0.0004 },
+    schedule,
+  },
+  discounts: {
+    default: {
+      kind: 'flat',
+      provider_factor: {
+        base: 0.5,
+        effective: 0.5,
+        active: true,
+        starts_at: '2026-11-05T00:00:00.000Z',
+        expires_at: '2026-12-31T15:59:59.000Z',
+      },
+    },
+  },
+};
+
+/** 同一个 TTS 模型但路由侧没有折扣，用来单独验证时段倍率 */
+const ttsWithoutProviderFactor: CatalogModel = {
+  ...tts,
+  discounts: { default: { kind: 'schedule', provider_factor: null } },
+};
+
 const thursdayNight = new Date('2026-11-05T22:00:00+08:00');
 const thursdayNoon = new Date('2026-11-05T10:00:00+08:00');
 
@@ -231,6 +268,45 @@ describe('resolveModelPrice', () => {
 
     expect(price.inputPerMillion).toBeNull();
     expect(price.imagePrice).toBeNull();
+    expect(price.characterPrice).toBeNull();
+  });
+
+  it('按字符计价：单价 × 时段倍率', () => {
+    const price = resolveModelPrice(ttsWithoutProviderFactor, thursdayNight);
+
+    expect(price.factor).toBe(0.5);
+    // 0.0004 × 0.5
+    expect(price.characterPrice).toBe(0.0002);
+  });
+
+  it('按字符计价：高峰时段按原价', () => {
+    expect(resolveModelPrice(ttsWithoutProviderFactor, thursdayNoon).characterPrice).toBe(0.0004);
+  });
+
+  it('按字符计价：叠加路由侧 provider_factor', () => {
+    const price = resolveModelPrice(tts, thursdayNoon);
+
+    expect(price.providerFactor).toMatchObject({ effective: 0.5 });
+    // 0.0004 × 1（高峰）× 0.5
+    expect(price.characterPrice).toBe(0.0002);
+  });
+
+  it('按字符计价：时段倍率与 provider_factor 同时生效', () => {
+    // 0.0004 × 0.5（空闲）× 0.5
+    expect(resolveModelPrice(tts, thursdayNight).characterPrice).toBe(0.0001);
+  });
+
+  it('没有 audio 块时 characterPrice 为 null', () => {
+    expect(resolveModelPrice(deepseek, thursdayNoon).characterPrice).toBeNull();
+  });
+
+  it('audio 块缺 price_per_character 时 characterPrice 为 null', () => {
+    const model: CatalogModel = {
+      ...deepseek,
+      pricing_profile: { audio_billing_mode: 'per_character', audio: {} },
+    };
+
+    expect(resolveModelPrice(model, thursdayNoon).characterPrice).toBeNull();
   });
 });
 

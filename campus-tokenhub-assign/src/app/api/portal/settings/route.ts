@@ -65,6 +65,11 @@ type SettingsPayload = {
    * 默认 `false`，只有显式勾选才会写网关数据。
    */
   overwriteExistingUsers: boolean;
+  /**
+   * 设置页显式动作「把默认并发应用到当前为不限的用户」（前端已二次确认）。
+   * 默认 `false`：未配置 `maxConcurrency` 的存量用户保持「不限」，不被自动收紧。
+   */
+  applyToUnlimited: boolean;
 };
 
 function parsePayload(body: unknown): SettingsPayload {
@@ -98,7 +103,17 @@ function parsePayload(body: unknown): SettingsPayload {
     throw new ApiError(400, 'overwriteExistingUsers 应为布尔值', 'invalid_overwrite_existing_users');
   }
 
-  return { values, clear, overwriteExistingUsers: rawOverwrite === true };
+  const rawApplyToUnlimited = record.applyToUnlimited;
+  if (rawApplyToUnlimited !== undefined && typeof rawApplyToUnlimited !== 'boolean') {
+    throw new ApiError(400, 'applyToUnlimited 应为布尔值', 'invalid_apply_to_unlimited');
+  }
+
+  return {
+    values,
+    clear,
+    overwriteExistingUsers: rawOverwrite === true,
+    applyToUnlimited: rawApplyToUnlimited === true,
+  };
 }
 
 function mapStoreError(error: ConfigStoreError): ApiError {
@@ -193,18 +208,26 @@ function assertModeSettings(payload: SettingsPayload): void {
 }
 
 /**
- * 勾选「同时刷新已开户用户」时，保存本身就把默认额度与默认限流写到全部存量用户。
+ * 勾选「同时刷新已开户用户」或显式执行「把默认并发应用到当前为不限的用户」时，
+ * 保存本身就把默认额度与默认限流写到全部存量用户。
  *
  * 必须发生在 `refreshConfigOverlay()` **之后**：批量写读的是 `getConfig()` 里的默认值，
  * 拿旧快照会把过期值写进网关（多副本下别的实例最多 30 秒才看到新配置）。
  *
  * 失败不抛穿：此时配置已经落库生效，回滚没有意义，只把原因回给页面让管理员重试。
  */
-async function refreshExistingUsers(): Promise<
-  { result: ApplyUserDefaultsResult } | { error: string }
-> {
+async function refreshExistingUsers(options: {
+  overwrite: boolean;
+  applyToUnlimited: boolean;
+}): Promise<{ result: ApplyUserDefaultsResult } | { error: string }> {
   try {
-    return { result: await applyUserDefaultsToUsers({ overwrite: true }) };
+    return {
+      result: await applyUserDefaultsToUsers({
+        overwrite: options.overwrite,
+        // 只在显式动作时带上：默认不传，未配置 maxConcurrency 的用户保持「不限」
+        ...(options.applyToUnlimited ? { applyToUnlimited: true } : {}),
+      }),
+    };
   } catch (error) {
     if (error instanceof DefaultQuotaMissingError) return { error: error.message };
     return { error: '刷新存量用户失败，请稍后重试' };
@@ -243,8 +266,14 @@ export async function PUT(request: Request): Promise<NextResponse> {
 
     await refreshConfigOverlay();
 
-    // 显式勾选才写网关数据：一次保存 = 改默认值 + 刷新存量用户，不再让管理员点第二个按钮
-    const applied = payload.overwriteExistingUsers ? await refreshExistingUsers() : null;
+    // 显式勾选 / 显式动作才写网关数据：一次保存 = 改默认值 + 刷新存量用户，不再让管理员点第二个按钮
+    const applied =
+      payload.overwriteExistingUsers || payload.applyToUnlimited
+        ? await refreshExistingUsers({
+            overwrite: payload.overwriteExistingUsers,
+            applyToUnlimited: payload.applyToUnlimited,
+          })
+        : null;
 
     // 后门收口（第二层）：本次保存关掉了当前会话依赖的账号密码入口时，会话立即作废。
     // 请求期 gate 会在下一个请求就拦住它，这里再落一条吊销记录，跨副本与 API 路径一起生效。

@@ -8,9 +8,11 @@ import type { ApplyResult, OnboardingPlan, ProbeResult } from '@/lib/onboarding/
 import {
   MODEL_CATALOG_UPDATED_AT,
   MODEL_CATALOG_VERSION,
+  catalogNeedsPostpaid,
   catalogPriceText,
   catalogUnsupportedReason,
   getCatalogEntry,
+  ttsAdapterForModelId,
 } from '@/lib/onboarding/model-catalog';
 import {
   MODEL_CATEGORY_META,
@@ -18,7 +20,7 @@ import {
   inferCategoryFromId,
   type ModelCategoryKey,
 } from '@/lib/onboarding/model-category';
-import { formatPointsUnitPrice } from '@/lib/portal/points';
+import { formatYuanUnitPrice } from '@/lib/portal/points';
 import { isSharedModel } from '@/lib/onboarding/shared-routing';
 
 export type SetupModelOption = {
@@ -51,6 +53,8 @@ type DisplayModel = SetupModelOption & {
   unsupported: string | null;
   /** 静态目录里的一行价格说明（仅未收录模型有） */
   priceText: string | null;
+  /** 本期支持的 TokenHub 语音合成（导入前必须校验 tencent 语音端点） */
+  isTts: boolean;
 };
 
 /** 排序：推荐 → 清单里启用的 → 清单里停用的 → 上游未收录。 */
@@ -79,6 +83,10 @@ type Props = {
   providerBase: string;
   models: SetupModelOption[];
   defaultSelected: string[];
+  /** 目标供应商是否已显式配置 `tencent.endpoints["audio.speech"]`（TTS 导入前置条件） */
+  ttsEndpointConfigured: boolean;
+  /** 网关管理台对外地址；用于在端点未配置时给出可点击的去处 */
+  adminBaseUrl: string | null;
   initialState: {
     /** 网关已完成过初始化：本次是重跑（只补缺，不删除未勾选的模型） */
     completed: boolean;
@@ -118,6 +126,8 @@ export function SetupClient({
   providerBase,
   models,
   defaultSelected,
+  ttsEndpointConfigured,
+  adminBaseUrl,
   initialState,
 }: Props) {
   const [stage, setStage] = useState<Stage>('key');
@@ -152,6 +162,7 @@ export function SetupClient({
       source: 'preset',
       unsupported: null,
       priceText: null,
+      isTts: ttsAdapterForModelId(model.id) !== null,
     }));
     if (!probe?.models || catalogScope !== 'tencent') return presetRows;
 
@@ -171,19 +182,21 @@ export function SetupClient({
           vendor: entry?.vendor ?? '',
           contextWindow: entry?.contextWindow ?? null,
           maxTokens: entry?.maxOutput ?? null,
-          inputPrice: tokenPrice ? formatPointsUnitPrice(tokenPrice.input, 'M') : '—',
-          outputPrice: tokenPrice ? formatPointsUnitPrice(tokenPrice.output, 'M') : '—',
-          imagePrice: imagePrice === null ? null : formatPointsUnitPrice(imagePrice, '张'),
+          inputPrice: tokenPrice ? formatYuanUnitPrice(tokenPrice.input, '百万 tokens') : '—',
+          outputPrice: tokenPrice ? formatYuanUnitPrice(tokenPrice.output, '百万 tokens') : '—',
+          imagePrice: imagePrice === null ? null : formatYuanUnitPrice(imagePrice, '张'),
           recommended: false,
           featured: false,
-          needsPostpaid: entry?.category === 'image',
+          // 「需在上游开通后付费」只读门户本地静态清单，不读网关字段（R2-5）
+          needsPostpaid: catalogNeedsPostpaid(id) || entry?.category === 'image',
           routeStatus: 'active' as const,
           nonChat: false,
           category: entry?.category ?? inferCategoryFromId(id),
           shared: isSharedModel(id),
           source: 'upstream' as const,
           unsupported,
-          priceText: entry && entry.pricing.mode !== 'none' ? catalogPriceText(entry) : null,
+          priceText: entry && entry.pricing.mode !== 'none' ? catalogPriceText(entry, 'yuan') : null,
+          isTts: ttsAdapterForModelId(id) !== null,
         };
       });
     return [...presetRows, ...extraRows];
@@ -224,7 +237,13 @@ export function SetupClient({
     () => displayModels.filter((model) => model.source === 'upstream' && selected.has(model.id) && !model.unsupported),
     [displayModels, selected]
   );
-  const canSubmit = selectedIds.length > 0;
+  /** 勾选的本期支持 TTS；目标供应商没配 tencent 语音端点时必须阻断导入（R2-13） */
+  const selectedTts = useMemo(
+    () => displayModels.filter((model) => model.isTts && selected.has(model.id) && !model.unsupported),
+    [displayModels, selected]
+  );
+  const ttsBlocked = selectedTts.length > 0 && !ttsEndpointConfigured;
+  const canSubmit = selectedIds.length > 0 && !ttsBlocked;
 
   function selectGroup(picked: boolean): void {
     if (!activeGroup) return;
@@ -671,6 +690,11 @@ export function SetupClient({
                                 {model.unsupported && (
                                   <span className="mt-1 block text-xs text-red-600">{model.unsupported}</span>
                                 )}
+                                {model.isTts && !model.unsupported && !ttsEndpointConfigured && (
+                                  <span className="mt-1 block text-xs text-amber-700">
+                                    目标供应商还没有配置 tencent 协议的 audio.speech 端点：导入会被阻断，请先在网关管理台补上。
+                                  </span>
+                                )}
                               </label>
                             </div>
                           </div>
@@ -787,6 +811,28 @@ export function SetupClient({
               </span>
             </span>
           </label>
+
+          {ttsBlocked && (
+            <p role="alert" className="mt-4 rounded-control border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+              已勾选语音合成模型（{selectedTts.map((model) => model.displayName).join('、')}
+              ），但目标供应商还没有配置 <span className="font-mono">tencent</span> 协议的{' '}
+              <span className="font-mono">audio.speech</span> 端点，导入已被阻断。请先在网关管理台为该供应商补上这个端点模板（只配{' '}
+              <span className="font-mono">base</span> 不行），再回来提交。
+              {adminBaseUrl && (
+                <>
+                  {' '}
+                  <a
+                    href={adminBaseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    打开网关管理台
+                  </a>
+                </>
+              )}
+            </p>
+          )}
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button

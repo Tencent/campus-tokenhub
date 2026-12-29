@@ -31,17 +31,25 @@ export function selectPresetModels(ids: string[]): OnboardingPresetModel[] {
 }
 
 /**
- * 默认勾选的主流模型：每个家族只留最新的一代，避免一上来把 15 个模型全选。
+ * 默认勾选的主流模型：每个厂商保留「最新常规款 + 最新 Flash / 轻量款」两档。
  *
- * 取舍原则：同一厂商同类型只留最新一代（各家旗舰保留「常规 + Flash」两档），
- * 默认只勾常规旗舰与图像/向量主力，Flash 档仍可手动勾选。
+ * 取舍原则：同一厂商同类型只留最新一代；有 Flash / 轻量档的厂商两档都默认勾选
+ * （混元、智谱、MiniMax、MiMo、Seedream），没有 Flash 档的厂商只勾最新旗舰
+ * （DeepSeek、Kimi、Step 5），另保留文本向量主力。
  */
 export const FEATURED_MODEL_IDS: string[] = [
   'hy4',
-  'deepseek-v4.1-flash-1214',
+  'hy4-flash',
   'glm-5.4',
+  'glm-5.3-flash',
+  'deepseek-v4.1-flash-1214',
   'kimi-k3.1-pro',
   'minimax-m4',
+  'minimax-m3.1-flash',
+  'mimo-v2.6-pro',
+  'mimo-v2.6-flash',
+  'step-5',
+  'seedream-image-v5.0-pro',
   'seedream-image-v5.0-flash',
   'kinfra-text-embedding-4b',
 ];

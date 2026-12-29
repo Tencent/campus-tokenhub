@@ -26,6 +26,7 @@ import {
   type PlanAction,
   type PlanItem,
 } from './types';
+import { metadataHasReasoningLevels, resolveReasoningLevels } from './reasoning-levels';
 
 export type GatewaySnapshot = {
   provider: AdminProviderRow | null;
@@ -79,6 +80,23 @@ function count(action: PlanAction | undefined, summary: { create: number; update
   else if (action === 'skip') summary.skip += 1;
 }
 
+/**
+ * 写回供应商端点时保留网关里已配置的 `tencent` 协议。
+ *
+ * 推荐清单（preset）不含 TokenHub 语音端点——它必须由管理员在网关管理台显式配置
+ * （网关不做路径猜测）。门户重跑初始化时若整份覆盖 `endpoints`，会把这份配置抹掉，
+ * 表现为「TTS 导入成功但每次调用都在网关侧抛运行期配置错误」。
+ */
+export function mergeProviderEndpoints(
+  presetEndpoints: Record<string, unknown>,
+  existingEndpoints: unknown
+): Record<string, unknown> {
+  const current = parseJsonField(existingEndpoints);
+  const tencent = (current as Record<string, unknown> | null)?.tencent;
+  if (presetEndpoints.tencent !== undefined || tencent === undefined) return presetEndpoints;
+  return { ...presetEndpoints, tencent };
+}
+
 function planProvider(
   preset: OnboardingPreset,
   snapshot: GatewaySnapshot,
@@ -93,7 +111,8 @@ function planProvider(
   const reasons: string[] = [];
   if (hasApiKey) reasons.push('写入学校自己的 Key');
   const currentEndpoints = parseJsonField(existing.endpoints);
-  const endpointsChanged = !sameJson(currentEndpoints, preset.provider.endpoints);
+  const targetEndpoints = mergeProviderEndpoints(preset.provider.endpoints, existing.endpoints);
+  const endpointsChanged = !sameJson(currentEndpoints, targetEndpoints);
   if (endpointsChanged) reasons.push('上游地址与推荐清单不一致');
   if (!hasApiKey && endpointsChanged) reasons.push('保留网关里已有的 Key');
 
@@ -144,11 +163,16 @@ function planModel(
     model.routePolicy !== undefined &&
     model.routePolicy !== null &&
     !sameJson(parseJsonField(existing.route_policy), model.routePolicy);
+  // 思考级别默认配置只在「已有模型完全没有 reasoning_levels」时补齐；
+  // 管理员在后台改过（只要该键存在）就保留现状，除非勾了「强制覆盖」。
+  const reasoningDrift =
+    resolveReasoningLevels(modelId) !== null && !metadataHasReasoningLevels(existing.metadata);
 
-  if (modalityDrift || policyDrift) {
+  if (modalityDrift || policyDrift || reasoningDrift) {
     const reasons: string[] = [];
     if (modalityDrift) reasons.push('对齐输入/输出模态（不改定价、上下文与折扣）');
     if (policyDrift) reasons.push('对齐同款模型加权路由策略（不改定价与上下文）');
+    if (reasoningDrift) reasons.push('补全模型思考级别配置（不改定价、上下文与既有 metadata）');
     return { id: modelId, action: 'update', reasons };
   }
 

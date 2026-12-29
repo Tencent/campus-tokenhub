@@ -18,6 +18,7 @@ import { CURRENT_PRESET } from './preset';
 import { PROVIDER_LIST, providerByPresetId } from './providers';
 import type { OnboardingProvider } from './providers';
 import {
+  hasTencentSpeechEndpoint,
   listModels,
   listProviders,
   listRoutesByProvider,
@@ -103,6 +104,7 @@ function summarizeState(
     enabledModelIds,
     routeCount: routes.length,
     gatewaySeeded: providers.length > 0,
+    ttsEndpointConfigured: hasTencentSpeechEndpoint(providerRow?.endpoints),
   };
 }
 

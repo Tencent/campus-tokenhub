@@ -79,6 +79,9 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
      default_budget_period  text,
      default_rate_limit_rpm integer,
      default_rate_limit_tpm integer,
+     -- 图片 / 语音默认并发：NULL = 未配置（回落默认 2）；0 是有效值（拒绝该类全部请求）
+     default_rate_limit_image_concurrency integer,
+     default_rate_limit_audio_concurrency integer,
      -- 登录数据统计总开关：NULL = 关闭（缺省关闭）
      activity_enabled       boolean,
      mode_assign_enabled    boolean,
@@ -142,6 +145,9 @@ const SHARED_TABLE_STATEMENTS: readonly string[] = [
   // 表现是「门户起来了但读不到配置：relation portal.app_config does not exist」。
   `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_rpm integer`,
   `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_tpm integer`,
+  // 图片 / 语音默认并发：NULL = 未配置（回落默认 2）；0 是有效值，不能当未配置
+  `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_image_concurrency integer`,
+  `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS default_rate_limit_audio_concurrency integer`,
   // 登录数据统计总开关：缺省 NULL（= 关闭）。关闭后两站不采集、网关不出接口、菜单不展示。
   `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN IF NOT EXISTS activity_enabled boolean`,
   // 部署管理员（引导期账号密码登录）从「只能环境变量」改为「可界面配置」。

@@ -29,6 +29,8 @@ export type AdminModelRow = {
   output_modalities: unknown;
   /** 模型级路由策略（TEXT JSON 或对象）；同款模型跨厂商时用来指定加权策略 */
   route_policy?: unknown;
+  /** 模型 metadata（TEXT JSON 或对象）；初始化用它补齐思考级别配置 */
+  metadata?: unknown;
 };
 
 export type AdminRouteRow = {
@@ -60,6 +62,19 @@ export function parseJsonField(value: unknown): unknown {
   } catch {
     return null;
   }
+}
+
+/**
+ * 供应商是否显式配置了 TokenHub 语音端点 `tencent.endpoints["audio.speech"]`。
+ *
+ * 网关只从显式模板解析语音端点、不做路径猜测，所以只配 `tencent.base` 也算没配。
+ */
+export function hasTencentSpeechEndpoint(endpoints: unknown): boolean {
+  const parsed = parseJsonField(endpoints);
+  const tencent = (parsed as Record<string, unknown> | null)?.tencent;
+  const templates = (tencent as { endpoints?: unknown } | null | undefined)?.endpoints;
+  const speech = (templates as Record<string, unknown> | null | undefined)?.['audio.speech'];
+  return typeof speech === 'string' && speech.trim() !== '';
 }
 
 export async function listProviders(

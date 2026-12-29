@@ -3,6 +3,15 @@
  *
  * 这里用假 client 直接断言「哪些用户被 PATCH、写了什么」，不碰网络；
  * 重点是四个不能退化的性质：不覆盖、幂等计数、单条失败不中断、刷新额度时不清零已消费金额。
+ *
+ * 图片 / 语音两维（组 11.3）新增的硬约束：
+ * - 合并写入：保留管理员调过的 `rpm` / `tpm` / `maxConcurrency`，只补两个新维度；
+ * - **未配置 `maxConcurrency` 的存量用户不被自动回填**（现状「不限」，写入默认值等于静默收紧），
+ *   只有显式 `applyToUnlimited`（设置页二次确认）才写；
+ * - 已有 `maxConcurrency` 且新维度未设 → 两维初值取 `maxConcurrency`（并发强度不下降）；
+ * - 有限并发 + 同步等待全量完成后返回准确五项计数；
+ * - 网关整单 `400`（未知维度）计入 `failed`、原值不被覆盖、原因可区分；
+ * - key 侧不回填（门户无 key 限流读写通道）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetConfigCache } from '@/lib/config';
@@ -15,8 +24,10 @@ import { storedConfig } from '../../helpers/config';
 import {
   DefaultQuotaMissingError,
   applyUserDefaultsToUsers,
+  countUnlimitedConcurrencyUsers,
+  unlimitedApplyConfirmText,
 } from '@/lib/gateway/user-defaults';
-import type { GatewayClient } from '@/lib/gateway/client';
+import { GatewayError, type GatewayClient } from '@/lib/gateway/client';
 import type { GatewayUser } from '@/lib/gateway/types';
 
 const BASE_ENV = {
@@ -30,8 +41,8 @@ const BASE_ENV = {
 const original = { ...process.env };
 
 /**
- * 空默认值的护栏仍要覆盖：额度和限流在正常配置下恒有值（20 / 50 / 1000000）。
- * 这里在该用例里把两者都打桩成「未配置」，验证拒绝执行逻辑本身不退化。
+ * 空默认值的护栏仍要覆盖：额度和限流在正常配置下恒有值（20 / 50 / 1000000 / 2 / 2）。
+ * 这里在该用例里把四维与额度都打桩成「未配置」，验证拒绝执行逻辑本身不退化。
  */
 const missingDefaults = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/lib/config/quota', async (importOriginal) => {
@@ -40,7 +51,7 @@ vi.mock('@/lib/config/quota', async (importOriginal) => {
     ...actual,
     readDefaultRateLimit: (config?: Parameters<typeof actual.readDefaultRateLimit>[0]) =>
       missingDefaults.enabled
-        ? { rpm: null, tpm: null }
+        ? { rpm: null, tpm: null, imageConcurrency: null, audioConcurrency: null }
         : actual.readDefaultRateLimit(config),
     readDefaultBudget: (config?: Parameters<typeof actual.readDefaultBudget>[0]) =>
       missingDefaults.enabled
@@ -55,7 +66,12 @@ beforeEach(async () => {
   resetOverlayForTests();
   // 开户默认限流只存数据库：用 overlay 注入「设置页已配置」的效果
   setOverlayLoader(async () =>
-    storedConfig({ defaultRateLimitRpm: 60, defaultRateLimitTpm: 200000 })
+    storedConfig({
+      defaultRateLimitRpm: 60,
+      defaultRateLimitTpm: 200000,
+      defaultRateLimitImageConcurrency: 2,
+      defaultRateLimitAudioConcurrency: 2,
+    })
   );
   await ensureConfigOverlayLoaded();
 });
@@ -87,16 +103,42 @@ function user(id: string, rateLimit: unknown, budgetMax: number | null = 100): G
   };
 }
 
-function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
+type FakeClientOptions = {
+  /** 普通失败（网络抖动等） */
+  failOn?: string[];
+  /** 网关整单 400（不支持的维度） */
+  reject400On?: string[];
+  /** 每次 PATCH 的耗时，用来观测并发在途数 */
+  delayMs?: number;
+};
+
+function fakeClient(rows: GatewayUser[], options: FakeClientOptions | string[] = []) {
+  const opts: FakeClientOptions = Array.isArray(options) ? { failOn: options } : options;
   const patches: { path: string; body: unknown }[] = [];
   const listQueries: unknown[] = [];
+  const keyCalls: string[] = [];
+  let inFlight = 0;
+  let peakInFlight = 0;
+
   const client = {
     async admin(path: string, request?: { method?: string; body?: unknown; query?: unknown }) {
+      if (path.includes('/keys')) keyCalls.push(path);
       if (request?.method === 'PATCH') {
         const id = decodeURIComponent(path.split('/').pop() ?? '');
-        if (failOn.includes(id)) throw new Error(`patch failed: ${id}`);
-        patches.push({ path, body: request.body });
-        return { success: true };
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        try {
+          if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
+          // 400 发生在写入之前：网关侧原值不被覆盖，门户这一侧也不记成功
+          if (opts.reject400On?.includes(id)) {
+            throw new GatewayError('rate_limit.imageConcurrency is not supported', 400, 'invalid_rate_limit');
+          }
+          if (opts.failOn?.includes(id)) throw new Error(`patch failed: ${id}`);
+          patches.push({ path, body: request.body });
+          return { success: true };
+        } finally {
+          inFlight -= 1;
+        }
       }
       listQueries.push(request?.query);
       const page = (request?.query as { page: number }).page;
@@ -106,7 +148,11 @@ function fakeClient(rows: GatewayUser[], failOn: string[] = []) {
       throw new Error('not used');
     },
   } as unknown as GatewayClient;
-  return { client, patches, listQueries };
+  return { client, patches, listQueries, keyCalls, peakInFlight: () => peakInFlight };
+}
+
+function rateLimitOf(patch: { body: unknown }): Record<string, unknown> | undefined {
+  return (patch.body as { rate_limit?: Record<string, unknown> }).rate_limit;
 }
 
 describe('applyUserDefaultsToUsers', () => {
@@ -116,7 +162,8 @@ describe('applyUserDefaultsToUsers', () => {
     const result = await applyUserDefaultsToUsers({ overwrite: true }, client);
     expect(result.updated).toBe(10001);
     expect(listQueries).toHaveLength(101);
-    expect(patches.at(-1)?.path).toBe('/api/admin/users/10000');
+    expect(patches).toHaveLength(10001);
+    expect(patches.map((patch) => patch.path)).toContain('/api/admin/users/10000');
   });
 
   it('扫描所有用户，不按 external_system 过滤', async () => {
@@ -136,7 +183,7 @@ describe('applyUserDefaultsToUsers', () => {
     const { client, patches } = fakeClient([user('a', null), user('b', { rpm: 5 })]);
     const result = await applyUserDefaultsToUsers({}, client);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       scanned: 2,
       updated: 1,
       overwritten: 0,
@@ -155,7 +202,7 @@ describe('applyUserDefaultsToUsers', () => {
     const { client, patches } = fakeClient([user('a', null), user('b', { rpm: 5 })]);
     const result = await applyUserDefaultsToUsers({ overwrite: true }, client);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       scanned: 2,
       updated: 2,
       overwritten: 2,
@@ -221,5 +268,182 @@ describe('applyUserDefaultsToUsers', () => {
 
     await applyUserDefaultsToUsers({}, client);
     expect(patches[0].body).toMatchObject({ rate_limit: { rpm: 0 } });
+  });
+});
+
+describe('存量回填：图片 / 语音两维的合并写入', () => {
+  it('保留已有的 rpm / tpm / maxConcurrency，只补两个新维度', async () => {
+    const { client, patches } = fakeClient([
+      user('a', { rpm: 10, tpm: 5000, maxConcurrency: 6 }),
+    ]);
+
+    await applyUserDefaultsToUsers({}, client);
+
+    expect(rateLimitOf(patches[0])).toEqual({
+      rpm: 10,
+      tpm: 5000,
+      maxConcurrency: 6,
+      imageConcurrency: 6,
+      audioConcurrency: 6,
+    });
+  });
+
+  it('rate_limit 为 null 时写默认 rpm / tpm（两维受 maxConcurrency 门控，不写）', async () => {
+    const { client, patches } = fakeClient([user('a', null)]);
+
+    await applyUserDefaultsToUsers({}, client);
+
+    expect(rateLimitOf(patches[0])).toEqual({ rpm: 60, tpm: 200000 });
+  });
+
+  it('已显式配置过新维度的用户不被覆盖，0 照搬', async () => {
+    const { client, patches } = fakeClient([
+      user('a', { rpm: 10, maxConcurrency: 6, imageConcurrency: 0, audioConcurrency: 3 }),
+    ]);
+
+    await applyUserDefaultsToUsers({}, client);
+
+    // 两维都已显式配置 → 整条 rate_limit 不需要写
+    expect(patches).toHaveLength(0);
+  });
+
+  it('只缺一维时只补那一维，另一维保持管理员设过的值', async () => {
+    const { client, patches } = fakeClient([
+      user('a', { rpm: 10, maxConcurrency: 6, imageConcurrency: 1 }),
+    ]);
+
+    await applyUserDefaultsToUsers({}, client);
+
+    expect(rateLimitOf(patches[0])).toEqual({
+      rpm: 10,
+      maxConcurrency: 6,
+      imageConcurrency: 1,
+      audioConcurrency: 6,
+    });
+  });
+
+  it('overwrite=true 才整体刷新 rpm / tpm，且不丢掉 maxConcurrency 与已设的两维', async () => {
+    const { client, patches } = fakeClient([
+      user('a', { rpm: 10, tpm: 5000, maxConcurrency: 6, imageConcurrency: 1 }),
+    ]);
+
+    await applyUserDefaultsToUsers({ overwrite: true }, client);
+
+    expect(rateLimitOf(patches[0])).toEqual({
+      rpm: 60,
+      tpm: 200000,
+      maxConcurrency: 6,
+      imageConcurrency: 1,
+      audioConcurrency: 6,
+    });
+  });
+});
+
+describe('未配置 maxConcurrency 的存量用户：不被自动回填', () => {
+  it('自动回填不写两个新维度，图片 / 语音保持「不限」，并计入 unlimited', async () => {
+    const { client, patches } = fakeClient([
+      user('a', { rpm: 50, tpm: 1000000 }),
+      user('b', { rpm: 50, tpm: 1000000 }),
+    ]);
+
+    const result = await applyUserDefaultsToUsers({}, client);
+
+    expect(result.unlimited).toBe(2);
+    expect(patches).toHaveLength(0);
+    expect(result.skipped).toBe(2);
+  });
+
+  it('显式 applyToUnlimited 才把默认并发写给这些用户（确认文案写明「将从不限变为 N」）', async () => {
+    const { client, patches } = fakeClient([user('a', { rpm: 50, tpm: 1000000 })]);
+
+    const result = await applyUserDefaultsToUsers({ applyToUnlimited: true }, client);
+
+    expect(result.unlimited).toBe(1);
+    expect(rateLimitOf(patches[0])).toEqual({
+      rpm: 50,
+      tpm: 1000000,
+      imageConcurrency: 2,
+      audioConcurrency: 2,
+    });
+  });
+
+  it('applyToUnlimited 不会收紧已配 maxConcurrency 的用户（仍按 maxConcurrency 继承）', async () => {
+    const { client, patches } = fakeClient([user('a', { rpm: 50, maxConcurrency: 8 })]);
+
+    await applyUserDefaultsToUsers({ applyToUnlimited: true }, client);
+
+    expect(rateLimitOf(patches[0])).toEqual({
+      rpm: 50,
+      maxConcurrency: 8,
+      imageConcurrency: 8,
+      audioConcurrency: 8,
+    });
+  });
+
+  it('设置页能拿到「N 个用户当前为不限」的计数', async () => {
+    const { client } = fakeClient([
+      user('a', { rpm: 50, tpm: 1000000 }),
+      user('b', { rpm: 50, maxConcurrency: 4 }),
+      user('c', { rpm: 50, imageConcurrency: 2 }),
+      user('d', null),
+    ]);
+
+    await expect(countUnlimitedConcurrencyUsers(client)).resolves.toEqual({
+      scanned: 4,
+      unlimited: 2,
+    });
+  });
+
+  it('二次确认文案写明「将从不限变为 N」', () => {
+    const text = unlimitedApplyConfirmText({
+      unlimited: 107,
+      imageConcurrency: 2,
+      audioConcurrency: 3,
+    });
+
+    expect(text).toContain('107');
+    expect(text).toContain('将从不限变为 2');
+    expect(text).toContain('将从不限变为 3');
+  });
+});
+
+describe('回填的并发与计数', () => {
+  it('以有限并发（5–10 路）执行，并同步等待全量完成后返回准确计数', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => user(String(i), { rpm: 50, maxConcurrency: 4 }));
+    const { client, patches, peakInFlight } = fakeClient(rows, { delayMs: 5 });
+
+    const result = await applyUserDefaultsToUsers({}, client);
+
+    // 同步等待：函数返回时全部 PATCH 已完成
+    expect(patches).toHaveLength(40);
+    expect(result).toMatchObject({ scanned: 40, updated: 40, failed: 0, skipped: 0 });
+    expect(peakInFlight()).toBeGreaterThan(1);
+    expect(peakInFlight()).toBeLessThanOrEqual(10);
+  });
+
+  it('网关整单 400 计入 failed、原值不被覆盖、原因可区分，其余用户继续', async () => {
+    const { client, patches } = fakeClient(
+      [user('a', { rpm: 50, maxConcurrency: 4 }), user('b', { rpm: 50, maxConcurrency: 4 })],
+      { reject400On: ['a'] }
+    );
+
+    const result = await applyUserDefaultsToUsers({}, client);
+
+    expect(result.failed).toBe(1);
+    expect(result.updated).toBe(1);
+    expect(result.gatewayRejected).toBe(1);
+    expect(result.failureReasons.join(' ')).toContain('is not supported');
+    // 被 400 拒绝的用户没有成功写入记录（网关侧校验在写入之前，原值保持）
+    expect(patches.map((patch) => patch.path)).toEqual(['/api/admin/users/b']);
+  });
+});
+
+describe('key 侧不回填（R2-7）', () => {
+  it('回填只 PATCH 用户，不触碰 api_keys', async () => {
+    const { client, keyCalls } = fakeClient([user('a', { rpm: 50, maxConcurrency: 4 })]);
+
+    await applyUserDefaultsToUsers({}, client);
+
+    expect(keyCalls).toEqual([]);
   });
 });

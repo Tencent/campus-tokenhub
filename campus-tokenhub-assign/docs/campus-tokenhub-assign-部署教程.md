@@ -652,7 +652,7 @@ docker compose exec -T postgres psql -U octafuse -d octafuse -c \
 
 ### 1.8 进入 `/setup` 初始化向导（录 Key、建模型）
 
-首次部署还没有负责人时，**第一个登录的账号会被直接带到 `/setup`** 并成为初始化负责人（记在网关 `ONBOARDING_OWNER`）。之后这个入口只对管理员展示。
+首次部署还没有负责人时，**第一个登录的账号会被直接带到 `/setup`** 并成为初始化负责人（记在网关 `ONBOARDING_OWNER`）。之后这个入口只对管理员展示，**任何管理员都可以执行初始化或重跑**，负责人记录不再限制谁能操作。
 
 向导流程：
 
@@ -1400,7 +1400,6 @@ codebuddy -p "跑 npm run typecheck 和 npm test，把失败项按文件归类�
 | `/api/portal/calls/[id]/content`                     | GET             | 单条调用的请求 / 响应正文        |
 | `/api/portal/branding/logo`                          | POST            | 品牌 Logo 上传            |
 | `/api/portal/provision`                              | POST            | 网关开户                  |
-| `/api/portal/workbuddy/script`                       | GET             | 生成 WorkBuddy 接入脚本     |
 | `/api/setup/status` / `setup/probe` / `setup/apply`  | GET/POST        | 初始化向导                 |
 
 ### 4.3 数据表

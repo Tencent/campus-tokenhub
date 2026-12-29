@@ -4,6 +4,7 @@ import {
   ensureConfigOverlayLoaded,
   resetOverlayForTests,
   setOverlayLoader,
+  setOverlayStoredForTests,
 } from '@/lib/config/overlay';
 import { storedConfig } from '../helpers/config';
 import { GatewayError } from '@/lib/gateway/client';
@@ -229,6 +230,61 @@ describe('存量占位邮箱补姓名', () => {
     );
 
     expect(client.calls.some((call) => call.request?.method === 'PATCH')).toBe(false);
+  });
+});
+
+describe('开户写入的 rate_limit', () => {
+  it('默认带上图片 / 语音两维并发（未配置时回落 2）', async () => {
+    const client = fakeClient(() => wrap({ id: 'gw-1' }));
+
+    await provisionUser(identity, client);
+
+    expect((client.calls[0].request?.body as { rate_limit?: unknown }).rate_limit).toEqual({
+      rpm: 50,
+      tpm: 2_000_000,
+      imageConcurrency: 2,
+      audioConcurrency: 2,
+    });
+  });
+
+  it('设置页配置的两维并发原样写入网关', async () => {
+    setOverlayStoredForTests(
+      storedConfig({
+        defaultBudgetMax: 30,
+        defaultBudgetPeriod: 'monthly',
+        defaultRateLimitImageConcurrency: 5,
+        defaultRateLimitAudioConcurrency: 1,
+      })
+    );
+    const client = fakeClient(() => wrap({ id: 'gw-1' }));
+
+    await provisionUser(identity, client);
+
+    expect((client.calls[0].request?.body as { rate_limit?: unknown }).rate_limit).toEqual({
+      rpm: 50,
+      tpm: 2_000_000,
+      imageConcurrency: 5,
+      audioConcurrency: 1,
+    });
+  });
+
+  it('两维并发配成 0 时如实写入（拒绝该类全部请求），不被吞成未配置', async () => {
+    setOverlayStoredForTests(
+      storedConfig({
+        defaultRateLimitImageConcurrency: 0,
+        defaultRateLimitAudioConcurrency: 0,
+      })
+    );
+    const client = fakeClient(() => wrap({ id: 'gw-1' }));
+
+    await provisionUser(identity, client);
+
+    expect((client.calls[0].request?.body as { rate_limit?: unknown }).rate_limit).toEqual({
+      rpm: 50,
+      tpm: 2_000_000,
+      imageConcurrency: 0,
+      audioConcurrency: 0,
+    });
   });
 });
 

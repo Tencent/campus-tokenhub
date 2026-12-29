@@ -33,6 +33,9 @@ export type PricingProfile = {
   schedule?: ScheduleWindow[] | null;
   image?: { default?: number | null } | null;
   image_billing_mode?: string | null;
+  /** 语音合成按字符计价：`audio_billing_mode: 'per_character'` + 单价（元/字符） */
+  audio?: { price_per_character?: number | null } | null;
+  audio_billing_mode?: string | null;
 };
 
 export type ResolvedPrice = {
@@ -47,6 +50,8 @@ export type ResolvedPrice = {
   cacheReadPrice: number | null;
   /** 图片按张计价时的单价 */
   imagePrice: number | null;
+  /** 语音合成按字符计价时的单价（元/字符） */
+  characterPrice: number | null;
 };
 
 function toMinutes(value: string): number {
@@ -147,6 +152,7 @@ export function resolveCurrentPrice(
     outputPrice: scale(tier.output_price, factor),
     cacheReadPrice: scale(tier.cache_read_price, factor),
     imagePrice: scale(profile?.image?.default ?? null, factor),
+    characterPrice: scale(profile?.audio?.price_per_character ?? null, factor),
   };
 }
 

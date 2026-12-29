@@ -142,7 +142,16 @@ function AccountCard({
   const exhausted = max !== null && spent >= max;
   const nearly = !exhausted && usedPercent >= 90;
   const bar = exhausted ? 'bg-danger' : nearly ? 'bg-brand-yellow' : 'bg-brand-orange';
-  const wallet = user.wallet_balance ?? Math.max(0, (user.wallet_granted ?? 0) - (user.wallet_spent ?? 0));
+  /**
+   * 钱包余额按 0 兜底展示，不把负数摆给用户。
+   *
+   * 网关侧 `wallet_balance = wallet_granted - wallet_spent` 是派生值，历史超支或管理端
+   * 直接改 `wallet_granted` 都可能让它为负；扣费侧已按余额钳制，这里只兜存量数据，
+   * 差额改用「已超额」文案说明。
+   */
+  const walletRaw = user.wallet_balance ?? (user.wallet_granted ?? 0) - (user.wallet_spent ?? 0);
+  const wallet = Math.max(0, walletRaw);
+  const walletOverage = walletRaw < 0 ? -walletRaw : 0;
   const grantItems = grants ?? [];
   const sumGrantRemaining = (items: GatewayModelGrant[]): number =>
     items.reduce((sum, grant) => sum + Math.max(0, (grant.granted ?? 0) - (grant.spent ?? 0)), 0);
@@ -195,21 +204,27 @@ function AccountCard({
         <MetricCell
           label="永久额度（加油包）"
           title={
-            permanentGrantRemaining > 0
-              ? `永久额度（加油包 · 不限使用时间）：其中 ${formatPointsFromYuan(permanentGrantRemaining)} 算力值来自活动赠送${permanentGrantModels.length > 0 ? `，仅限 ${permanentGrantModels.join('、')}` : ''}`
-              : '永久额度（加油包 · 不限使用时间）'
+            walletOverage > 0
+              ? `永久额度（加油包 · 不限使用时间）：历史超额 ${formatPointsFromYuan(walletOverage)} 算力值，余额按 0 展示`
+              : permanentGrantRemaining > 0
+                ? `永久额度（加油包 · 不限使用时间）：其中 ${formatPointsFromYuan(permanentGrantRemaining)} 算力值来自活动赠送${permanentGrantModels.length > 0 ? `，仅限 ${permanentGrantModels.join('、')}` : ''}`
+                : '永久额度（加油包 · 不限使用时间）'
           }
           value={formatPointsFromYuan(permanentWallet)}
           suffix="算力值"
           meta={
-            permanentGrantRemaining > 0 && permanentGrantModels.length > 0
-              ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.slice(0, 2).join('、')}${permanentGrantModels.length > 2 ? ` 等 ${permanentGrantModels.length} 个模型` : ''}`
-              : '不限使用时间'
+            walletOverage > 0
+              ? `已超额 ${formatPointsFromYuan(walletOverage)} 算力值`
+              : permanentGrantRemaining > 0 && permanentGrantModels.length > 0
+                ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.slice(0, 2).join('、')}${permanentGrantModels.length > 2 ? ` 等 ${permanentGrantModels.length} 个模型` : ''}`
+                : '不限使用时间'
           }
           metaTitle={
-            permanentGrantRemaining > 0 && permanentGrantModels.length > 0
-              ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.join('、')}`
-              : null
+            walletOverage > 0
+              ? `历史超额 ${formatPointsFromYuan(walletOverage)} 算力值，余额按 0 展示`
+              : permanentGrantRemaining > 0 && permanentGrantModels.length > 0
+                ? `不限使用时间 · 赠额仅限 ${permanentGrantModels.join('、')}`
+                : null
           }
         />
         {dailyGrantRemaining > 0 && (

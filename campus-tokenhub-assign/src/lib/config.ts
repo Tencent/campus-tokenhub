@@ -49,6 +49,15 @@ export type MemberAccountConfig = {
 const DEFAULT_LOGIN_TITLE = '登录 MaaS工作台';
 const DEFAULT_BRAND_COLOR = '#2557D6';
 
+/**
+ * 图片 / 语音默认并发：库列 NULL（未配置）时回落到这里。
+ *
+ * 选 2 是网关侧的默认值（`audioConcurrency: 2` / `imageConcurrency` 同口径）：
+ * 既能挡住「一窝蜂打上游」，又不会让单路交互卡顿。`0` 是有效值（拒绝该类全部请求），
+ * 只有 NULL 才算未配置。
+ */
+export const DEFAULT_MEDIA_CONCURRENCY = 2;
+
 /** 只为注入方便：测试里传字面量对象，不要求补齐 ProcessEnv 的 NODE_ENV */
 export type EnvSource = Record<string, string | undefined>;
 
@@ -155,6 +164,14 @@ export type AppConfig = {
     /** 开户默认限流；null = 不限（不建窗口，也不发 rate_limit） */
     rateLimitRpm: number | null;
     rateLimitTpm: number | null;
+    /**
+     * 开户默认图片 / 语音并发（写入网关 `users.rate_limit.imageConcurrency` / `audioConcurrency`）。
+     *
+     * 库里 NULL = 未配置，这里已经回落成默认 2，所以对外恒为数字；
+     * `0` 是有效值（拒绝该类全部请求），不能当成未配置。
+     */
+    rateLimitImageConcurrency: number;
+    rateLimitAudioConcurrency: number;
   };
   auth: {
     /**
@@ -495,6 +512,9 @@ export function loadConfig(env: EnvSource = process.env): AppConfig {
       // 开户默认限流：base 用 rpm 50 / tpm 2000000 兜底，overlay 加载后覆盖。
       rateLimitRpm: 50,
       rateLimitTpm: 2_000_000,
+      // 图片 / 语音并发：库里 NULL = 未配置，base 直接给默认 2，overlay 只在非 NULL 时覆盖
+      rateLimitImageConcurrency: DEFAULT_MEDIA_CONCURRENCY,
+      rateLimitAudioConcurrency: DEFAULT_MEDIA_CONCURRENCY,
     },
     auth,
     portal: {

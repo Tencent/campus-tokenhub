@@ -36,7 +36,11 @@ export const MODEL_CATEGORY_META: Record<ModelCategoryKey, ModelCategoryMeta> = 
   chat: { label: '对话模型', short: '对话', hint: '文本与多模态对话模型，输入可包含图片、视频或文件。' },
   image: { label: '图像生成', short: '图像', hint: '输出图片；需要先在上游开通「在线推理-后付费」。' },
   embedding: { label: '向量', short: '向量', hint: '文本向量化，用于检索与知识库。' },
-  audio: { label: '语音', short: '语音', hint: '语音识别或语音合成；网关暂不导入，仅展示参数与价格。' },
+  audio: {
+    label: '语音',
+    short: '语音',
+    hint: '语音识别暂不导入；语音合成可导入（需在上游开通后付费）。',
+  },
   video: { label: '视频生成', short: '视频', hint: '文生视频、图生视频；网关暂不导入，仅展示参数与价格。' },
   music: { label: '音乐生成', short: '音乐', hint: '歌曲与配乐生成；网关暂不导入，仅展示参数与价格。' },
   '3d': { label: '3D 生成', short: '3D', hint: '3D 模型与场景生成；网关暂不导入，仅展示参数与价格。' },

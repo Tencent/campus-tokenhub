@@ -217,6 +217,8 @@ export type ModelPrice = {
   outputPerMillion: number | null;
   cacheReadPerMillion: number | null;
   imagePrice: number | null;
+  /** 语音合成按字符计价时的单价（元/字符），展示层自行换算成每万字符 */
+  characterPrice: number | null;
   providerFactor: ProviderFactor | null;
 };
 
@@ -258,6 +260,7 @@ export function resolveModelPrice(model: CatalogModel, at: Date = new Date()): M
     outputPerMillion: scale(current.outputPrice, providerFactor),
     cacheReadPerMillion: scale(current.cacheReadPrice, providerFactor),
     imagePrice: scale(current.imagePrice, providerFactor),
+    characterPrice: scale(current.characterPrice, providerFactor),
     providerFactor: provider,
   };
 }

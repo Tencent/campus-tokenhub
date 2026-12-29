@@ -4,7 +4,12 @@ import { audit, clientIp } from '@/lib/audit';
 import { requireSetupAccess } from '@/lib/onboarding/access';
 import { applyOnboarding } from '@/lib/onboarding/apply';
 import { getProvider, parseProviderKey } from '@/lib/onboarding/providers';
-import { normalizeApiKey, normalizeExtraModels, normalizeModelIds } from '@/lib/onboarding/validate';
+import {
+  assertTtsEndpointsConfigured,
+  normalizeApiKey,
+  normalizeExtraModels,
+  normalizeModelIds,
+} from '@/lib/onboarding/validate';
 
 /**
  * 执行初始化（或只预览计划）。
@@ -34,6 +39,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const dryRun = body.dryRun === true;
     const extraModels = normalizeExtraModels(body.extraModels, provider.preset);
+    // 导入前校验 TokenHub 语音端点（R2-13）：缺 tencent.endpoints["audio.speech"] 时直接阻断，
+    // 不让导入成功后再由每次调用在网关侧抛运行期配置错误
+    await assertTtsEndpointsConfigured(extraModels, provider.preset.provider.id);
     const modelIds = normalizeModelIds(
       body.modelIds,
       new Set(extraModels.map((model) => model.id)),

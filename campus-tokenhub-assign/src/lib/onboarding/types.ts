@@ -32,6 +32,9 @@ export type OnboardingPricingProfile = {
   schedule?: { start: string; end: string; factor: number; days?: number[]; label?: string | null }[] | null;
   image_billing_mode?: string | null;
   image?: { default?: number | null } | null;
+  /** 语音按字符计费（网关 `pricing-profile.ts` 的 `per_character`，须显式声明计费模式） */
+  audio_billing_mode?: string | null;
+  audio?: { price_per_character?: number | null; minimum_characters?: number | null } | null;
 };
 
 export type OnboardingPriceOverride = {
@@ -90,6 +93,14 @@ export type OnboardingPresetModel = {
     protocols?: OnboardingModelProtocol[];
     /** 显式转换适配器（如 volcengine-image）；缺省为 passthrough */
     adapter?: string;
+    /**
+     * 对外请求面（网关 `request_protocol` / `request_operation`）。
+     *
+     * 转换适配器要求请求面与映射声明逐字一致；缺省时网关回落到 `upstreamProtocol`，
+     * 对 `tencent-tts-*`（声明 `openai.audio.speech` → `tencent.audio.speech`）会被判不兼容。
+     */
+    requestProtocol?: string;
+    requestOperation?: string;
     upstreamProtocol: string;
     upstreamOperation: string;
     priceOverride: OnboardingPriceOverride;
@@ -257,6 +268,8 @@ export type OnboardingState = {
   routeCount: number;
   /** 网关里是否已经有任何 provider（判断是不是全新实例） */
   gatewaySeeded: boolean;
+  /** 目标供应商是否已显式配置 `tencent.endpoints["audio.speech"]`（TTS 导入前置条件，R2-13） */
+  ttsEndpointConfigured: boolean;
 };
 
 export type ProbeResult = {

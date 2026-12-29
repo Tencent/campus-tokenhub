@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { requireCurrentSession } from '@/lib/auth/current';
+import { getConfig } from '@/lib/config';
 import { canAccessSetup, getSetupAccess } from '@/lib/onboarding/access';
 import {
   DEFAULT_PROVIDER_KEY,
@@ -10,10 +11,8 @@ import {
 } from '@/lib/onboarding/providers';
 import { getProviderStates } from '@/lib/onboarding/state';
 import { isSharedModel } from '@/lib/onboarding/shared-routing';
-import { findUsersByExternalIds } from '@/lib/gateway/users';
-import { nameFromGatewayEmail } from '@/lib/admin/candidates';
 import { resolveCurrentPrice } from '@/lib/pricing/schedule';
-import { formatPointsUnitPrice } from '@/lib/portal/points';
+import { formatYuanUnitPrice } from '@/lib/portal/points';
 import { resolveModelCategory } from '@/lib/onboarding/model-category';
 import { SetupClient, type SetupModelOption } from '@/components/setup/SetupClient';
 import type { OnboardingPreset } from '@/lib/onboarding/types';
@@ -30,9 +29,9 @@ function buildOptions(preset: OnboardingPreset, featuredIds: string[], at: Date)
       vendor: model.vendor,
       contextWindow: model.contextWindow,
       maxTokens: model.maxTokens,
-      inputPrice: formatPointsUnitPrice(price.inputPrice, 'M'),
-      outputPrice: formatPointsUnitPrice(price.outputPrice, 'M'),
-      imagePrice: price.imagePrice === null ? null : formatPointsUnitPrice(price.imagePrice, '张'),
+      inputPrice: formatYuanUnitPrice(price.inputPrice, '百万 tokens'),
+      outputPrice: formatYuanUnitPrice(price.outputPrice, '百万 tokens'),
+      imagePrice: price.imagePrice === null ? null : formatYuanUnitPrice(price.imagePrice, '张'),
       recommended: model.recommended,
       featured: featuredIds.includes(model.id),
       needsPostpaid: model.needsPostpaid,
@@ -61,19 +60,6 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-/** 初始化负责人展示名：优先网关里的姓名，其次历史占位邮箱解析，都取不到才退回 sub。 */
-async function resolveOwnerDisplayName(owner: string | null): Promise<string> {
-  if (!owner) return '未知账号';
-  try {
-    const [user] = await findUsersByExternalIds([owner]);
-    const name = (user?.name ?? '').trim() || nameFromGatewayEmail(user?.email);
-    if (name) return name;
-  } catch {
-    // 网关不可用时退回外部身份标识，不因补姓名失败把页面带崩
-  }
-  return owner;
-}
-
 export default async function SetupPage({
   searchParams,
 }: {
@@ -84,7 +70,7 @@ export default async function SetupPage({
   const rawProvider = Array.isArray(params.provider) ? params.provider[0] : params.provider;
   const providerKey: ProviderKey = parseProviderKey(rawProvider) ?? DEFAULT_PROVIDER_KEY;
 
-  // 先判权限再读状态：非管理员不能在这里认领 owner
+  // 入口只对管理员（及首次部署尚无管理员时的首个登录者）开放；页面本身不再认领 owner
   if (!(await canAccessSetup(session))) {
     return (
       <Notice title="初始化仅对管理员开放">
@@ -93,24 +79,16 @@ export default async function SetupPage({
     );
   }
 
-  let access;
   let providerStates;
   try {
-    [access, providerStates] = await Promise.all([getSetupAccess(session), getProviderStates()]);
+    // 仍在这里触发 owner 认领（首次部署时首个登录者由此成为初始化负责人并写进管理员名单），
+    // 但 owner 不再决定能否初始化——任何管理员都能跑。
+    const [, states] = await Promise.all([getSetupAccess(session), getProviderStates()]);
+    providerStates = states;
   } catch {
     return (
       <Notice title="暂时读不到网关状态">
         <p>门户无法连接网关管理端，请确认容器已启动、`OCTAFUSE_ADMIN_*` 配置正确后刷新重试。</p>
-      </Notice>
-    );
-  }
-
-  if (!access.isOwner) {
-    const ownerDisplayName = await resolveOwnerDisplayName(access.owner);
-    return (
-      <Notice title="初始化已由其他账号接管">
-        <p>当前网关的初始化负责人是：{ownerDisplayName}。</p>
-        <p>请让该账号完成初始化，或清空网关里的 `ONBOARDING_OWNER` 配置后重新进入。</p>
       </Notice>
     );
   }
@@ -181,6 +159,8 @@ export default async function SetupPage({
           (provider.preset.provider.endpoints as { openai?: { base?: string } }).openai?.base ?? ''
         )}
         models={buildOptions(provider.preset, provider.featuredIds, new Date())}
+        ttsEndpointConfigured={state.ttsEndpointConfigured}
+        adminBaseUrl={getConfig().portal.adminPublicBaseUrl || null}
         defaultSelected={
           state.completed && state.enabledModelIds.length > 0
             ? // 重跑时默认勾上「已启用的 + 默认推荐但还没建的」，方便直接补选新上线的模型

@@ -14,13 +14,8 @@ import { GuideInfoSkeleton } from '@/components/portal/Skeleton';
 export const dynamic = 'force-dynamic';
 
 /**
- * 门户对外地址（含部署前缀），用于拼「方式一」命令里的脚本下载 URL。
- * 优先用配置里的 PUBLIC_BASE_URL；没配时按请求头兜底，避免命令里出现相对路径。
- *
- * 注意 `PUBLIC_BASE_URL` 通常只配到域名（当前双站部署就是 `http://host:8088`），而门户
- * 挂在 `basePath` 下。直接用它会拼出 `http://host:8088/api/portal/workbuddy/script`，
- * nginx 在根路径上没有这条路由 → 命令执行时报 404。所以这里统一取 origin 再补一次
- * `appPath('/')`（与 `portalUrl()` 同口径），保证前缀恰好出现一次。
+ * 门户对外地址（含部署前缀），用于拼 WorkBuddy 配置里的接口地址。
+ * 优先用配置里的 PUBLIC_BASE_URL；没配时按请求头兜底，避免出现相对路径。
  */
 async function resolvePortalBaseUrl(): Promise<string> {
   try {
