@@ -59,6 +59,13 @@ const LOG_PREFIX = '[Gateway Audio]';
 const TENLAI_MAX_TEXT_CHARACTERS = 100;
 /** Tenlai 上游仅支持 mp3 / pcm，其余显式拒绝（不做静默降级）。 */
 const TENLAI_OUTPUT_FORMATS: ReadonlySet<string> = new Set(['mp3', 'pcm']);
+/**
+ * Tenlai 官方默认音色编号（云晓芙 402000）。
+ * 官方 Tenlai 同步语音合成契约要求 `voice_setting.voice_id` 为音色编号（6 位数字），
+ * 不是 OpenAI 的音色名；OpenAI 客户端传默认名（如 alloy）时回退到该编号并记日志。
+ */
+const TENLAI_DEFAULT_VOICE_ID = '402000';
+const TENLAI_VOICE_ID = /^\d{6}$/;
 /** 音频 URL 拉取守卫：最大跟随 3 跳、每跳 5s、整链 15s。 */
 const AUDIO_URL_MAX_REDIRECT_HOPS = 3;
 const AUDIO_URL_FETCH_TIMEOUT_MS = 5000;
@@ -77,6 +84,14 @@ function finiteInteger(value: unknown): number | null {
 
 function voiceId(voice: NormalizedAudioSpeechRequest['voice']): string {
 	return typeof voice === 'string' ? voice : voice.id;
+}
+
+/** OpenAI `voice` → Tenlai 官方 `voice_setting.voice_id`（6 位音色编号，数字类型）；非法音色名回退默认并记日志。 */
+function tenlaiVoiceId(voice: NormalizedAudioSpeechRequest['voice']): number {
+	const id = voiceId(voice).trim();
+	if (TENLAI_VOICE_ID.test(id)) return Number(id);
+	if (id !== '') logLine(`tencent tenlai voice is not an official voice id, falling back to ${TENLAI_DEFAULT_VOICE_ID}`);
+	return Number(TENLAI_DEFAULT_VOICE_ID);
 }
 
 function logLine(message: string): void {
@@ -498,6 +513,16 @@ function readAudioUrl(payload: unknown): string | null {
 	return url && url.trim() !== '' ? url : null;
 }
 
+/** 腾讯云 TTS 业务错误以 HTTP 200 的 `Response.Error` 返回，须显式识别避免被误报为「无音频」。 */
+function readTencentResponseError(payload: unknown): { code: string; message: string } | null {
+	if (!isObject(payload) || !isObject(payload.Response) || !isObject(payload.Response.Error)) return null;
+	const error = payload.Response.Error;
+	return {
+		code: typeof error.Code === 'string' && error.Code.trim() ? error.Code.trim() : 'UpstreamError',
+		message: typeof error.Message === 'string' ? error.Message : 'upstream business error',
+	};
+}
+
 function binaryResult(
 	bytes: Uint8Array,
 	request: NormalizedAudioSpeechRequest,
@@ -664,10 +689,12 @@ export async function dispatchTencentMinimaxTts(
 }
 
 /**
- * TokenHub Tenlai 形态：非流式返回音频 URL，由网关拉取后以二进制返回。
+ * TokenHub Tenlai 形态：按腾讯云《Tenlai 同步语音合成》官方契约提交
+ * `voice_setting.voice_id`（6 位数字音色编号，默认 402000 云晓芙）、
+ * `audio_setting.sample_rate` 与 `output_format`，非流式返回 `data.audio_url`，
+ * 由网关拉取后以二进制返回。HTTP 200 中的 `Response.Error` 业务错误显式识别并透传。
  *
  * 上游硬限制在网关侧前置校验（超限即 400 且不打上游）：`text` ≤ 100 字、`output_format` 仅 `mp3` / `pcm`。
- * 请求体字段名与 `data.audio_url` 响应形态为暂定，以任务组 13 的实测为准。
  */
 export async function dispatchTencentTenlaiTts(
 	route: RouteResult,
@@ -706,11 +733,26 @@ export async function dispatchTencentTenlaiTts(
 		() => ({
 			model: route.providerModelName,
 			text: request.input,
-			voice_id: voiceId(request.voice),
-			speed: request.speed,
+			voice_setting: {
+				voice_id: tenlaiVoiceId(request.voice),
+				...(typeof request.speed === 'number' ? { speed: request.speed } : {}),
+			},
+			audio_setting: { sample_rate: 16000 },
 			output_format: request.responseFormat,
 		}),
 		async (payload, _response, upstreamRequestId) => {
+			const bizError = readTencentResponseError(payload);
+			if (bizError) {
+				logLine(`tencent tenlai business error code=${bizError.code}`);
+				return {
+					ok: false,
+					result: gatewayOriginatedResult(
+						bizError.code === 'InvalidParameterValue' ? 400 : 502,
+						`TokenHub Tenlai speech failed: ${redactTencentUpstreamErrorText(`${bizError.code} ${bizError.message}`)}`,
+						upstreamRequestId,
+					),
+				};
+			}
 			const audioUrl = readAudioUrl(payload);
 			if (!audioUrl) {
 				return {

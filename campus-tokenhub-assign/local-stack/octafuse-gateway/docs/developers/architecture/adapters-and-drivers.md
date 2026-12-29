@@ -89,7 +89,7 @@ DashScope 语音合成的上游 `input` 是对象，OpenAI 的 `input` 是文本
 | 适配器 ID | 上游模型 | 差异 |
 |-----------|----------|------|
 | `tencent-tts-minimax` | TokenHub 的 MiniMax 语音合成模型 | 不支持 `instructions` 与 `aac` 输出，速度范围与 OpenAI 不同 |
-| `tencent-tts-tenlai` | TokenHub 的 Tenlai 语音合成模型 | 只支持 `mp3` / `pcm`，不支持 `instructions`、OpenAI 速度范围与 `aac` / `flac` |
+| `tencent-tts-tenlai` | TokenHub 的 Tenlai 语音合成模型 | 只支持 `mp3` / `pcm`，不支持 `instructions`、OpenAI 速度范围与 `aac` / `flac`；`voice` 按[腾讯云 Tenlai 同步语音合成](https://cloud.tencent.com/document/api/267/140153)填 6 位数字音色编号（默认 `402000` 云晓芙，非编号的 OpenAI 音色名回退到默认） |
 
 共同点：
 

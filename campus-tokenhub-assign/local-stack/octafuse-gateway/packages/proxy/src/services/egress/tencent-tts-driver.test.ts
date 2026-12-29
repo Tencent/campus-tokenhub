@@ -240,9 +240,9 @@ describe('tencent MiniMax TTS endpoint resolution', () => {
 });
 
 /*
- * Tenlai 形态：非流式返回音频 URL，由网关拉取后以二进制返回。
- * 响应字段名（`data.audio_url`）与「URL 形态是否真实存在」为暂定，以任务组 13 的实测为准；
- * 实测不符时先回填 driver 与本测试。
+ * Tenlai 形态：按腾讯云《Tenlai 同步语音合成》官方契约提交 `voice_setting.voice_id`（数字音色编号）
+ * 与 `audio_setting.sample_rate`，非流式返回 `data.audio_url`，由网关拉取后以二进制返回；
+ * HTTP 200 中的 `Response.Error` 须显式识别并透传。
  * 「上游只被调用 1 次 / 熔断表无写入 / 不产生 `circuitEvents`」属调度层，MUST NOT 写在本文件。
  */
 const AUDIO_URL = 'https://cdn.example.com/tts/abc.mp3?sig=secret-signature';
@@ -375,11 +375,33 @@ describe('tencent Tenlai TTS request mapping', () => {
 		assert.equal(body.model, 'tenlai-tts');
 		assert.equal(body.text, '你好');
 		assert.equal(body.output_format, 'mp3');
+		assert.deepEqual(body.voice_setting, { voice_id: 402000, speed: 1 });
+		assert.deepEqual(body.audio_setting, { sample_rate: 16000 });
 		assert.equal(audioCalls.length, 1);
 		assert.equal(audioCalls[0]!.url, AUDIO_URL);
 		assert.equal(result.response.status, 200);
 		assert.equal(result.response.headers.get('content-type'), 'audio/mpeg');
 		assert.deepEqual(new Uint8Array(await result.response.arrayBuffer()), new Uint8Array([1, 2, 3]));
+	});
+
+	it('passes an official 6-digit Tenlai voice id as a number', async () => {
+		const { calls, result } = await dispatchTenlai(() => tenlaiPayload(AUDIO_URL), {
+			request: request({ voice: '402001' }),
+			audioFetch: () => audioBytes(new Uint8Array([1])),
+		});
+		const body = JSON.parse(String(calls[0]!.init?.body)) as Record<string, unknown>;
+		assert.deepEqual(body.voice_setting, { voice_id: 402001, speed: 1 });
+		assert.equal(result.response.status, 200);
+	});
+
+	it('falls back to the official default voice for OpenAI voice names', async () => {
+		const { calls, result } = await dispatchTenlai(() => tenlaiPayload(AUDIO_URL), {
+			request: request({ voice: 'alloy' }),
+			audioFetch: () => audioBytes(new Uint8Array([1])),
+		});
+		const body = JSON.parse(String(calls[0]!.init?.body)) as Record<string, unknown>;
+		assert.equal((body.voice_setting as Record<string, unknown>).voice_id, 402000);
+		assert.equal(result.response.status, 200);
 	});
 
 	it('rejects text longer than 100 characters without calling upstream', async () => {
@@ -602,6 +624,27 @@ describe('tencent Tenlai TTS usage and failures', () => {
 		const usage = await result.usagePromise;
 		assert.equal(usage.audio_characters, 5);
 		assert.equal(result.meta?.audioCharactersSource, 'upstream');
+	});
+
+	it('surfaces Tencent Response.Error from a 200 response instead of a misleading no-audio 502', async () => {
+		const { result, audioCalls } = await dispatchTenlai(
+			() => json({ Response: { Error: { Code: 'InvalidParameterValue', Message: "invalid value for field 'VoiceType'" }, RequestId: 'req-1' } }),
+			{ audioFetch: () => audioBytes(new Uint8Array([1])) },
+		);
+		assert.equal(audioCalls.length, 0);
+		assert.equal(result.response.status, 400);
+		assert.equal(result.meta?.gatewayOriginated, true);
+		assert.match(await result.response.text(), /InvalidParameterValue/);
+	});
+
+	it('returns 502 for non-parameter Tencent Response.Error from a 200 response', async () => {
+		const { result, audioCalls } = await dispatchTenlai(
+			() => json({ Response: { Error: { Code: 'InternalError', Message: 'upstream busy' } } }),
+			{ audioFetch: () => audioBytes(new Uint8Array([1])) },
+		);
+		assert.equal(audioCalls.length, 0);
+		assert.equal(result.response.status, 502);
+		assert.match(await result.response.text(), /InternalError/);
 	});
 
 	it('returns 502 without fetching when the 2xx response has no audio URL', async () => {
