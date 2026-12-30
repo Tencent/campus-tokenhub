@@ -146,6 +146,8 @@ describe('buildWorkBuddyPrompt', () => {
     expect(prompt).toContain('现有文件是 JSON 数组时');
     expect(prompt).toContain('现有文件是 JSON 对象时');
     expect(prompt).toContain('文件不存在时');
+    // 提示词保持精简
+    expect(prompt.length).toBeLessThan(900 + JSON.stringify(entry).length);
     expect(prompt).not.toContain('不要写成裸数组');
     expect(prompt).not.toContain('改为对象格式');
     // availableModels 与企业账号可用模型白名单同名，写进去会把企业模型全部过滤掉
@@ -190,7 +192,7 @@ describe('buildWorkBuddyPrompt', () => {
     const prompt = buildWorkBuddyPrompt([tricky]);
     expect(extractPromptPayload(prompt)).toEqual([tricky]);
     // 代码围栏没被内容提前闭合
-    expect(prompt).toContain('完成后请简要告诉我写入了哪些模型');
+    expect(prompt).toContain('完成后告诉我写入的 id 与名称');
   });
 
   it('多个模型会一次全部写进提示词', () => {

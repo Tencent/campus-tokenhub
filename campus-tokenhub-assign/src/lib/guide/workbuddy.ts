@@ -157,35 +157,16 @@ export function buildWorkBuddyPrompt(entries: WorkBuddyModelEntry[]): string {
   const endpoint = entries[0]?.url ?? '';
   const modelsJson = JSON.stringify(entries, null, 2);
   const endpointRule = endpoint
-    ? `已有模型中 url 为 ${endpoint} 但不在下面配置里的，是之前从学校门户导入、这次没有勾选的，请移除；`
+    ? `url 为 ${endpoint} 但不在下面的旧导入模型请移除；`
     : '';
 
-  return `请帮我更新本机 WorkBuddy 的自定义模型配置。
+  return `请把下面模型合并进本机 WorkBuddy 自定义模型配置：~/.workbuddy/models.json（Windows：%USERPROFILE%\\.workbuddy\\models.json）。
 
-目标文件：
-- macOS / Linux：~/.workbuddy/models.json
-- Windows：%USERPROFILE%\\.workbuddy\\models.json
-
-请按以下要求操作：
-1. 先读取目标文件。文件不存在就新建；如果文件存在但不是合法 JSON，立刻停止并告诉我原因，不要覆盖或删除原有内容。
-2. 如果文件已存在且有内容，先在同一目录备份为 models.json.bak-<当前时间戳>。
-3. 不要整体替换目标文件，必须在现有内容上合并，并保持文件原有的顶层结构：
-   - 现有文件是 JSON 数组时：保持数组格式，只把下面的模型合并进这个数组，写回时仍然是数组；
-   - 现有文件是 JSON 对象时：保留所有已有顶层字段原样不动，只把下面的模型合并进它已有的 models 数组；如果对象里没有 models 数组，请停止并告诉我，不要自行改结构或新增字段；
-   - 文件不存在时：新建为 JSON 数组，只包含下面的模型；
-   - 除合并模型本身外，不要新增、删除或改写任何顶层字段，也不要写入任何可用模型白名单 / 模型列表类字段。
-4. 合并规则：
-   - 下面配置里的模型按 id 覆盖已有同 id 项（同 id 只保留一条，位置可在原处，内容替换为下面的完整记录）；
-   - 下面没有的新 id 追加到数组末尾；
-   - ${endpointRule}
-   - 其它来源的模型（包括企业模型和其它客户端写入的模型）保持原样，不要删除或改写。
-5. 下面的 JSON 数组是本次要合并进去的模型完整配置（只合并、不覆盖整个文件）。请原样保留每个字段，包括 supportsReasoning、onlyReasoning、reasoning（defaultEffort / supportedEfforts / canDisableThinking）、maxInputTokens、maxOutputTokens，不要改动字段名或取值：
+先读取并备份为同目录 models.json.bak-<时间戳>；原文件非合法 JSON 就停止并说明，不要覆盖。不要整体替换目标文件，保持文件原有的顶层结构：现有文件是 JSON 数组时保持数组；现有文件是 JSON 对象时只合并进已有 models 数组（没有就停止）；文件不存在时新建为数组。按 id 覆盖已有同 id 项，新 id 追加；${endpointRule}其它模型（包括企业模型）不动；不要写入任何可用模型白名单或其它顶层字段，字段名与取值原样保留。
 
 \`\`\`json
 ${modelsJson}
 \`\`\`
 
-完成后请简要告诉我写入了哪些模型（id 与名称），并提醒我等待约 1 分钟让 WorkBuddy 自动加载；如果「设置 → 模型」里没出现，再完全退出 WorkBuddy 后重新打开。
-
-注意：配置中包含我的 API Key，请只在本地修改这个配置文件，不要发送到其它地方，也不要写进其它文件。`;
+完成后告诉我写入的 id 与名称，等约 1 分钟加载，没出现就重启 WorkBuddy。配置含我的 API Key：仅改本地此文件，勿外发或写入别处。`;
 }

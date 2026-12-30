@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_TOOL_LIST,
   CUSTOM_MODEL_OPTION,
+  buildToolSetupPrompt,
   buildToolSnippets,
   chatToolModels,
   resolveSelectedModelId,
+  type AiToolKey,
 } from '@/lib/guide/ai-tools';
 import type { GuideModel } from '@/lib/guide/workbuddy';
 
@@ -35,9 +37,10 @@ const MODELS: GuideModel[] = [
 ];
 
 describe('AI_TOOL_LIST', () => {
-  it('五个工具按展示顺序排列，WorkBuddy 在首位', () => {
+  it('六个工具按展示顺序排列，WorkBuddy 在首位、Zotero AI 管家紧随其后', () => {
     expect(AI_TOOL_LIST.map((tool) => tool.key)).toEqual([
       'workbuddy',
+      'zotero-ai-butler',
       'claude-code',
       'codex',
       'openclaw',
@@ -98,6 +101,37 @@ describe('resolveSelectedModelId', () => {
 describe('buildToolSnippets / workbuddy', () => {
   it('WorkBuddy 不生成片段（由 WorkBuddyCard 组件承载完整流程）', () => {
     expect(buildToolSnippets('workbuddy', BASE)).toEqual([]);
+  });
+});
+
+describe('buildToolSnippets / zotero-ai-butler', () => {
+  const snippets = buildToolSnippets('zotero-ai-butler', BASE);
+
+  it('给出插件「模型平台」三项填写值，API 地址是完整 chat/completions 端点', () => {
+    const code = snippets[0].code;
+    expect(code).toContain('快捷设置 → 模型平台');
+    expect(code).toContain('OpenAI 兼容 (Chat Completions)');
+    expect(code).toContain('API 地址：https://ai.school.edu.cn/tokenhub/v1/chat/completions');
+    expect(code).toContain('API 密钥：sk-test-123');
+    expect(code).toContain('模型名称：deepseek-v3');
+  });
+
+  it('Base URL 尾部斜杠不重复拼接，无 Key 时用占位符', () => {
+    const code = buildToolSnippets('zotero-ai-butler', {
+      ...BASE,
+      baseUrl: 'https://x/tokenhub///',
+      apiKey: null,
+    })[0].code;
+    expect(code).toContain('API 地址：https://x/tokenhub/v1/chat/completions');
+    expect(code).toContain('API 密钥：$PORTAL_KEY');
+  });
+
+  it('带面向老师的上手步骤与完整端点限制说明', () => {
+    const tool = AI_TOOL_LIST.find((item) => item.key === 'zotero-ai-butler')!;
+    expect(tool.usageSteps?.length).toBeGreaterThan(0);
+    expect(tool.limitation).toContain('/chat/completions');
+    expect(tool.limitation).toContain('文本提取');
+    expect(tool.configHint).toContain('无需重启客户端');
   });
 });
 
@@ -167,6 +201,52 @@ describe('buildToolSnippets / hermes', () => {
     expect(code).toContain('provider: custom');
     expect(code).toContain('base_url: https://ai.school.edu.cn/tokenhub/v1');
     expect(code).toContain('api_key: sk-test-123');
+  });
+});
+
+describe('buildToolSetupPrompt', () => {
+  const others = AI_TOOL_LIST.map((item) => item.key).filter(
+    (key): key is Exclude<AiToolKey, 'workbuddy'> => key !== 'workbuddy'
+  );
+
+  it('除 WorkBuddy 外每个工具都有简洁的一键接入提示词，包含真实配置与备份/合并要求', () => {
+    for (const tool of others) {
+      const prompt = buildToolSetupPrompt(tool, BASE);
+      expect(prompt).toContain(BASE.baseUrl);
+      expect(prompt).toContain(BASE.modelId);
+      expect(prompt).toContain(BASE.apiKey);
+      expect(prompt).toContain('备份');
+      expect(prompt).toContain('API Key');
+      expect(prompt.length).toBeLessThan(1200);
+    }
+  });
+
+  it('Zotero 提示词给出 prefs.js 的 endpoint JSON，且固定 pdfProcessMode 为 text', () => {
+    const prompt = buildToolSetupPrompt('zotero-ai-butler', BASE);
+    expect(prompt).toContain('extensions.zotero.aiButler.llmEndpoints');
+    expect(prompt).toContain('prefs.js');
+    expect(prompt).toContain('zotero-ai-butler.xpi');
+    expect(prompt).toContain('extensions/zotero-ai-butler@github.com.xpi');
+    const start = prompt.indexOf('```json\n') + '```json\n'.length;
+    const end = prompt.indexOf('\n```', start);
+    const endpoint = JSON.parse(prompt.slice(start, end));
+    expect(endpoint).toMatchObject({
+      providerType: 'openai-compat',
+      apiUrl: 'https://ai.school.edu.cn/tokenhub/v1/chat/completions',
+      apiKey: 'sk-test-123',
+      model: 'deepseek-v3',
+      customHeaders: '',
+      pdfProcessMode: 'text',
+      enabled: true,
+    });
+  });
+
+  it('无 Key 时提示词用占位符，其它工具指向各自本地配置文件', () => {
+    expect(buildToolSetupPrompt('claude-code', { ...BASE, apiKey: null })).toContain('$PORTAL_KEY');
+    expect(buildToolSetupPrompt('claude-code', BASE)).toContain('~/.zshrc');
+    expect(buildToolSetupPrompt('codex', BASE)).toContain('~/.codex/config.toml');
+    expect(buildToolSetupPrompt('openclaw', BASE)).toContain('~/.openclaw/openclaw.json');
+    expect(buildToolSetupPrompt('hermes', BASE)).toContain('~/.hermes/config.yaml');
   });
 });
 

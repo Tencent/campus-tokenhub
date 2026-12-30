@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { CopyButton } from '@/components/ui/CopyButton';
 import {
   AI_TOOL_LIST,
   CUSTOM_MODEL_OPTION,
+  buildToolSetupPrompt,
   buildToolSnippets,
   chatToolModels,
   resolveSelectedModelId,
@@ -16,16 +18,22 @@ import { ToolSnippet } from './ToolSnippet';
 import { WorkBuddyCard } from './WorkBuddyCard';
 
 /**
- * 「AI 工具接入」层：五个客户端并列为二级 tab。
+ * 「AI 工具接入」层：六个客户端并列为二级 tab。
  *
  * WorkBuddy 的完整流程（模型勾选、配置提示词、手动配置、截图）由
- * `WorkBuddyCard` 承载；其余四个只给可复制的配置片段 + 三步验证。
+ * `WorkBuddyCard` 承载；其余五个共用「模型选择 + 配置片段 + 验证接入 +
+ * 可选的上手步骤 + 已知限制」这一套模板，由 `AI_TOOL_LIST` 的元数据驱动。
  */
 
 type Platform = 'unix' | 'windows';
 
 /** 每个工具的验证步骤：先验文本，再验工具调用。 */
 const VERIFY_STEPS: Record<Exclude<AiToolKey, 'workbuddy'>, string[]> = {
+  'zotero-ai-butler': [
+    '先在该供应商详情把「PDF 处理方式」设为「文本提取」——门户模型不支持 PDF Base64，用 Base64 会在测试连接时直接报 400。',
+    '点「测试连接」，收到 OK 回复即鉴权与接口地址正确；若 404，检查 API 地址是否含完整 /v1/chat/completions。',
+    '右键一篇论文选「召唤 AI 管家进行分析」，确认条目下生成了 Markdown 精读笔记。',
+  ],
   'claude-code': [
     '在项目目录执行 `claude` 启动，先问一个简单问题，确认能收到文本回复。',
     '再让它读取一个项目文件（如「看一下 README」），确认工具调用正常。',
@@ -85,14 +93,21 @@ export function ToolsSection({
   }
 
   // WorkBuddy 走独立组件，不生成片段
+  const snippetInput = useMemo(
+    () => ({ baseUrl: proxyBase, apiKey, modelId: modelId || 'your-model-id' }),
+    [apiKey, modelId, proxyBase]
+  );
   const snippets = useMemo(() => {
     if (tool === 'workbuddy') return [];
-    return buildToolSnippets(tool, {
-      baseUrl: proxyBase,
-      apiKey,
-      modelId: modelId || 'your-model-id',
-    });
-  }, [apiKey, modelId, proxyBase, tool]);
+    return buildToolSnippets(tool, snippetInput);
+  }, [snippetInput, tool]);
+  const setupPrompt = useMemo(
+    () =>
+      tool === 'workbuddy'
+        ? ''
+        : buildToolSetupPrompt(tool as Exclude<AiToolKey, 'workbuddy'>, snippetInput),
+    [snippetInput, tool]
+  );
 
   return (
     <>
@@ -131,7 +146,8 @@ export function ToolsSection({
           <section className="rounded-card border border-line bg-white p-6 shadow-card">
             <h2 className="text-sm font-semibold text-ink-900">{meta.label} 配置</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-500">
-              先选模型，下方的配置片段会按所选模型 ID 生成；写入对应文件后重启客户端。Base URL 与 API Key 取自「代码接入」层的「接入信息」。
+              {meta.configHint ??
+                '先选模型，下方的配置片段会按所选模型 ID 生成；写入对应文件后重启客户端。Base URL 与 API Key 取自「代码接入」层的「接入信息」。'}
             </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control border border-line bg-cream/60 px-3 py-2">
@@ -180,6 +196,21 @@ export function ToolsSection({
           </section>
 
           <section className="rounded-card border border-line bg-white p-6 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold text-ink-900">复制提示词给 WorkBuddy 一键接入</h2>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
+                  把整段发给 WorkBuddy，由它按原结构合并写入本机配置；无需手填或执行命令。
+                </p>
+              </div>
+              <CopyButton value={setupPrompt} label="复制提示词" disabled={!apiKey} />
+            </div>
+            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-cream/60 p-3 font-mono text-[11px] leading-relaxed text-ink-900">
+              {setupPrompt}
+            </pre>
+          </section>
+
+          <section className="rounded-card border border-line bg-white p-6 shadow-card">
             <h2 className="text-sm font-semibold text-ink-900">验证接入</h2>
             <ol className="mt-3 space-y-2 text-xs leading-relaxed text-ink-600">
               {VERIFY_STEPS[tool as Exclude<AiToolKey, 'workbuddy'>].map((step, index) => (
@@ -190,6 +221,20 @@ export function ToolsSection({
               ))}
             </ol>
           </section>
+
+          {meta.usageSteps?.length ? (
+            <section className="rounded-card border border-line bg-white p-6 shadow-card">
+              <h2 className="text-sm font-semibold text-ink-900">老师怎么用</h2>
+              <ol className="mt-3 space-y-2 text-xs leading-relaxed text-ink-600">
+                {meta.usageSteps.map((step, index) => (
+                  <li key={step} className="flex gap-2">
+                    <span className="shrink-0 font-medium text-ink-900">{index + 1}.</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
 
           <section className="rounded-card border border-amber-200 bg-amber-50 p-4">
             <h3 className="text-xs font-semibold text-amber-900">已知限制</h3>

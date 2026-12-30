@@ -101,7 +101,7 @@ export default async function GuidePage() {
           <div>
             <dt className="font-medium text-ink-900">测试连接失败，提示「无法连接到模型服务」</dt>
             <dd className="mt-1 text-xs leading-relaxed text-ink-600">
-              常见原因为接口地址填错。本页涉及的客户端（WorkBuddy、Cherry Studio）<b>不会</b>自动补
+              常见原因为接口地址填错。本页涉及的客户端（WorkBuddy、Cherry Studio、Zotero AI 管家「OpenAI 兼容」）<b>不会</b>自动补
               /chat/completions，请填写完整请求地址（…/v1/chat/completions）；只填到 /v1 会返回 404。
               个别会自动补 /chat/completions 的客户端才填到 /v1，以该客户端的说明为准。用 curl
               能正常调用，说明 Key 与网络均无问题。

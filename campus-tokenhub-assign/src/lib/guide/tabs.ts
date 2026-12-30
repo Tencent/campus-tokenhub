@@ -33,7 +33,7 @@ export const GUIDE_TIERS: readonly GuideTierMeta[] = [
     key: 'ai-tools',
     hash: '#ai-tools',
     label: 'AI 工具接入',
-    hint: 'WorkBuddy、Claude Code、Codex、OpenClaw、Hermes 等客户端的接入配置。',
+    hint: 'WorkBuddy、Zotero AI 管家、Claude Code、Codex、OpenClaw、Hermes 等客户端的接入配置。',
   },
   {
     key: 'capabilities',

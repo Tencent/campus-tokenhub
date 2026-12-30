@@ -1,11 +1,12 @@
 /**
  * 「AI 工具接入」层的工具元数据与配置片段。
  *
- * 五个工具都通过自定义 Base URL 接入，但各自的协议与配置格式不同：
+ * 六个工具都通过自定义 Base URL 接入，但各自的协议与配置格式不同：
  *
  * | 工具 | 协议 | 配置方式 |
  * |---|---|---|
  * | WorkBuddy | POST /v1/chat/completions | 由 `WorkBuddyCard` 承载（含配置提示词） |
+ * | Zotero AI 管家 | POST /v1/chat/completions | Zotero 插件「快捷设置」表单（OpenAI 兼容） |
  * | Claude Code | POST /v1/messages | `ANTHROPIC_*` 环境变量 |
  * | Codex | POST /v1/responses | `~/.codex/config.toml` |
  * | OpenClaw | POST /v1/chat/completions | `~/.openclaw/openclaw.json` |
@@ -20,7 +21,13 @@
 import { quoteShellDouble, quoteShellSingle, quoteToml, quoteYaml } from './quote';
 import type { GuideModel } from './workbuddy';
 
-export type AiToolKey = 'workbuddy' | 'claude-code' | 'codex' | 'openclaw' | 'hermes';
+export type AiToolKey =
+  | 'workbuddy'
+  | 'zotero-ai-butler'
+  | 'claude-code'
+  | 'codex'
+  | 'openclaw'
+  | 'hermes';
 
 export type AiToolMeta = {
   key: AiToolKey;
@@ -33,6 +40,10 @@ export type AiToolMeta = {
   oneClick: boolean;
   /** 已知限制，没有则留空 */
   limitation: string;
+  /** 配置卡片的引导语；文件型客户端用默认文案，图形化客户端可覆盖 */
+  configHint?: string;
+  /** 面向老师的上手步骤；有则模板渲染「老师怎么用」卡片 */
+  usageSteps?: readonly string[];
 };
 
 /** 展示顺序即二级 tab 顺序。 */
@@ -44,6 +55,25 @@ export const AI_TOOL_LIST: readonly AiToolMeta[] = [
     hint: 'OpenAI 兼容的对话协议，支持用提示词写入自定义模型。',
     oneClick: true,
     limitation: '只能使用输出文本的对话模型；向量嵌入、文生图、文生视频、语音类需改用「能力接口」。',
+  },
+  {
+    key: 'zotero-ai-butler',
+    label: 'Zotero AI 管家',
+    protocol: 'POST /v1/chat/completions',
+    hint: '文献精读插件，在「模型平台」编辑「OpenAI 兼容」供应商，填完整接口地址、密钥与模型名。',
+    oneClick: false,
+    limitation:
+      '「OpenAI 兼容」不会自动补 /chat/completions，API 地址必须填完整端点；' +
+      'PDF 处理方式必须固定选「文本提取」，不要用多模态（Base64）——门户模型不支持 PDF Base64，会直接报 400；' +
+      '「一图总结」等生图功能需另配生图服务，不能复用本页对话接口。',
+    configHint:
+      '先选模型，下方按所选模型 ID 给出「快捷设置 → 模型平台」里要填的三项；Base URL 与 API Key 取自「代码接入」层的「接入信息」，并把「PDF 处理方式」设为「文本提取」，填完点「测试连接」，无需重启客户端。',
+    usageSteps: [
+      '安装插件：从 GitHub Releases 下载 zotero-AI-Butler 最新 .xpi，在 Zotero「工具 → 插件」中拖入安装；重启后在「设置 → AI Butler」或条目右键「AI 管家仪表盘」打开。',
+      '配置模型：进入「快捷设置 → 模型平台」，展开预置的「OpenAI 兼容 (Chat Completions)」或点「添加大模型供应商」，填入下方三项，并将「PDF 处理方式」固定设为「文本提取」后点「测试连接」。',
+      '精读单篇：在论文条目上右键「召唤 AI 管家进行分析」，稍候即在同一条目下生成 Markdown 精读笔记。',
+      '批量与追问：仪表盘「扫描未分析论文」可批量补旧文献，也可开启「自动扫描新文献」；右侧 AI 管家侧边栏可对照原文追问，右键分类还能生成「多文献综述」与「思维导图」。',
+    ],
   },
   {
     key: 'claude-code',
@@ -144,6 +174,34 @@ const KEY_PLACEHOLDER = '$PORTAL_KEY';
 /** 去掉 baseUrl 尾部斜杠，避免拼出 `tokenhub//v1`。 */
 function trimBase(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '');
+}
+
+/**
+ * Zotero AI 管家（zotero-AI-Butler）：图形化插件，没有配置文件。
+ *
+ * 官方 OpenAICompatProvider 直接把「API 地址」当 POST 地址，不会自动补
+ * `/chat/completions`，所以这里必须给完整端点，而不是 `/v1`。
+ */
+function buildZoteroAiButler(input: AiToolSnippetInput): AiToolSnippet[] {
+  const endpoint = `${trimBase(input.baseUrl)}/v1/chat/completions`;
+  const key = input.apiKey ?? KEY_PLACEHOLDER;
+
+  return [
+    {
+      platform: 'unix',
+      label: 'Zotero → AI 管家仪表盘 → 快捷设置',
+      code: [
+        '# 快捷设置 → 模型平台 → 展开「OpenAI 兼容 (Chat Completions)」或点「添加大模型供应商」',
+        '# 按下面三项填写后点「测试连接」',
+        `API 地址：${endpoint}`,
+        `API 密钥：${key}`,
+        `模型名称：${input.modelId}`,
+        '',
+        '# API 地址必须是完整端点（含 /v1/chat/completions），只填到 /v1 会 404',
+        '# 供应商详情里的「PDF 处理方式」必须固定选「文本提取」，用 Base64 会直接报 400',
+      ].join('\n'),
+    },
+  ];
 }
 
 /**
@@ -278,6 +336,7 @@ function buildHermes(input: AiToolSnippetInput): AiToolSnippet[] {
 }
 
 const BUILDERS: Record<Exclude<AiToolKey, 'workbuddy'>, (input: AiToolSnippetInput) => AiToolSnippet[]> = {
+  'zotero-ai-butler': buildZoteroAiButler,
   'claude-code': buildClaudeCode,
   codex: buildCodex,
   openclaw: buildOpenClaw,
@@ -293,4 +352,90 @@ const BUILDERS: Record<Exclude<AiToolKey, 'workbuddy'>, (input: AiToolSnippetInp
 export function buildToolSnippets(tool: AiToolKey, input: AiToolSnippetInput): AiToolSnippet[] {
   if (tool === 'workbuddy') return [];
   return BUILDERS[tool](input);
+}
+
+/**
+ * 生成「复制给 WorkBuddy 一键接入」的提示词（WorkBuddy 自身由 `workbuddy.ts` 负责）。
+ *
+ * 原则：短、可执行、只改目标本地配置；提示词里的内容直接来自 `buildToolSnippets`，
+ * 避免两份实现漂移。所有工具都要求先备份、按原结构合并、不回显 Key 到别处。
+ */
+export function buildToolSetupPrompt(
+  tool: Exclude<AiToolKey, 'workbuddy'>,
+  input: AiToolSnippetInput
+): string {
+  const snippet = buildToolSnippets(tool, input)[0].code;
+  const tail = '完成后告诉我改了哪个文件。配置含我的 API Key：仅改本地文件，勿外发或写入别处。';
+
+  switch (tool) {
+    case 'zotero-ai-butler': {
+      // Zotero 配置存在 profile 的 prefs.js → extensions.zotero.aiButler.llmEndpoints（JSON 字符串）
+      const endpoint = {
+        id: 'endpoint-legacy-primary',
+        name: 'OpenAI 兼容 (Chat Completions)',
+        providerType: 'openai-compat',
+        apiUrl: `${trimBase(input.baseUrl)}/v1/chat/completions`,
+        apiKey: input.apiKey ?? KEY_PLACEHOLDER,
+        model: input.modelId,
+        customHeaders: '',
+        reasoningEffort: 'default',
+        pdfProcessMode: 'text',
+        enabled: true,
+      };
+      return [
+        '请帮我安装并配置 Zotero AI 管家（已装插件可跳过第 1 步）：',
+        '1. 退出 Zotero，下载 https://github.com/steven-jianhao-li/zotero-AI-Butler/releases/download/v5.2.2/zotero-ai-butler.xpi，放到插件目录：macOS `~/Library/Application Support/Zotero/Profiles/*/extensions/zotero-ai-butler@github.com.xpi`、Windows `%APPDATA%\\Zotero\\Profiles\\*\\extensions\\zotero-ai-butler@github.com.xpi`（也可在 Zotero「工具 → 插件」中拖入 .xpi）。',
+        '2. 把下面这条供应商合并进 `extensions.zotero.aiButler.llmEndpoints` JSON 数组：macOS `~/Library/Application Support/Zotero/Profiles/*/prefs.js`、Windows `%APPDATA%\\Zotero\\Profiles\\*\\prefs.js`。先备份 prefs.js；按 id 覆盖同 id 项，其它供应商与其它 pref 不动；`pdfProcessMode` 必须固定 `"text"`（文本提取，Base64 会 400）、`customHeaders` 留空。',
+        '3. 重开 Zotero，在「模型平台」点「测试连接」，应回复 OK。',
+        '',
+        '```json',
+        JSON.stringify(endpoint, null, 2),
+        '```',
+        '',
+        '完成后告诉我插件是否安装、改了哪个文件。配置含我的 API Key：仅改本地文件，勿外发或写入别处。',
+      ].join('\n');
+    }
+    case 'claude-code': {
+      const unix = buildToolSnippets('claude-code', input).find((item) => item.platform === 'unix')!.code;
+      return [
+        '请把下面三项环境变量合并进本机 `~/.zshrc`（或 `~/.bashrc`）：同名覆盖，其它行不动，先备份。Windows 则用 `$env:变量=值` 写入 `$PROFILE`。',
+        '',
+        '```sh',
+        unix,
+        '```',
+        '',
+        tail,
+      ].join('\n');
+    }
+    case 'codex':
+      return [
+        '请把下面配置合并进 `~/.codex/config.toml`：保留已有内容和其它 provider，只更新 `model`、`model_provider` 与 `[model_providers.tokenplan]`；并把注释里的 `TOKENPLAN_API_KEY` 导出语句合并进 shell 配置。先备份，保持 TOML 合法。',
+        '',
+        '```toml',
+        snippet,
+        '```',
+        '',
+        tail,
+      ].join('\n');
+    case 'openclaw':
+      return [
+        '请把下面 JSON 合并进 `~/.openclaw/openclaw.json`：保留已有内容和其它 provider，只更新 `agents.defaults.model.primary` 与 `models.providers["tokenplan-intern"]`。先备份，保持合法 JSON。',
+        '',
+        '```json',
+        snippet,
+        '```',
+        '',
+        tail,
+      ].join('\n');
+    case 'hermes':
+      return [
+        '请把下面配置合并进 `~/.hermes/config.yaml`：保留已有键和其它配置，只更新 `model` 段的四个字段。先备份，保持合法 YAML。',
+        '',
+        '```yaml',
+        snippet,
+        '```',
+        '',
+        tail,
+      ].join('\n');
+  }
 }
