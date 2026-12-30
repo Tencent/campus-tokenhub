@@ -118,7 +118,7 @@ function routeCreateBody(
   // `tencent-tts-*` 声明的是 openai.audio.speech → tencent.audio.speech，缺省会被判不兼容。
   return {
     model_id: model.id,
-    provider_id: preset.provider.id,
+    provider_id: model.route.providerId ?? preset.provider.id,
     provider_model_name: model.route.providerModelName,
     status: model.route.status,
     priority: model.route.priority,

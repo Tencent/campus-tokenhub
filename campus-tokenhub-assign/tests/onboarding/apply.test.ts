@@ -485,4 +485,55 @@ describe('多协议模型初始化', () => {
     expect(routeBody.upstream_operation).toBe('images.generations');
     expect(routeBody.adapter).toBe('volcengine-image');
   });
+
+  it('模型声明专用 providerId 时路由指向该供应商并透传转换适配器拓扑', async () => {
+    const store = newStore();
+    const client = clientFor(store);
+    const klingPreset: OnboardingPreset = {
+      ...preset,
+      models: [
+        {
+          ...preset.models[0],
+          id: 'kling-image-v3',
+          outputModalities: ['image'],
+          route: {
+            ...preset.models[0].route,
+            providerModelName: 'kling-image-v3',
+            providerId: 'tencent-tokenhub-kling',
+            upstreamProtocol: 'volcengine',
+            upstreamOperation: 'images.generations',
+            adapter: 'tokenhub-kling-image',
+            requestProtocol: 'openai',
+            requestOperation: 'images.generations',
+          },
+        },
+      ],
+    };
+
+    const { result } = await applyOnboarding({
+      selectedModelIds: ['kling-image-v3'],
+      apiKey: 'sk-school-1234567890',
+      forceOverwrite: false,
+      subject: 'stu-1',
+      preset: klingPreset,
+      client,
+    });
+
+    expect(result?.ok).toBe(true);
+    expect(store.routes).toHaveLength(1);
+    const routeBody = store.routes[0] as {
+      provider_id: string;
+      upstream_protocol: string;
+      upstream_operation: string;
+      adapter?: string;
+      request_protocol?: string;
+      request_operation?: string;
+    };
+    expect(routeBody.provider_id).toBe('tencent-tokenhub-kling');
+    expect(routeBody.upstream_protocol).toBe('volcengine');
+    expect(routeBody.upstream_operation).toBe('images.generations');
+    expect(routeBody.adapter).toBe('tokenhub-kling-image');
+    expect(routeBody.request_protocol).toBe('openai');
+    expect(routeBody.request_operation).toBe('images.generations');
+  });
 });

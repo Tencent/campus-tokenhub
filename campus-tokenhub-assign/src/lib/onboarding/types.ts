@@ -85,6 +85,8 @@ export type OnboardingPresetModel = {
   needsPostpaid: boolean;
   route: {
     providerModelName: string;
+    /** 专用供应商覆盖（缺省用 preset.provider.id）；如 Kling 生图走 tencent-tokenhub-kling */
+    providerId?: string;
     status: OnboardingRouteStatus;
     priority: number;
     /** 同层权重（整数 ≥ 1）；同款模型跨厂商共用一个路由池时按它分流 */

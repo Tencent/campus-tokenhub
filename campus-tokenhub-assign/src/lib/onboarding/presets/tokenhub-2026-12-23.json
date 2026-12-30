@@ -687,9 +687,13 @@
       "needsPostpaid": true,
       "route": {
         "providerModelName": "kling-image-v3",
+        "providerId": "tencent-tokenhub-kling",
+        "adapter": "tokenhub-kling-image",
+        "requestProtocol": "openai",
+        "requestOperation": "images.generations",
         "status": "active",
         "priority": 0,
-        "upstreamProtocol": "openai",
+        "upstreamProtocol": "volcengine",
         "upstreamOperation": "images.generations",
         "priceOverride": {
           "charged_factor": 1,

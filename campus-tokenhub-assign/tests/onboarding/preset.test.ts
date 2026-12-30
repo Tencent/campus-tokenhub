@@ -259,4 +259,16 @@ describe('卡片标签用的深度思考判定（覆盖目录外的模型）', (
     expect(resolveReasoningSupport({ id: 'doubao-seed-2-1-pro-260915' })).toBe(true);
     expect(catalogSupportsReasoning('doubao-seed-2-1-pro-260915')).toBe(false);
   });
+
+  it('kling-image-v3 指向专用 Kling 供应商与 tokenhub-kling-image 适配器', () => {
+    const kling = CURRENT_PRESET.models.find((model) => model.id === 'kling-image-v3');
+    expect(kling?.route).toMatchObject({
+      providerId: 'tencent-tokenhub-kling',
+      upstreamProtocol: 'volcengine',
+      upstreamOperation: 'images.generations',
+      adapter: 'tokenhub-kling-image',
+      requestProtocol: 'openai',
+      requestOperation: 'images.generations',
+    });
+  });
 });
